@@ -1,0 +1,8 @@
+# scripts/bootstrap-product.sh puts the owner's login in place of @OWNER in the rules below.
+# Advisory: the ruleset doesn't require code-owner review (one person, ADR-014); these paths
+# are risk:high instead, so their PRs need you through the factory's own gates.
+/.github/                @DanielDziubecki
+/AGENTS.md               @DanielDziubecki
+/Directory.Build.props   @DanielDziubecki
+/.editorconfig           @DanielDziubecki
+**/Migrations/           @DanielDziubecki
