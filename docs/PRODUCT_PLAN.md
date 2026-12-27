@@ -30,6 +30,7 @@ A milestone is done when Daniel has used it with real household data, not when t
 - One item can create several events or payments. Example: the note "w piątek 17:00 dentysta Oli, zabrać skierowanie" creates a calendar event.
 - Home screen: calendar widget (month view and next 7 days) and upcoming payments widget with "mark as paid".
 - List of all items with text search and a filter by type.
+- Two looks, "Jasny" and "Ciemny", with a switch on screen; the browser remembers the choice.
 
 ### M2 — ask your household
 - Question box over all documents, photos, screenshots and notes, with sources in every answer.
