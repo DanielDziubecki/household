@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arkusz projektu: powiadomienia i pytania</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="home.css">
+</head>
+<body>
+<!-- Design sheet, not an app page. In the app one notice shows at a time, with role="alert". -->
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Powiadomienia</h1>
+      <p class="today">Arkusz projektu, nie strona aplikacji</p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+
+  <main class="sheet">
+    <div class="notice problem">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15.5" r="4.5"/><path d="m11.3 12.2 8.2-8.2M16 7.5l3 3"/></svg>
+      <div>
+        <h2>Brakuje klucza OpenRouter</h2>
+        <p class="outcome">Nie dodano wydarzenia.</p>
+        <p>Plik jest zapisany, ale bez klucza aplikacja nie może go odczytać. Dodaj klucz w lokalnej konfiguracji według README, uruchom aplikację ponownie i prześlij plik jeszcze raz.</p>
+        <a href="source.svg">Pokaż zapisany plik</a>
+      </div>
+    </div>
+
+    <div class="notice problem">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/></svg>
+      <div>
+        <h2>Żaden dostawca nie spełnia wymagań</h2>
+        <p class="outcome">Nie dodano wydarzenia.</p>
+        <p>OpenRouter nie znalazł dla tego modelu dostawcy, który nie przechowuje danych i odpowiada w wymaganym formacie. Sprawdź model i dostawcę w lokalnej konfiguracji albo spróbuj później.</p>
+        <a href="source.svg">Pokaż zapisany plik</a>
+      </div>
+    </div>
+
+    <div class="notice problem">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9.8 12l4.4 4.4M14.2 12l-4.4 4.4"/></svg>
+      <div>
+        <h2>Nie można odczytać pliku</h2>
+        <p class="outcome">Nie dodano wydarzenia.</p>
+        <p>Plik jest uszkodzony, zabezpieczony hasłem albo ma nieobsługiwany format. Obsługujemy PDF, PNG, JPG i WebP. Nie został zapisany ani nigdzie wysłany. Wybierz inny plik.</p>
+      </div>
+    </div>
+
+    <div class="notice problem">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>
+      <div>
+        <h2>Model zwrócił błędną odpowiedź</h2>
+        <p class="outcome">Nie dodano wydarzenia.</p>
+        <p>W odpowiedzi brakowało wymaganych danych albo były w niej błędne wartości, więc została odrzucona. Prześlij plik jeszcze raz.</p>
+        <a href="source.svg">Pokaż zapisany plik</a>
+      </div>
+    </div>
+
+    <div class="notice problem">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8v.1"/></svg>
+      <div>
+        <h2>Nie ma pewności co do wydarzenia</h2>
+        <p class="outcome">Nie dodano wydarzenia.</p>
+        <p>Z pliku nie da się jednoznacznie odczytać wydarzenia albo jego daty. Prześlij wyraźniejszy plik, w którym widać pełną datę.</p>
+        <a href="source.svg">Pokaż zapisany plik</a>
+      </div>
+    </div>
+
+    <!-- Question card, later ticket: before asking, and with no answer -->
+    <section class="card ask" aria-labelledby="ask-before">
+      <h2 class="card-title" id="ask-before">Zapytaj o swoje dokumenty</h2>
+      <form>
+        <textarea name="question" rows="2" aria-labelledby="ask-before" placeholder="Kiedy kończy się gwarancja na pralkę?"></textarea>
+        <div class="send"><button class="button button-quiet" type="submit">Zapytaj</button></div>
+      </form>
+    </section>
+
+    <section class="card ask" aria-labelledby="ask-unknown">
+      <h2 class="card-title" id="ask-unknown">Zapytaj o swoje dokumenty</h2>
+      <form>
+        <textarea name="question" rows="2" aria-labelledby="ask-unknown" placeholder="Kiedy kończy się gwarancja na pralkę?">Ile zapłaciliśmy za rower Kuby?</textarea>
+        <div class="send"><button class="button button-quiet" type="submit">Zapytaj</button></div>
+      </form>
+      <div class="answer">
+        <p class="short">Nie wiem</p>
+        <p>W zapisanych dokumentach nie ma odpowiedzi na to pytanie.</p>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>
