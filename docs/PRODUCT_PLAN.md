@@ -10,10 +10,10 @@ Household information is spread over email, paper, photos, chats and memory. Fin
 | User | Goal | Frequency |
 | --- | --- | --- |
 | Household member | Drop something in, see what is coming up, ask a question | Several times a week |
-| Household owner | Choose what the app collects, connect email, invite others | At setup, then rarely |
+| Household owner | Accept new types, connect email, invite others | At setup, then rarely |
 
 ## Outcomes (what "done" looks like)
-1. At first start the owner chooses what to keep: ready-made types (bills, contracts, insurance, warranties, school, health, photos, notes) and types of their own.
+1. Every item gets a type by itself, from a fixed list (bills and payments, contracts, insurance, warranties and purchases, health, school, car, home and repairs, offices and taxes, travel, photos and keepsakes). When none fits, the app suggests a new type and the owner accepts it with one click.
 2. A PDF, photo, screenshot or typed note goes in through one box; the app recognises its type and key facts.
 3. The home screen shows widgets: a calendar with upcoming events and a list of upcoming payments, each linking to its source.
 4. A question in Polish gets an answer with links to its sources, or "nie wiem".
@@ -24,7 +24,7 @@ A milestone is done when Daniel has used it with real household data, not when t
 
 ## Scope by milestone
 ### M1 — drop anything in, see it on the calendar
-- Setup screen: choose ready-made types, add your own with a name and a short description.
+- No setup screen: the app ships with the fixed list of types, and the AI assigns one. When none fits, it suggests a new type (name and short description); the item stays visible without a type until the owner accepts the suggestion or picks a type.
 - One input box: PDF, JPG, PNG, screenshot or a typed note.
 - AI recognises the type, title, people, dates, amounts and a short summary; the user can correct them.
 - One item can create several events or payments. Example: the note "w piątek 17:00 dentysta Oli, zabrać skierowanie" creates a calendar event.
@@ -37,7 +37,7 @@ A milestone is done when Daniel has used it with real household data, not when t
 - "Save as note" for a useful answer.
 
 ### M3 — email
-- Connect Gmail read-only. The chosen types decide which messages are kept.
+- Connect Gmail read-only. The types decide which messages are kept.
 - First scan covers a period the owner picks; later scans run in the background.
 - A screen shows what was imported, what was skipped and why.
 
