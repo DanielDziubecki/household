@@ -1,0 +1,108 @@
+/* What the item page already has: the used parts of item.css.
+   Repeated only so the mockup stands alone. Nothing new; don't copy it to wwwroot. */
+
+.top .controls { flex: 1; }
+.under {
+  margin-top: calc(var(--space-peek) * -1);
+  padding-top: calc(var(--space-peek) + var(--space-l));
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+.lead { order: 1; z-index: 3; }
+.item-events { order: 2; z-index: 2; background: var(--color-card-quiet); }
+.item-payments { order: 3; z-index: 1; background: var(--color-card-faint); }
+.facts { order: 4; margin-top: var(--space-l); }
+
+.type {
+  display: inline-block;
+  padding: var(--space-xs) var(--space-m);
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+  font-weight: var(--font-weight-semibold);
+}
+.lead h1 {
+  margin: var(--space-l) 0 var(--space-m);
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+  overflow-wrap: break-word;
+}
+.summary { margin-bottom: var(--space-m); }
+.edit-link {
+  gap: var(--space-s);
+  padding: 0 var(--space-m);
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+  text-decoration: none;
+}
+.edit-link:hover { background: var(--color-ink); color: var(--color-white); }
+.edit-link .icon, .remove .icon { width: var(--space-l); height: var(--space-l); }
+.remove {
+  margin-top: var(--space-l);
+  padding-top: var(--space-s);
+  border-top: 1px solid var(--color-tint);
+}
+.remove a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: var(--space-touch);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+}
+
+.amount {
+  grid-column: 2;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
+}
+.row > div { min-width: 0; }
+.item-payments .row { padding-bottom: var(--space-m); }
+.item-payments .row:last-child { padding-bottom: 0; }
+.state {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-s) var(--space-m);
+}
+.state > p { display: flex; align-items: center; gap: var(--space-s); font-size: var(--font-size-small); }
+.state .icon { width: var(--space-l); height: var(--space-l); }
+.state .not-paid, .row.is-paid .amount { color: var(--color-ink-soft); }
+.state .payment-paid { font-weight: var(--font-weight-semibold); }
+.state .payment-paid circle { fill: var(--color-ink); stroke: var(--color-ink); }
+.state .payment-paid path { stroke: var(--color-white); }
+.undo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: var(--space-touch);
+  padding: 0 var(--space-m);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+.undo:hover { background: var(--color-ink); color: var(--color-white); }
+
+.facts section { margin-top: var(--space-l); }
+.facts section + section { padding-top: var(--space-l); border-top: 1px solid var(--color-tint); }
+.facts li { margin-top: var(--space-s); }
+.facts .value { display: block; font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; }
+.facts .what { display: block; color: var(--color-ink-soft); }
+
+@media (min-width: 60rem) {
+  .lead { padding-top: var(--space-xl); }
+  .lead h1 { margin-top: var(--space-xl); font-size: var(--font-size-hero); }
+  .summary { font-size: var(--font-size-title); }
+  .item-payments .row { grid-template-columns: var(--space-date) minmax(0, 1fr) auto; }
+  .amount { grid-column: 3; text-align: right; }
+  .state { grid-column: 2 / -1; }
+}
