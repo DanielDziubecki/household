@@ -1,0 +1,8 @@
+* text=auto eol=lf
+
+# Preserve fixture bytes, including PDFs that Git may detect as text.
+tests/Household.Tests/Fixtures/**/*.pdf -text
+tests/Household.Tests/Fixtures/**/*.png -text
+tests/Household.Tests/Fixtures/**/*.jpg -text
+tests/Household.Tests/Fixtures/**/*.webp -text
+tests/Household.Tests/Fixtures/**/*.heic -text
