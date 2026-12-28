@@ -102,6 +102,11 @@ a { color: inherit; text-underline-offset: 0.2em; }
   -webkit-backdrop-filter: blur(var(--space-l));
   backdrop-filter: blur(var(--space-l));
 }
+.label {
+  color: var(--color-ink-soft);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+}
 .card-title {
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-semibold);

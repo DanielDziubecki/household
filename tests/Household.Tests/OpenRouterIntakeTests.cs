@@ -320,14 +320,15 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         using var host = RouterHost(transport, TimeProvider.System, logs, scenario != "missing", scenario is not ("unconfigured" or "pdf-unconfigured"));
         using var client = host.CreateClient();
         var home = await HomeClient.UploadAsync(client, bytes, "does-not-decide-format.bin", ct);
-        Assert.Contains("role=\"alert\"", home, StringComparison.Ordinal);
-        Assert.Contains(HtmlEncoder.Default.Encode(title), home, StringComparison.Ordinal);
+        var visible = HomeClient.WithoutIntakeTemplate(home);
+        Assert.Contains("role=\"alert\"", visible, StringComparison.Ordinal);
+        Assert.Contains(HtmlEncoder.Default.Encode(title), visible, StringComparison.Ordinal);
         Assert.Contains("Pokaż zapisany plik", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
         Assert.DoesNotContain("Dodano do kalendarza", home, StringComparison.Ordinal);
         Assert.DoesNotContain(ResponseMarker, WebUtility.HtmlDecode(home), StringComparison.Ordinal);
         if (isPdf && status == SourceStatus.InvalidOutput)
         {
-            var alert = Regex.Match(WebUtility.HtmlDecode(home), "<div[^>]*role=\"alert\".*?</div>\\s*</div>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)).Value;
+            var alert = Regex.Match(WebUtility.HtmlDecode(visible), "<div[^>]*role=\"alert\".*?</div>\\s*</div>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)).Value;
             Assert.Contains("Natywny odczyt nie mógł przetworzyć tego pliku PDF. Przyczyna nie jest znana.", alert, StringComparison.Ordinal);
             Assert.Contains("Nie dodano wydarzenia.", alert, StringComparison.Ordinal);
             foreach (var blame in new[] { "ogranicz", "hasł", "zabezpiecz", "chron", "Provider returned error" })
@@ -365,7 +366,7 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         using var host = RouterHost(transport, TimeProvider.System, logs);
         using var client = host.CreateClient();
         var home = await HomeClient.UploadAsync(client, bytes, "looks-valid.png", ct);
-        Assert.Contains("Nie można odczytać pliku", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
+        Assert.Contains("Nie można odczytać pliku", WebUtility.HtmlDecode(HomeClient.WithoutIntakeTemplate(home)), StringComparison.Ordinal);
         Assert.DoesNotContain("/sources/", home, StringComparison.Ordinal);
         AssertContainsNoEvent(await client.GetStringAsync(new Uri("/", UriKind.Relative), ct));
         Assert.Empty(transport.Requests);
