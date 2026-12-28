@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="untyped.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2026-12-29">wtorek, 29 grudnia 2026</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="#week">Kalendarz</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="card untyped" id="untyped" aria-labelledby="untyped-label">
+      <h2 class="card-title" id="untyped-label">Wybierz typ</h2>
+      <article class="untyped-item" aria-labelledby="item-1">
+        <div>
+          <p class="marks"><span class="type-none">Bez typu</span></p>
+          <h3 id="item-1">Czyszczenie przewodów kominowych</h3>
+          <p class="counts">Wydarzenia: 1. Płatności: 1.</p>
+          <p class="source"><a href="#untyped">Szczegóły<span class="vh">: Czyszczenie przewodów kominowych</span></a> <a href="source.svg">Pokaż źródło<span class="vh">: Czyszczenie przewodów kominowych</span></a> Dodano 29 grudnia, 9:02</p>
+        </div>
+        <div class="suggestion">
+          <p class="label">Propozycja nowego typu</p>
+          <p class="type-name">dom i naprawy</p>
+          <p class="type-about">Przeglądy, konserwacja i naprawy w domu.</p>
+          <p class="wrong"><strong>Tej propozycji nie można dodać</strong> Typ „Dom i naprawy” już istnieje. Przypisz go albo popraw nazwę.</p>
+          <div class="choices">
+            <details name="type-1" open>
+              <summary>Wybierz istniejący typ</summary>
+              <form class="fields" action="home-approved.html">
+                <div class="field"><label for="pick-1">Istniejący typ</label>
+                <select id="pick-1" name="type"><option value="">Wybierz z listy</option><option>Rachunki i płatności</option><option>Umowy</option><option selected>Dom i naprawy</option><option>Zwierzęta domowe</option></select></div>
+                <button class="button button-main" type="submit">Przypisz wybrany typ</button>
+              </form>
+            </details>
+            <details name="type-1">
+              <summary>Popraw</summary>
+              <form class="fields" action="home-approved.html">
+                <div class="field"><label for="name-1">Nazwa typu</label><input id="name-1" name="name" value="dom i naprawy" autocomplete="off"></div>
+                <div class="field"><label for="about-1">Krótki opis</label><textarea id="about-1" name="description" rows="3">Przeglądy, konserwacja i naprawy w domu.</textarea></div>
+                <button class="button button-main" type="submit">Zapisz i przypisz typ</button>
+              </form>
+            </details>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="card week" id="week" aria-labelledby="week-label">
+      <div class="week-head">
+        <h2 class="card-title" id="week-label">Najbliższe 7 dni</h2>
+        <p class="range">29 grudnia – 4 stycznia</p>
+      </div>
+      <div class="lead">
+        <h3>Dentysta Oli, kontrola</h3>
+        <p class="when"><time datetime="2026-12-29T17:30">wtorek, 29 grudnia <span>17:30</span></time></p>
+        <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Dentysta Oli, kontrola</span></a> Dodano 3 grudnia, 19:42</p>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>

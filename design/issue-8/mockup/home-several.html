@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="pl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="untyped.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2026-12-29">wtorek, 29 grudnia 2026</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light"><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark" checked><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="#week">Kalendarz</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="card untyped" id="untyped" aria-labelledby="untyped-label">
+      <h2 class="card-title" id="untyped-label">Wybierz typ</h2>
+
+      <article class="untyped-item" aria-labelledby="item-1">
+        <div>
+          <p class="marks"><span class="type-none">Bez typu</span></p>
+          <h3 id="item-1">Regulamin korzystania z altany i grilla na terenie ogródków działkowych „Pod Lipami”</h3>
+          <p class="counts">Wydarzenia: 0. Płatności: 0.</p>
+          <p class="source"><a href="#untyped">Szczegóły<span class="vh">: Regulamin altany</span></a> <a href="source.svg">Pokaż źródło<span class="vh">: Regulamin altany</span></a> Dodano 29 grudnia, 8:31</p>
+        </div>
+        <div class="suggestion">
+          <p class="label">Propozycja nowego typu</p>
+          <p class="type-name">Ogródek działkowy</p>
+          <p class="type-about">Składki, regulaminy, zebrania i prace na działce w ogródkach działkowych.</p>
+          <div class="choices">
+            <form class="accept" action="home-approved.html"><button class="button button-main" type="submit">Zaakceptuj typ<span class="vh">: Ogródek działkowy</span></button></form>
+            <details name="type-1">
+              <summary>Popraw</summary>
+              <form class="fields" action="home-approved.html">
+                <div class="field"><label for="name-1">Nazwa typu</label><input id="name-1" name="name" value="Ogródek działkowy" autocomplete="off"></div>
+                <div class="field"><label for="about-1">Krótki opis</label><textarea id="about-1" name="description" rows="3">Składki, regulaminy, zebrania i prace na działce w ogródkach działkowych.</textarea></div>
+                <button class="button button-main" type="submit">Zapisz i przypisz typ</button>
+              </form>
+            </details>
+            <details name="type-1">
+              <summary>Wybierz istniejący typ</summary>
+              <form class="fields" action="home-approved.html">
+                <div class="field"><label for="pick-1">Istniejący typ</label>
+                <select id="pick-1" name="type"><option value="">Wybierz z listy</option><option>Umowy</option><option>Dom i naprawy</option></select></div>
+                <button class="button button-main" type="submit">Przypisz wybrany typ</button>
+              </form>
+            </details>
+          </div>
+        </div>
+      </article>
+
+      <article class="untyped-item" aria-labelledby="item-2">
+        <div>
+          <p class="marks"><span class="type-none">Bez typu</span></p>
+          <h3 id="item-2">Kurs posłuszeństwa dla Figi</h3>
+          <p class="counts">Wydarzenia: 1. Płatności: 1.</p>
+          <p class="source"><a href="#untyped">Szczegóły<span class="vh">: Kurs posłuszeństwa dla Figi</span></a> <a href="source.svg">Pokaż źródło<span class="vh">: Kurs posłuszeństwa dla Figi</span></a> Dodano 29 grudnia, 8:14</p>
+        </div>
+        <div class="suggestion">
+          <p class="label">Propozycja nowego typu</p>
+          <p class="type-name">Zwierzęta domowe</p>
+          <p class="type-about">Wizyty u weterynarza, szczepienia, szkolenia i wydatki na domowe zwierzęta.</p>
+          <div class="choices">
+            <form class="accept" action="home-approved.html"><button class="button button-main" type="submit">Zaakceptuj typ<span class="vh">: Zwierzęta domowe</span></button></form>
+            <details name="type-2">
+              <summary>Popraw</summary>
+              <form class="fields" action="home-approved.html">
+                <div class="field"><label for="name-2">Nazwa typu</label><input id="name-2" name="name" value="Zwierzęta domowe" autocomplete="off"></div>
+                <div class="field"><label for="about-2">Krótki opis</label><textarea id="about-2" name="description" rows="3">Wizyty u weterynarza, szczepienia, szkolenia i wydatki na domowe zwierzęta.</textarea></div>
+                <button class="button button-main" type="submit">Zapisz i przypisz typ</button>
+              </form>
+            </details>
+            <details name="type-2">
+              <summary>Wybierz istniejący typ</summary>
+              <form class="fields" action="home-approved.html">
+                <div class="field"><label for="pick-2">Istniejący typ</label>
+                <select id="pick-2" name="type"><option value="">Wybierz z listy</option><option>Umowy</option><option>Zdrowie</option></select></div>
+                <button class="button button-main" type="submit">Przypisz wybrany typ</button>
+              </form>
+            </details>
+          </div>
+        </div>
+      </article>
+
+      <details class="rest">
+        <summary>Pozostałe bez typu: 1</summary>
+        <article class="untyped-item" aria-labelledby="item-3">
+          <div>
+            <p class="marks"><span class="type-none">Bez typu</span></p>
+            <h3 id="item-3">Próba chóru przed koncertem noworocznym</h3>
+            <p class="counts">Wydarzenia: 1. Płatności: 0.</p>
+            <p class="source"><a href="#untyped">Szczegóły<span class="vh">: Próba chóru</span></a> <a href="source.svg">Pokaż źródło<span class="vh">: Próba chóru</span></a> Dodano 27 grudnia, 18:20</p>
+          </div>
+          <div class="suggestion">
+            <p class="label">Propozycja nowego typu</p>
+            <p class="type-name">Hobby</p>
+            <p class="type-about">Próby, zajęcia i spotkania związane z zainteresowaniami domowników.</p>
+            <div class="choices">
+              <form class="accept" action="home-approved.html"><button class="button button-main" type="submit">Zaakceptuj typ<span class="vh">: Hobby</span></button></form>
+              <details name="type-3">
+                <summary>Popraw</summary>
+                <form class="fields" action="home-approved.html">
+                  <div class="field"><label for="name-3">Nazwa typu</label><input id="name-3" name="name" value="Hobby" autocomplete="off"></div>
+                  <div class="field"><label for="about-3">Krótki opis</label><textarea id="about-3" name="description" rows="3">Próby, zajęcia i spotkania związane z zainteresowaniami domowników.</textarea></div>
+                  <button class="button button-main" type="submit">Zapisz i przypisz typ</button>
+                </form>
+              </details>
+              <details name="type-3">
+                <summary>Wybierz istniejący typ</summary>
+                <form class="fields" action="home-approved.html">
+                  <div class="field"><label for="pick-3">Istniejący typ</label>
+                  <select id="pick-3" name="type"><option value="">Wybierz z listy</option><option>Szkoła i przedszkole</option></select></div>
+                  <button class="button button-main" type="submit">Przypisz wybrany typ</button>
+                </form>
+              </details>
+            </div>
+          </div>
+        </article>
+      </details>
+    </section>
+
+    <section class="card week" id="week" aria-labelledby="week-label">
+      <div class="week-head">
+        <h2 class="card-title" id="week-label">Najbliższe 7 dni</h2>
+        <p class="range">29 grudnia – 4 stycznia</p>
+      </div>
+      <div class="lead">
+        <h3>Dentysta Oli, kontrola</h3>
+        <p class="when"><time datetime="2026-12-29T17:30">wtorek, 29 grudnia <span>17:30</span></time></p>
+        <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Dentysta Oli, kontrola</span></a> Dodano 3 grudnia, 19:42</p>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>
