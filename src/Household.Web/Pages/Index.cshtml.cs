@@ -115,7 +115,8 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
                     .SingleOrDefaultAsync(cancellationToken);
                 if (source.Status == SourceStatus.Succeeded || SavedItem is not null)
                 {
-                    justAdded = items.FirstOrDefault(item => item.SourceId == id);
+                    justAdded = items.FirstOrDefault(item => item.SourceId == id && item.Date >= today)
+                        ?? items.FirstOrDefault(item => item.SourceId == id);
                 }
             }
             if (SavedItem is { IsUncertain: true, EventCount: 0, PaymentCount: 0 })
