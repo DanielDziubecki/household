@@ -241,7 +241,7 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
         "Plik jest uszkodzony, zabezpieczony hasłem albo ma nieobsługiwany format. Obsługujemy PDF, PNG, JPG i WebP. Nie został zapisany ani nigdzie wysłany. Wybierz inny plik.",
         "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5M9.8 12l4.4 4.4M14.2 12l-4.4 4.4", Detail: detail);
 
-    private static Problem? ForExtraction(SourceStatus status, Guid id, string? mediaType) => status switch
+    internal static Problem? ForExtraction(SourceStatus status, Guid? id, string? mediaType) => status switch
     {
         SourceStatus.MissingKey => new("Brakuje klucza OpenRouter",
             mediaType is null
@@ -298,5 +298,7 @@ public sealed record UpcomingPayment(Payment Payment, DateOnly Due, bool IsNote)
 
 public sealed record SavedItemNotice(ItemFacts Item, bool IsUncertain, int EventCount, int PaymentCount)
 {
-    public string TypeLabel => Item.TypeRejection is not null ? "Typ odrzucony" : Item.TypeName ?? "Bez typu";
+    public string TypeLabel => LabelFor(Item);
+
+    internal static string LabelFor(ItemFacts? item) => item?.TypeRejection is not null ? "Typ odrzucony" : item?.TypeName ?? ItemsModel.NoType;
 }

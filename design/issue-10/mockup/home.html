@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2026-12-29">wtorek, 29 grudnia 2026</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="items.html">Zapisane</a>
+      <nav class="jumps" aria-label="Na tej stronie">
+        <a class="jump jump-payments" href="#payments">Płatności</a>
+        <a class="jump" href="#intake">Dodaj</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="home">
+    <section class="card week" aria-labelledby="week-label">
+      <div class="week-head">
+        <h2 class="card-title" id="week-label">Najbliższe 7 dni</h2>
+        <p class="range">29 grudnia – 4 stycznia</p>
+      </div>
+      <div class="next">
+        <h3>Dentysta Oli, kontrola</h3>
+        <p class="when"><time datetime="2026-12-29T17:30">wtorek, 29 grudnia, 17:30</time></p>
+        <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Dentysta Oli, kontrola</span></a> Dodano 3 grudnia, 19:42</p>
+      </div>
+    </section>
+    <section class="card" id="intake" aria-labelledby="intake-label">
+      <h2 class="card-title" id="intake-label">Dodaj notatkę lub dokument</h2>
+      <form>
+        <div class="box">
+          <label class="note-label" for="note">Wpisz notatkę</label>
+          <textarea class="note-input" id="note" name="note" rows="3" placeholder="Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie"></textarea>
+        </div>
+        <button class="button button-main" type="submit">Dodaj do kalendarza</button>
+      </form>
+    </section>
+  </main>
+</div>
+</body>
+</html>

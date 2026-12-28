@@ -33,19 +33,26 @@
     </div>
   </header>
   <main>
-    @if (Model.IsUncertain)
+    @if (Model.Status is { } status)
     {
         <section class="notice problem" aria-labelledby="notice-title">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8v.1"/></svg>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@status.IconPath"/></svg>
           <div>
-            <h2 id="notice-title">Część danych jest niepewna</h2>
-            <p>Powód jest podany przy każdej takiej pozycji.@(Model.Item?.TypeRejection is null ? " Pozostałe dane odczytano bez zastrzeżeń." : null)</p>
+            <h2 id="notice-title">@status.Title</h2>
+            @if (Model.Item is null)
+            {
+                <p>@(Model.IsNote ? "Notatka jest zapisana, ale nie ma z niej żadnych odczytanych danych." : "Plik jest zapisany, ale nie ma z niego żadnych odczytanych danych.")</p>
+            }
+            else
+            {
+                <p>Powód jest podany przy każdej takiej pozycji.@(Model.Item.TypeRejection is null ? " Pozostałe dane odczytano bez zastrzeżeń." : null)</p>
+            }
           </div>
         </section>
     }
-    <div class="home">
+    <div class="@(Model.Item is null ? null : "home")">
       <div class="events">
-        <section class="card lead" aria-labelledby="item-title">
+        <section class="@(Model.Item is null ? "card lead unread" : "card lead")" aria-labelledby="item-title">
           @if (Model.Item?.TypeRejection is { } rejection)
           {
               <p class="type-rejected"><strong>Typ odrzucony</strong> @rejection Pozostałe dane zachowano.</p>
@@ -57,15 +64,28 @@
           else
           {
               <p class="type type-none">Bez typu</p>
-              <p class="type-note">Żaden z dostępnych typów nie pasuje do @(Model.IsNote ? "tej notatki" : "tego pliku").</p>
+              @if (Model.Item is not null)
+              {
+                  <p class="type-note">Żaden z dostępnych typów nie pasuje do @(Model.IsNote ? "tej notatki" : "tego pliku").</p>
+              }
           }
           <h1 id="item-title">@Model.Title</h1>
           @if (Model.Item?.Summary is { } summary)
           {
               <p class="summary">@summary</p>
           }
-          <p class="source"><a class="edit-link" asp-page="/ItemEdit" asp-route-id="@Model.Item?.SourceId"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3.5 3.5L8.500 19zM14.500 6l3.500 3.500"/></svg>Popraw dane</a> <a href="@Model.SourceLink">Pokaż źródło</a> Dodano @Model.IntakeLabel</p>
+          @if (Model.Item is null)
+          {
+              <p class="meta">@(Model.IsNote ? "Notatka" : "Plik"), dodano <time datetime="@Model.IntakeAt.ToString("O")">@Model.IntakeLabel</time></p>
+              <a class="button button-main" href="@Model.SourceLink">Pokaż źródło</a>
+          }
+          else
+          {
+              <p class="source"><a class="edit-link" asp-page="/ItemEdit" asp-route-id="@Model.Item.SourceId"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3.5 3.5L8.500 19zM14.500 6l3.500 3.500"/></svg>Popraw dane</a> <a href="@Model.SourceLink">Pokaż źródło</a> Dodano @Model.IntakeLabel</p>
+          }
         </section>
+        @if (Model.Item is not null || Model.Events.Count > 0)
+        {
         <section class="card under item-events" aria-labelledby="events-label">
           <h2 class="label" id="events-label">Wydarzenia</h2>
           @if (Model.Events.Count == 0)
@@ -103,6 +123,9 @@
               </ul>
           }
         </section>
+        }
+        @if (Model.Item is not null)
+        {
         <section class="card under item-payments" aria-labelledby="payments-label">
           <h2 class="label" id="payments-label">Płatności</h2>
           @if (Model.Payments.Count == 0)
@@ -149,7 +172,10 @@
               </ul>
           }
         </section>
+        }
       </div>
+      @if (Model.Item is not null)
+      {
       <div class="side">
         <section class="card facts" aria-labelledby="facts-label">
           <h2 class="card-title" id="facts-label">Odczytane dane</h2>
@@ -229,6 +255,7 @@
           </section>
         </section>
       </div>
+      }
     </div>
   </main>
 </div>
