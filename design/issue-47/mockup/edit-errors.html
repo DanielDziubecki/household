@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nie zapisano poprawek: Wycieczka klasy 3b – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="draft.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div class="controls">
+      <a class="back" href="item-unread.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Szczegóły</a>
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light"><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark" checked><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+  <main>
+    <section class="notice problem" aria-labelledby="notice-title">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.1"/></svg>
+      <div>
+        <h2 id="notice-title">Nie zapisano poprawek</h2>
+        <p>Popraw wskazane pola i zapisz jeszcze raz. To, co wpisano, zostało w formularzu.</p>
+        <ul>
+          <li><a href="#event-2-name">Wydarzenie 2: nazwa</a></li>
+          <li><a href="#event-2-date">Wydarzenie 2: data</a></li>
+        </ul>
+      </div>
+    </section>
+    <form class="edit" action="item-unread.html" autocomplete="off">
+      <div class="home">
+        <div class="events">
+          <section class="card lead" aria-labelledby="edit-title">
+            <h1 id="edit-title">Popraw dane</h1>
+            <p class="source"><a href="source.svg" target="_blank" rel="noopener">Pokaż źródło w nowej karcie</a> Dodano 27 grudnia, 18:42</p>
+            <div class="field">
+              <label for="type">Typ</label>
+              <select id="type">
+                <option>Bez typu</option>
+                <option selected>Szkoła</option>
+                <option>Zdjęcia i pamiątki</option>
+              </select>
+            </div>
+            <div class="field"><label for="title">Tytuł</label><textarea class="title-input" id="title" rows="2">Wycieczka klasy 3b do Centrum Nauki i ogrodu botanicznego</textarea></div>
+            <div class="field"><label for="summary">Podsumowanie</label><textarea id="summary" rows="4">Całodniowy wyjazd autokarem. Potrzebna zgoda rodzica i drugie śniadanie.</textarea></div>
+          </section>
+
+          <section class="card under item-events" aria-labelledby="events-label">
+            <h2 class="label" id="events-label">Wydarzenia</h2>
+            <p class="hint" id="events-hint">Datę wpisz jak 19.01.2027, a godzinę jak 10:30. Godzina może zostać pusta.</p>
+            <fieldset class="entry">
+              <legend>Wydarzenie 1</legend>
+              <button class="row-action" type="button">Usuń<span class="vh"> wydarzenie 1</span></button>
+              <div class="entry-fields">
+                <div class="field wide"><label for="event-1-name">Nazwa</label><input id="event-1-name" value="Zbiórka przed szkołą"></div>
+                <div class="field date-field"><label for="event-1-date">Data</label><input id="event-1-date" value="14.01.2027" aria-describedby="events-hint"></div>
+                <div class="field"><label for="event-1-time">Godzina</label><input id="event-1-time" value="07:45" aria-describedby="events-hint"></div>
+              </div>
+            </fieldset>
+            <fieldset class="entry">
+              <legend>Wydarzenie 2 <span class="new">Nowe</span></legend>
+              <button class="row-action" type="button">Usuń<span class="vh"> wydarzenie 2</span></button>
+              <div class="entry-fields">
+                <div class="field wide"><label for="event-2-name">Nazwa</label><input id="event-2-name" value="" aria-invalid="true" aria-describedby="event-2-name-wrong"><p class="wrong" id="event-2-name-wrong">Wpisz nazwę.</p></div>
+                <div class="field date-field"><label for="event-2-date">Data</label><input id="event-2-date" value="32.01.2027" aria-invalid="true" aria-describedby="event-2-date-wrong events-hint"><p class="wrong" id="event-2-date-wrong">Data „32.01.2027” nie istnieje. Wpisz dzień, miesiąc i rok, na przykład 19.01.2027.</p></div>
+                <div class="field"><label for="event-2-time">Godzina</label><input id="event-2-time" value="15:30" aria-describedby="events-hint"></div>
+              </div>
+            </fieldset>
+            <button class="add" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Dodaj wydarzenie</button>
+          </section>
+
+          <section class="card under item-payments" aria-labelledby="payments-label">
+            <h2 class="label" id="payments-label">Płatności</h2>
+            <fieldset class="entry removed">
+              <legend>Płatność 1</legend>
+              <button class="row-action" type="button">Przywróć<span class="vh"> płatność 1</span></button>
+              <p class="removed-name">Do usunięcia po zapisaniu: <del>Kieszonkowe na pamiątki</del></p>
+            </fieldset>
+            <button class="add" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Dodaj płatność</button>
+          </section>
+        </div>
+
+        <div class="side">
+          <section class="card facts" aria-labelledby="facts-label">
+            <h2 class="card-title" id="facts-label">Odczytane dane</h2>
+            <section>
+              <div class="field"><label for="people">Osoby</label><textarea id="people" rows="3" aria-describedby="people-hint">Hania Zielińska</textarea></div>
+              <p class="hint" id="people-hint">Każda osoba w osobnym wierszu.</p>
+            </section>
+            <section aria-labelledby="dates-label">
+              <h3 class="label" id="dates-label">Daty</h3>
+              <p class="none">Nie znaleziono dat.</p>
+            </section>
+            <section aria-labelledby="amounts-label">
+              <h3 class="label" id="amounts-label">Kwoty</h3>
+              <p class="none">Nie znaleziono kwot.</p>
+            </section>
+          </section>
+        </div>
+      </div>
+
+      <div class="card save">
+        <div class="save-text">
+          <p class="save-title">Wszystko się zgadza?</p>
+          <p>Kalendarz i płatności zmienią się razem z danymi. Oryginał zostaje bez zmian.</p>
+        </div>
+        <div class="save-actions">
+          <button class="button button-main" type="submit">Zapisz poprawki</button>
+          <a class="cancel" href="item-unread.html">Anuluj</a>
+        </div>
+      </div>
+    </form>
+  </main>
+</div>
+</body>
+</html>

@@ -7,8 +7,15 @@ namespace Household.Web.Pages;
 
 public sealed partial class ItemEditModel
 {
-    private ExtractedItem ReadCorrection(ItemFacts item, SourceInfo source)
+    private ExtractedItem ReadCorrection(SourceInfo source)
     {
+        var events = Events.Index().Where(pair => !pair.Item.Removed).Select(pair => ReadEvent(pair.Item, pair.Index)).ToArray();
+        var payments = Payments.Index().Where(pair => !pair.Item.Removed).Select(pair => ReadPayment(pair.Item, pair.Index)).ToArray();
+        if (Item is not { } item)
+        {
+            return new(null, null, null, null, [], [], [], events, payments);
+        }
+
         var type = Value("type") is { Length: > 0 } selected ? selected : null;
         string? rejection = null;
         if (type == KeepRejected && item.TypeRejection is not null)
@@ -21,7 +28,7 @@ public sealed partial class ItemEditModel
             Error("type", "Typ", "Tego typu nie ma na liście. Wybierz inny.");
         }
         else if (type == BuiltInItemTypes.Keepsake &&
-            !ItemOutput.CanBeKeepsake(source.MediaType?.StartsWith("image/", StringComparison.Ordinal) == true, Events.Count, Payments.Count))
+            !ItemOutput.CanBeKeepsake(source.MediaType?.StartsWith("image/", StringComparison.Ordinal) == true, events.Length, payments.Length))
         {
             Error("type", "Typ", "Typ „Zdjęcia i pamiątki” jest tylko dla zdjęć bez wydarzeń i płatności. Wybierz inny.");
         }
@@ -47,26 +54,27 @@ public sealed partial class ItemEditModel
             var (amount, currency) = ReadAmount(key, key + "-currency", fact.Label, fact.Amount);
             return new ExtractedAmount(fact.Label, amount, currency, AmountReason(amount, currency, fact.Amount, fact.Currency, fact.AmountReason));
         }).ToArray();
-        var events = Events.Select((row, index) =>
-        {
-            var key = Entry("event", index);
-            var label = FormattableString.Invariant($"Wydarzenie {index + 1}");
-            var name = ReadName(key, label);
-            var (date, time) = ReadDateAndTime(key + "-date", key + "-time", label);
-            return new ExtractedDate(name, date, time, DateReason(date, row.Date, row.DateReason, time == row.Time && name == row.Title));
-        }).ToArray();
-        var payments = Payments.Select((row, index) =>
-        {
-            var key = Entry("payment", index);
-            var label = FormattableString.Invariant($"Płatność {index + 1}");
-            var name = ReadName(key, label);
-            var date = ReadDate(key + "-date", label + ": termin");
-            var (amount, currency) = ReadAmount(key + "-amount", key + "-currency", label, row.Amount);
-            return new ExtractedPayment(name, date, DateReason(date, row.Date, row.DateReason, name == row.Title), amount, currency,
-                AmountReason(amount, currency, row.Amount, row.Currency, row.AmountReason));
-        }).ToArray();
-
         return new(type, rejection, title, summary, people, dates, amounts, events, payments, peopleReasons);
+    }
+
+    private ExtractedDate ReadEvent(DraftRow<CalendarEvent> draft, int index)
+    {
+        var (key, row, _) = draft;
+        var label = FormattableString.Invariant($"Wydarzenie {index + 1}");
+        var name = ReadName(key, label);
+        var (date, time) = ReadDateAndTime(key + "-date", key + "-time", label);
+        return new(name, date, time, DateReason(date, row?.Date, row?.DateReason, time == row?.Time && name == row?.Title));
+    }
+
+    private ExtractedPayment ReadPayment(DraftRow<Payment> draft, int index)
+    {
+        var (key, row, _) = draft;
+        var label = FormattableString.Invariant($"Płatność {index + 1}");
+        var name = ReadName(key, label);
+        var date = ReadDate(key + "-date", label + ": termin");
+        var (amount, currency) = ReadAmount(key + "-amount", key + "-currency", label, row?.Amount);
+        return new(name, date, DateReason(date, row?.Date, row?.DateReason, name == row?.Title), amount, currency,
+            AmountReason(amount, currency, row?.Amount, row?.Currency, row?.AmountReason));
     }
 
     private string ReadName(string key, string label)

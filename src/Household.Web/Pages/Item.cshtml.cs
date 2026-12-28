@@ -22,6 +22,7 @@ public sealed class ItemModel(HouseholdDbContext database, TimeProvider clock) :
     public string Title => Item?.Title ?? "Bez tytułu";
     public Guid SourceId { get; private set; }
     public string SourceLink { get; private set; } = "";
+    public string EditLink { get; private set; } = "";
     public DateTimeOffset IntakeAt { get; private set; }
     public string IntakeLabel => HomeCalendar.IntakeLabel(IntakeAt);
 
@@ -45,19 +46,17 @@ public sealed class ItemModel(HouseholdDbContext database, TimeProvider clock) :
         Status = ReadingStatus.ForSavedSource(saved.Status, saved.MediaType, Item is not null);
         IsNote = saved.IsNote;
         SourceLink = IsNote ? $"/notes/{id:D}" : $"/sources/{id:D}";
+        EditLink = $"/items/{id:D}/edit";
         IntakeAt = saved.IntakeAt;
         _year = HomeCalendar.WarsawDay(clock.GetUtcNow()).Year;
-        if (Item is not null || saved.Status == SourceStatus.Succeeded)
-        {
-            Events = await database.Events.Where(row => row.SourceId == id).OrderBy(row => row.Date).ThenBy(row => row.Time)
-                .ThenBy(row => row.Id).ToListAsync(cancellationToken);
-        }
         if (Item is not null)
         {
             Facts = Item.ReadOtherFacts();
-            Payments = await database.Payments.Where(row => row.SourceId == id).OrderBy(row => row.Date).ThenBy(row => row.Id)
-                .ToListAsync(cancellationToken);
         }
+        Events = await database.Events.Where(row => row.SourceId == id).OrderBy(row => row.Date).ThenBy(row => row.Time)
+            .ThenBy(row => row.Id).ToListAsync(cancellationToken);
+        Payments = await database.Payments.Where(row => row.SourceId == id).OrderBy(row => row.Date).ThenBy(row => row.Id)
+            .ToListAsync(cancellationToken);
         return Page();
     }
 

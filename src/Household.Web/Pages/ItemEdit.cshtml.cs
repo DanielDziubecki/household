@@ -20,8 +20,8 @@ public sealed partial class ItemEditModel(HouseholdDbContext database, ItemTypeS
     public ItemFacts? Item { get; private set; }
     public TypeCatalog Catalog { get; private set; } = new([]);
     public OtherFacts Facts { get; private set; } = new([], [], []);
-    public IReadOnlyList<CalendarEvent> Events { get; private set; } = [];
-    public IReadOnlyList<Payment> Payments { get; private set; } = [];
+    public IReadOnlyList<DraftRow<CalendarEvent>> Events { get; private set; } = [];
+    public IReadOnlyList<DraftRow<Payment>> Payments { get; private set; } = [];
     public Dictionary<string, EditError> Errors { get; } = [];
     public string? FormError { get; private set; }
     private readonly Dictionary<string, string> _values = [];
@@ -37,45 +37,57 @@ public sealed partial class ItemEditModel(HouseholdDbContext database, ItemTypeS
 
     public async Task<IActionResult> OnPostAsync(Guid id, CancellationToken cancellationToken)
     {
-        if (await LoadAsync(id, cancellationToken) is not { } source || Item is not { } item)
+        if (await LoadAsync(id, cancellationToken) is not { } source)
         {
             return NotFound();
         }
 
         var form = await Request.ReadFormAsync(cancellationToken);
-        var expected = _values.Keys.ToArray();
-        foreach (var key in expected)
-        {
-            _values[key] = form[key].ToString();
-        }
-        if (expected.Any(key => form[key].Count != 1) ||
-            form.Keys.Any(key => key.EndsWith("-id", StringComparison.Ordinal) && !_values.ContainsKey(key)) ||
-            OrderByPostedIds("event", Events, row => row.Id) is not { } events ||
-            OrderByPostedIds("payment", Payments, row => row.Id) is not { } payments)
+        if (_values.Keys.Where(key => !key.StartsWith("event-", StringComparison.Ordinal) && !key.StartsWith("payment-", StringComparison.Ordinal))
+                .Any(key => form[key].Count != 1) ||
+            ReadDraft(form, "event", Events, row => row.Id) is not { } events ||
+            ReadDraft(form, "payment", Payments, row => row.Id) is not { } payments)
         {
             FormError = "Formularz zawiera wpis z innej pozycji. Otwórz go ponownie.";
             return Page();
         }
 
-        // The visible order can change between requests; the submitted IDs still identify the same rows.
+        // Accept posted order, but use the saved IDs (not their positions) for identity and ownership.
+        _values.Clear();
+        foreach (var (key, value) in form)
+        {
+            _values[key] = value.ToString();
+        }
         Events = events;
         Payments = payments;
-        var corrected = ReadCorrection(item, source);
+        var corrected = ReadCorrection(source);
         if (Errors.Count > 0)
         {
             return Page();
         }
 
-        var typeChanged = item.TypeName != corrected.TypeName || item.TypeRejection != corrected.TypeRejection;
-        database.Entry(item).CurrentValues.SetValues(ItemFacts.From(id, corrected));
-        foreach (var (index, row) in events.Index())
+        database.Events.RemoveRange(events.Where(row => row.Removed).Select(row => row.Existing).OfType<CalendarEvent>());
+        database.Payments.RemoveRange(payments.Where(row => row.Removed).Select(row => row.Existing).OfType<Payment>());
+        foreach (var (draft, value) in events.Where(row => !row.Removed).Zip(corrected.Events))
         {
-            var value = corrected.Events[index];
-            database.Entry(row).CurrentValues.SetValues(row with { Title = value.Label, Date = value.Date, Time = value.Time, DateReason = value.DateReason });
+            var row = draft.Existing;
+            var updated = new CalendarEvent(row?.Id ?? Guid.NewGuid(), id, value.Label, value.Date, value.Time, value.DateReason);
+            if (row is null)
+            {
+                database.Events.Add(updated);
+            }
+            else
+            {
+                database.Entry(row).CurrentValues.SetValues(updated);
+            }
         }
-        foreach (var (index, row) in payments.Index())
+        foreach (var (draft, value) in payments.Where(row => !row.Removed).Zip(corrected.Payments))
         {
-            var value = corrected.Payments[index];
+            if (draft.Existing is not { } row)
+            {
+                database.Payments.Add(new(Guid.NewGuid(), id, value.Label, value.Date, value.DateReason, value.Amount, value.Currency, value.AmountReason));
+                continue;
+            }
             var changesPaidValues = row.Date != value.Date || row.Amount != value.Amount || row.Currency != value.Currency;
             var entry = database.Entry(row);
             entry.CurrentValues.SetValues(row with
@@ -93,42 +105,74 @@ public sealed partial class ItemEditModel(HouseholdDbContext database, ItemTypeS
                 entry.Property(payment => payment.IsPaid).IsModified = true;
             }
         }
-        if (source.Status != corrected.Status)
+        if (Item is { } item)
         {
-            // No need to load or write the original file or note just to change its status.
-            var sourceRow = new StoredSource { Id = id, Status = corrected.Status };
-            database.Attach(sourceRow).Property(row => row.Status).IsModified = true;
-        }
-        if (typeChanged &&
-            await database.TypeSuggestions.FindAsync([id], cancellationToken) is { } suggestion)
-        {
-            database.TypeSuggestions.Remove(suggestion);
+            var typeChanged = item.TypeName != corrected.TypeName || item.TypeRejection != corrected.TypeRejection;
+            database.Entry(item).CurrentValues.SetValues(ItemFacts.From(id, corrected));
+            if (source.Status != corrected.Status)
+            {
+                // No need to load or write the original file or note just to change its status.
+                var sourceRow = new StoredSource { Id = id, Status = corrected.Status };
+                database.Attach(sourceRow).Property(row => row.Status).IsModified = true;
+            }
+            if (typeChanged && await database.TypeSuggestions.FindAsync([id], cancellationToken) is { } suggestion)
+            {
+                database.TypeSuggestions.Remove(suggestion);
+            }
         }
         await database.SaveChangesAsync(cancellationToken);
         return RedirectToPage("/Item", new { id });
     }
 
-    private List<T>? OrderByPostedIds<T>(string kind, IReadOnlyList<T> rows, Func<T, Guid> id)
+    private static List<DraftRow<T>>? ReadDraft<T>(IFormCollection form, string kind, IReadOnlyList<DraftRow<T>> rows, Func<T, Guid> id) where T : class
     {
-        var remaining = rows.ToDictionary(id);
-        var ordered = new List<T>(rows.Count);
-        for (var index = 0; index < rows.Count; index++)
+        var remaining = rows.Select(row => row.Existing).OfType<T>().ToDictionary(id);
+        var slots = new SortedSet<int>();
+        foreach (var key in form.Keys.Where(key => key.StartsWith(kind + "-", StringComparison.OrdinalIgnoreCase)))
         {
-            if (!Guid.TryParse(Value(Entry(kind, index) + "-id"), out var postedId) || !remaining.Remove(postedId, out var row))
+            var start = kind.Length + 1;
+            var end = key.IndexOf('-', start);
+            if (end < 0 || !int.TryParse(key.AsSpan(start, end - start), NumberStyles.None, CultureInfo.InvariantCulture, out var slot) ||
+                slot < 1 || !key.StartsWith(Entry(kind, slot - 1) + "-", StringComparison.Ordinal))
             {
                 return null;
             }
-            ordered.Add(row);
+            slots.Add(slot);
         }
-        return ordered;
+
+        var draft = new List<DraftRow<T>>();
+        string[] fields = kind == "event" ? ["name", "date", "time"] : ["name", "date", "amount", "currency"];
+        foreach (var slot in slots)
+        {
+            var key = Entry(kind, slot - 1);
+            var retained = form[key + "-id"];
+            var removed = form[key + "-remove"];
+            var isRemoved = removed.Count != 0;
+            var identity = isRemoved ? removed : retained;
+            if (identity.Count != 1 || (isRemoved && retained.Count != 0) ||
+                (!isRemoved && fields.Any(field => form[$"{key}-{field}"].Count != 1)))
+            {
+                return null;
+            }
+            T? saved = null;
+            if ((isRemoved || identity[0] != "") &&
+                (!Guid.TryParseExact(identity[0], "D", out var postedId) || !remaining.Remove(postedId, out saved)))
+            {
+                return null;
+            }
+            draft.Add(new(key, saved, isRemoved));
+        }
+        // Missing a saved row is a stale or incomplete form, never an implicit deletion.
+        return remaining.Count == 0 ? draft : null;
     }
 
     private async Task<SourceInfo?> LoadAsync(Guid id, CancellationToken cancellationToken)
     {
-        var saved = await (from facts in database.Items
-                           join source in database.Sources on facts.SourceId equals source.Id
-                           where facts.SourceId == id
-                           select new { Facts = facts, Source = new SourceInfo(source.IntakeAt, source.Status, source.MediaType) })
+        var saved = await (from source in database.Sources
+                           where source.Id == id
+                           join item in database.Items on source.Id equals item.SourceId into items
+                           from item in items.DefaultIfEmpty()
+                           select new { Facts = item, Source = new SourceInfo(source.IntakeAt, source.Status, source.MediaType) })
             .SingleOrDefaultAsync(cancellationToken);
         if (saved is null)
         {
@@ -139,12 +183,17 @@ public sealed partial class ItemEditModel(HouseholdDbContext database, ItemTypeS
         DetailLink = $"/items/{id:D}";
         SourceLink = saved.Source.MediaType is null ? $"/notes/{id:D}" : $"/sources/{id:D}";
         IntakeLabel = HomeCalendar.IntakeLabel(saved.Source.IntakeAt);
-        Catalog = await types.LoadCatalogAsync(cancellationToken);
-        Facts = Item.ReadOtherFacts();
-        Events = await database.Events.Where(row => row.SourceId == id).OrderBy(row => row.Date).ThenBy(row => row.Time)
+        if (Item is not null)
+        {
+            Catalog = await types.LoadCatalogAsync(cancellationToken);
+            Facts = Item.ReadOtherFacts();
+        }
+        var events = await database.Events.Where(row => row.SourceId == id).OrderBy(row => row.Date).ThenBy(row => row.Time)
             .ThenBy(row => row.Id).ToListAsync(cancellationToken);
-        Payments = await database.Payments.Where(row => row.SourceId == id).OrderBy(row => row.Date).ThenBy(row => row.Id)
+        var payments = await database.Payments.Where(row => row.SourceId == id).OrderBy(row => row.Date).ThenBy(row => row.Id)
             .ToListAsync(cancellationToken);
+        Events = events.Select((row, index) => new DraftRow<CalendarEvent>(Entry("event", index), row, false)).ToArray();
+        Payments = payments.Select((row, index) => new DraftRow<Payment>(Entry("payment", index), row, false)).ToArray();
         FillValues();
         return saved.Source;
     }
@@ -161,10 +210,13 @@ public sealed partial class ItemEditModel(HouseholdDbContext database, ItemTypeS
 
     private void FillValues()
     {
-        _values["type"] = Item?.TypeRejection is not null ? KeepRejected : Item?.TypeName ?? "";
-        _values["title"] = Item?.Title ?? "";
-        _values["summary"] = Item?.Summary ?? "";
-        _values["people"] = string.Join('\n', Facts.People);
+        if (Item is { } item)
+        {
+            _values["type"] = item.TypeRejection is not null ? KeepRejected : item.TypeName ?? "";
+            _values["title"] = item.Title ?? "";
+            _values["summary"] = item.Summary ?? "";
+            _values["people"] = string.Join('\n', Facts.People);
+        }
         foreach (var (index, fact) in Facts.Dates.Index())
         {
             var key = Entry("date", index);
@@ -177,18 +229,24 @@ public sealed partial class ItemEditModel(HouseholdDbContext database, ItemTypeS
             _values[key] = AmountText(fact.Amount);
             _values[key + "-currency"] = fact.Currency ?? "";
         }
-        foreach (var (index, entry) in Events.Index())
+        foreach (var draft in Events)
         {
-            var key = Entry("event", index);
-            _values[key + "-id"] = entry.Id.ToString("D");
+            if (draft.Existing is not { } entry)
+            {
+                continue;
+            }
+            var key = draft.Key;
             _values[key + "-name"] = entry.Title;
             _values[key + "-date"] = DateText(entry.Date);
             _values[key + "-time"] = TimeText(entry.Time);
         }
-        foreach (var (index, payment) in Payments.Index())
+        foreach (var draft in Payments)
         {
-            var key = Entry("payment", index);
-            _values[key + "-id"] = payment.Id.ToString("D");
+            if (draft.Existing is not { } payment)
+            {
+                continue;
+            }
+            var key = draft.Key;
             _values[key + "-name"] = payment.Title;
             _values[key + "-date"] = DateText(payment.Date);
             _values[key + "-amount"] = AmountText(payment.Amount);
@@ -202,6 +260,8 @@ public sealed partial class ItemEditModel(HouseholdDbContext database, ItemTypeS
 
     private sealed record SourceInfo(DateTimeOffset IntakeAt, SourceStatus Status, string? MediaType);
 }
+
+public sealed record DraftRow<T>(string Key, T? Existing, bool Removed) where T : class;
 
 public sealed record EditField(string Id, string Label, string Value, string? DescribedBy, string? Error, string? Css, int Rows, bool Money);
 public sealed record EditError(string Label, string Message);
