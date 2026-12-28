@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
+#nullable disable
+
 namespace Household.Web.Data.Migrations
 {
     [DbContext(typeof(HouseholdDbContext))]
@@ -13,6 +15,7 @@ namespace Household.Web.Data.Migrations
     {
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
+#pragma warning disable 612, 618
             modelBuilder
                 .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
@@ -21,11 +24,18 @@ namespace Household.Web.Data.Migrations
 
             modelBuilder.Entity("Household.Web.Data.CalendarEvent", b =>
                 {
-                    b.Property<Guid>("SourceId")
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<DateOnly>("Date")
+                    b.Property<DateOnly?>("Date")
                         .HasColumnType("date");
+
+                    b.Property<string>("DateReason")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
 
                     b.Property<TimeOnly?>("Time")
                         .HasColumnType("time without time zone");
@@ -35,9 +45,73 @@ namespace Household.Web.Data.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
-                    b.HasKey("SourceId");
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceId");
 
                     b.ToTable("events", (string)null);
+                });
+
+            modelBuilder.Entity("Household.Web.Data.ItemFacts", b =>
+                {
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OtherFactsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Summary")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Title")
+                        .HasColumnType("text");
+
+                    b.Property<string>("TypeName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("TypeRejection")
+                        .HasColumnType("text");
+
+                    b.HasKey("SourceId");
+
+                    b.ToTable("item_facts", (string)null);
+                });
+
+            modelBuilder.Entity("Household.Web.Data.Payment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("Amount")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("AmountReason")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Currency")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly?>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("DateReason")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceId");
+
+                    b.ToTable("payments", (string)null);
                 });
 
             modelBuilder.Entity("Household.Web.Data.StoredSource", b =>
@@ -73,11 +147,30 @@ namespace Household.Web.Data.Migrations
             modelBuilder.Entity("Household.Web.Data.CalendarEvent", b =>
                 {
                     b.HasOne("Household.Web.Data.StoredSource", null)
-                        .WithOne()
-                        .HasForeignKey("Household.Web.Data.CalendarEvent", "SourceId")
+                        .WithMany()
+                        .HasForeignKey("SourceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
+
+            modelBuilder.Entity("Household.Web.Data.ItemFacts", b =>
+                {
+                    b.HasOne("Household.Web.Data.StoredSource", null)
+                        .WithOne()
+                        .HasForeignKey("Household.Web.Data.ItemFacts", "SourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Household.Web.Data.Payment", b =>
+                {
+                    b.HasOne("Household.Web.Data.StoredSource", null)
+                        .WithMany()
+                        .HasForeignKey("SourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+#pragma warning restore 612, 618
         }
     }
 }

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="home.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2026-01-14">środa, 14 stycznia 2026</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="#intake">Dodaj dokument</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="notice" role="status">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
+      <div>
+        <h2>Zapisano: Polisa OC i AC, Skoda Fabia</h2>
+        <p>Typ: Ubezpieczenia. Wydarzenia: 2. Płatności: 2.</p>
+        <a href="item.html">Zobacz odczytane dane</a>
+      </div>
+    </div>
+
+    <div class="home">
+      <div class="events">
+        <section class="card nearest" aria-labelledby="nearest-label">
+          <h2 class="label" id="nearest-label">Najbliższe wydarzenie</h2>
+          <h3>Dentysta Oli</h3>
+          <p class="when"><time datetime="2026-01-16T17:00">piątek, 16 stycznia <span>17:00</span></time></p>
+          <p class="source"><a href="item-dentist.html">Szczegóły<span class="vh">: Dentysta Oli</span></a> <a href="source.svg">Pokaż źródło<span class="vh">: Dentysta Oli</span></a> Dodano 14 stycznia, 7:52</p>
+        </section>
+
+        <section class="card under upcoming" aria-labelledby="upcoming-label">
+          <h2 class="label" id="upcoming-label">Kolejne wydarzenia</h2>
+          <ul>
+            <li class="row">
+              <p class="day">19 stycznia</p>
+              <div>
+                <span class="new">Nowe</span>
+                <h3>Oględziny auta do polisy AC</h3>
+                <p class="time"><time datetime="2026-01-19T10:30">poniedziałek, 10:30</time></p>
+                <p class="source"><a href="item.html">Szczegóły<span class="vh">: Oględziny auta do polisy AC</span></a> <a href="source.svg">Pokaż źródło<span class="vh">: Oględziny auta do polisy AC</span></a> Dodano 14 stycznia, 8:14</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">24 stycznia</p>
+              <div>
+                <span class="new">Nowe</span>
+                <h3>Początek ochrony z nowej polisy</h3>
+                <p class="time"><time datetime="2026-01-24">sobota, bez podanej godziny</time></p>
+                <p class="source"><a href="item.html">Szczegóły<span class="vh">: Początek ochrony z nowej polisy</span></a> <a href="source.svg">Pokaż źródło<span class="vh">: Początek ochrony z nowej polisy</span></a> Dodano 14 stycznia, 8:14</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <section class="card under past" aria-labelledby="past-label">
+          <h2 class="label" id="past-label">Minione</h2>
+          <ul>
+            <li class="row">
+              <p class="day">8 stycznia</p>
+              <div>
+                <h3>Przegląd kotła gazowego</h3>
+                <p class="time"><time datetime="2026-01-08T09:00">czwartek, 09:00</time></p>
+                <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Przegląd kotła gazowego</span></a> Dodano 5 stycznia, 20:05</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <div class="side">
+        <section class="card intake" id="intake" aria-labelledby="intake-label">
+          <h2 class="card-title" id="intake-label">Dodaj dokument</h2>
+          <form>
+            <div class="file">
+              <input type="file" id="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" aria-labelledby="file-prompt" aria-describedby="file-name file-limit">
+              <div class="file-face">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 17.5v-6M9.5 14l2.5-2.5 2.5 2.5"/></svg>
+                <p id="file-prompt">Upuść tu PDF lub zdjęcie albo wybierz plik z dysku</p>
+                <span class="file-pick" aria-hidden="true">Wybierz plik</span>
+                <p class="file-name" id="file-name">Nie wybrano pliku</p>
+                <p class="file-name" id="file-limit">Do 10 MiB na plik i 20 megapikseli na zdjęcie, aby nie przeciążać aplikacji.</p>
+              </div>
+            </div>
+            <button class="button button-main" type="submit">Dodaj do kalendarza</button>
+          </form>
+          <p class="privacy">Oryginał zostaje w bazie na tym komputerze. Do odczytania trafia przez OpenRouter tylko do dostawcy, który nie przechowuje danych.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

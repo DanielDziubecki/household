@@ -1,0 +1,221 @@
+@page "/items/{id:guid}"
+@model Household.Web.Pages.ItemModel
+@using Household.Web.Calendar
+@using Household.Web.Pages
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@Model.Title – Household</title>
+<script>
+  try {
+    if (localStorage.getItem('household-theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+  } catch { /* The default remains usable when browser storage is disabled. */ }
+</script>
+<link rel="stylesheet" href="~/tokens.css">
+<link rel="stylesheet" href="~/theme.css">
+<link rel="stylesheet" href="~/home.css">
+<link rel="stylesheet" href="~/item.css">
+<script src="~/home.js" defer></script>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div class="controls">
+      <a class="back" href="/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Dzisiaj</a>
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+  <main>
+    @if (Model.IsUncertain)
+    {
+        <section class="notice problem" aria-labelledby="notice-title">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8v.1"/></svg>
+          <div>
+            <h2 id="notice-title">Część danych jest niepewna</h2>
+            <p>Powód jest podany przy każdej takiej pozycji.@(Model.Item?.TypeRejection is null ? " Pozostałe dane odczytano bez zastrzeżeń." : null)</p>
+          </div>
+        </section>
+    }
+    <div class="home">
+      <div class="events">
+        <section class="card lead" aria-labelledby="item-title">
+          @if (Model.Item?.TypeRejection is { } rejection)
+          {
+              <p class="type-rejected"><strong>Typ odrzucony</strong> @rejection Pozostałe dane zachowano.</p>
+          }
+          else if (Model.Item?.TypeName is { } type)
+          {
+              <p class="type"><span class="vh">Typ: </span>@type</p>
+          }
+          else
+          {
+              <p class="type type-none">Bez typu</p>
+              <p class="type-note">Żaden z dostępnych typów nie pasuje do @(Model.IsNote ? "tej notatki" : "tego pliku").</p>
+          }
+          <h1 id="item-title">@Model.Title</h1>
+          @if (Model.Item?.Summary is { } summary)
+          {
+              <p class="summary">@summary</p>
+          }
+          <p class="source"><a href="@Model.SourceLink">Pokaż źródło</a> Dodano @Model.IntakeLabel</p>
+        </section>
+        <section class="card under item-events" aria-labelledby="events-label">
+          <h2 class="label" id="events-label">Wydarzenia</h2>
+          @if (Model.Events.Count == 0)
+          {
+              <p class="none">Nie znaleziono wydarzeń.</p>
+          }
+          else
+          {
+              <ul>
+                @foreach (var entry in Model.Events)
+                {
+                    <li class="row" id="event-@entry.Id" data-source="@Model.SourceLink">
+                      <p class="@(entry.Date.HasValue ? "day" : "day unknown")">@(entry.Date is { } day ? Model.Day(day) : "Nie ustalono")</p>
+                      <div>
+                        @if (entry.DateReason is not null)
+                        {
+                            <span class="uncertain">Niepewna data</span>
+                        }
+                        <h3>@entry.Title</h3>
+                        @if (entry.Date is { } date)
+                        {
+                            <p class="time"><time datetime="@ItemModel.DateTimeAttribute(date, entry.Time)">@ItemModel.Weekday(date), @(entry.Time is { } time ? ItemModel.TimeLabel(time) : "bez podanej godziny")</time></p>
+                        }
+                        @if (entry.DateReason is { } reason)
+                        {
+                            <p class="reason">@reason</p>
+                            <p class="effect">Nie dodano do kalendarza.</p>
+                        }
+                      </div>
+                    </li>
+                }
+              </ul>
+          }
+        </section>
+        <section class="card under item-payments" aria-labelledby="payments-label">
+          <h2 class="label" id="payments-label">Płatności</h2>
+          @if (Model.Payments.Count == 0)
+          {
+              <p class="none">Nie znaleziono płatności.</p>
+          }
+          else
+          {
+              <ul>
+                @foreach (var payment in Model.Payments)
+                {
+                    <li class="row" id="payment-@payment.Id" data-source="@Model.SourceLink">
+                      <p class="@(payment.Date.HasValue ? "day" : "day unknown")">@(payment.Date is { } day ? Model.Day(day) : "Nie ustalono")</p>
+                      <div>
+                        @if (payment.DateReason is not null)
+                        {
+                            <span class="uncertain">Niepewna data</span>
+                        }
+                        @if (payment.AmountReason is not null)
+                        {
+                            <span class="uncertain">Niepewna kwota</span>
+                        }
+                        <h3>@payment.Title</h3>
+                        @if (payment.Date is { } date)
+                        {
+                            <p class="time"><time datetime="@HomeCalendar.IsoDate(date)">@ItemModel.Weekday(date)</time></p>
+                        }
+                        @if (payment.DateReason is { } dateReason)
+                        {
+                            <p class="reason">@dateReason</p>
+                        }
+                        @if (payment.AmountReason is { } amountReason)
+                        {
+                            <p class="reason">@amountReason</p>
+                        }
+                        @if (payment.DateReason is not null || payment.AmountReason is not null)
+                        {
+                            <p class="effect">Płatność niepotwierdzona.</p>
+                        }
+                      </div>
+                      <p class="@(payment.Amount.HasValue ? "amount" : "amount unknown")">@(payment.Amount is { } amount ? ItemModel.Amount(amount, payment.Currency) : "Nie ustalono")</p>
+                    </li>
+                }
+              </ul>
+          }
+        </section>
+      </div>
+      <div class="side">
+        <section class="card facts" aria-labelledby="facts-label">
+          <h2 class="card-title" id="facts-label">Odczytane dane</h2>
+          <section aria-labelledby="people-label">
+            <h3 class="label" id="people-label">Osoby</h3>
+            @if (Model.Facts.People.Count == 0)
+            {
+                <p class="none">Nie znaleziono osób.</p>
+            }
+            else
+            {
+                <ul>
+                  @foreach (var person in Model.Facts.People)
+                  {
+                      <li><span class="value">@person</span></li>
+                  }
+                </ul>
+            }
+          </section>
+          <section aria-labelledby="dates-label">
+            <h3 class="label" id="dates-label">Daty</h3>
+            @if (Model.Facts.Dates.Count == 0)
+            {
+                <p class="none">Nie znaleziono dat.</p>
+            }
+            else
+            {
+                <ul>
+                  @foreach (var fact in Model.Facts.Dates)
+                  {
+                      <li>
+                        <span class="@(fact.Date.HasValue ? "value" : "value unknown")">@(fact.Date is { } date ? ItemModel.FullDate(date, fact.Time) : "Nie ustalono")</span> <span class="what">@fact.Label</span>
+                        @if (fact.DateReason is { } reason)
+                        {
+                            <span class="uncertain">Niepewna data</span>
+                            <p class="reason">@reason</p>
+                        }
+                      </li>
+                  }
+                </ul>
+            }
+          </section>
+          <section aria-labelledby="amounts-label">
+            <h3 class="label" id="amounts-label">Kwoty</h3>
+            @if (Model.Facts.Amounts.Count == 0)
+            {
+                <p class="none">Nie znaleziono kwot.</p>
+            }
+            else
+            {
+                <ul>
+                  @foreach (var fact in Model.Facts.Amounts)
+                  {
+                      <li>
+                        <span class="@(fact.Amount.HasValue ? "value" : "value unknown")">@(fact.Amount is { } amount ? ItemModel.Amount(amount, fact.Currency) : "Nie ustalono")</span> <span class="what">@fact.Label</span>
+                        @if (fact.AmountReason is { } reason)
+                        {
+                            <span class="uncertain">Niepewna kwota</span>
+                            <p class="reason">@reason</p>
+                        }
+                      </li>
+                  }
+                </ul>
+            }
+          </section>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

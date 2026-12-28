@@ -7,10 +7,10 @@
     var dayAnchor = Model.IsMonth && item.Date != previousDay ? $"day-{HomeCalendar.IsoDate(item.Date)}" : null;
     var isPast = Model.IsMonth && item.Date < Model.Calendar.Today;
     previousDay = item.Date;
-    <li class="@(isPast ? "row gone" : "row")" id="@Model.Calendar.NewAnchor(item, Model.IsMonth)">
+    <li class="@(isPast ? "row gone" : "row")" id="@Model.Calendar.RowAnchor(item, Model.IsMonth)">
       <p class="day" id="@dayAnchor">@HomeCalendar.DayLabel(item.Date) @if (!Model.IsMonth && item.Date.Year != Model.Calendar.Today.Year) { <span>@item.Date.Year</span> }</p>
       <div>
-        @if (item == Model.Calendar.JustAdded)
+        @if (Model.Calendar.IsNew(item))
         {
             <span class="new">Nowe</span>
         }

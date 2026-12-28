@@ -9,8 +9,8 @@
   </div>
   @if (Model.WeekEvents.FirstOrDefault() is { } lead)
   {
-      <div class="lead" id="@Model.NewAnchor(lead, isMonth: false)">
-        @if (lead == Model.JustAdded)
+      <div class="lead" id="@Model.RowAnchor(lead, isMonth: false)">
+        @if (Model.IsNew(lead))
         {
             <span class="new">Nowe</span>
         }

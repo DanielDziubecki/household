@@ -25,7 +25,7 @@ public sealed class PngIntakeTests(PostgresFixture postgres) : IClassFixture<Pos
         using (var client = first.CreateClient())
         {
             var uploaded = await HomeClient.UploadAsync(client, bytes, "not-a-png.bin", ct);
-            Assert.Contains("Dodano do kalendarza", uploaded, StringComparison.Ordinal);
+            Assert.Contains("Zapisano: Kontrola pralki", uploaded, StringComparison.Ordinal);
             sourceId = HomeClient.SourceId(uploaded);
             link = $"/sources/{sourceId:D}";
         }
@@ -55,6 +55,7 @@ public sealed class PngIntakeTests(PostgresFixture postgres) : IClassFixture<Pos
     private sealed class InventedExtractor : IEventExtractor
     {
         public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, CancellationToken cancellationToken) =>
-            Task.FromResult(new ExtractionResult(SourceStatus.Succeeded, new ExtractedEvent("Kontrola pralki", new DateOnly(2026, 12, 9), new TimeOnly(17, 0))));
+            Task.FromResult(new ExtractionResult(SourceStatus.Succeeded, new ExtractedItem("Dom i naprawy", null, "Kontrola pralki", null, [], [], [],
+                [new("Kontrola pralki", new DateOnly(2026, 12, 9), new TimeOnly(17, 0), null)], [])));
     }
 }

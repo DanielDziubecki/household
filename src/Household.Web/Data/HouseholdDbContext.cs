@@ -6,6 +6,8 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
 {
     public DbSet<StoredSource> Sources => Set<StoredSource>();
     public DbSet<CalendarEvent> Events => Set<CalendarEvent>();
+    public DbSet<ItemFacts> Items => Set<ItemFacts>();
+    public DbSet<Payment> Payments => Set<Payment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -13,10 +15,15 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
             "source_has_one_representation",
             "(\"Bytes\" IS NOT NULL AND \"MediaType\" IS NOT NULL AND \"Note\" IS NULL) OR (\"Bytes\" IS NULL AND \"MediaType\" IS NULL AND \"Note\" IS NOT NULL)"));
         modelBuilder.Entity<CalendarEvent>().ToTable("events");
-        modelBuilder.Entity<CalendarEvent>().HasKey(item => item.SourceId);
-        modelBuilder.Entity<CalendarEvent>().HasOne<StoredSource>().WithOne().HasForeignKey<CalendarEvent>(item => item.SourceId);
+        modelBuilder.Entity<CalendarEvent>().HasOne<StoredSource>().WithMany().HasForeignKey(item => item.SourceId);
         modelBuilder.Entity<CalendarEvent>().Property(item => item.Title).HasMaxLength(300);
         modelBuilder.Entity<StoredSource>().Property(source => source.Status).HasConversion<string>();
+        modelBuilder.Entity<ItemFacts>().ToTable("item_facts").HasKey(item => item.SourceId);
+        modelBuilder.Entity<ItemFacts>().HasOne<StoredSource>().WithOne().HasForeignKey<ItemFacts>(item => item.SourceId);
+        modelBuilder.Entity<ItemFacts>().Property(item => item.OtherFactsJson).HasColumnType("jsonb");
+        modelBuilder.Entity<Payment>().ToTable("payments");
+        modelBuilder.Entity<Payment>().HasOne<StoredSource>().WithMany().HasForeignKey(item => item.SourceId);
+        modelBuilder.Entity<Payment>().Property(item => item.Title).HasMaxLength(300);
     }
 }
 
@@ -46,4 +53,4 @@ public sealed class StoredSource
     public string Link => $"/sources/{Id:D}";
 }
 
-public sealed record CalendarEvent(Guid SourceId, string Title, DateOnly Date, TimeOnly? Time);
+public sealed record CalendarEvent(Guid Id, Guid SourceId, string Title, DateOnly? Date, TimeOnly? Time, string? DateReason);
