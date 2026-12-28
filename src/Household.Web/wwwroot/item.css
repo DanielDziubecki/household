@@ -92,6 +92,45 @@
 .row > div { min-width: 0; }
 .none { padding-top: var(--space-s); color: var(--color-ink-soft); }
 
+/* The last line spans the full payment row on phones. */
+.item-payments .row { padding-bottom: var(--space-m); }
+.item-payments .row:last-child { padding-bottom: 0; }
+.state {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-s) var(--space-m);
+}
+.state p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  font-size: var(--font-size-small);
+}
+.state .icon { width: var(--space-l); height: var(--space-l); }
+.state .not-paid, .row.is-paid .amount { color: var(--color-ink-soft); }
+.state .payment-paid { font-weight: var(--font-weight-semibold); }
+.state .payment-paid circle { fill: var(--color-ink); stroke: var(--color-ink); }
+.state .payment-paid path { stroke: var(--color-white); }
+.undo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: var(--space-touch);
+  padding: 0 var(--space-m);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+.undo:hover { background: var(--color-ink); color: var(--color-white); }
+
 /* An uncertain fact: the value's place says "Nie ustalono", never a guess */
 .unknown {
   color: var(--color-ink-soft);
@@ -133,6 +172,7 @@
 
   .item-payments .row { grid-template-columns: var(--space-date) minmax(0, 1fr) auto; }
   .amount { grid-column: 3; text-align: right; }
+  .state { grid-column: 2 / -1; }
 }
 
 /* The edit form keeps the item page's cards and order. */

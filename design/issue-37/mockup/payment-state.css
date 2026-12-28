@@ -1,0 +1,53 @@
+/* New in #37: the last line of a payment row. Add these rules to the app's item.css. */
+
+/* Phone: the line uses the row's full width, so status and button fit side by side at 375 px. */
+.state {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-s) var(--space-m);
+}
+.state p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  font-size: var(--font-size-small);
+}
+.state .icon { width: var(--space-l); height: var(--space-l); }
+
+/* Unpaid: an open ring. Paid: the same ring filled in, with a tick. */
+.state .not-paid { color: var(--color-ink-soft); }
+.state .paid { font-weight: var(--font-weight-semibold); }
+.state .paid circle { fill: var(--color-ink); stroke: var(--color-ink); }
+.state .paid path { stroke: var(--color-white); }
+
+/* A paid amount steps back; what is still owed stays black. */
+.row.is-paid .amount { color: var(--color-ink-soft); }
+
+.undo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: var(--space-touch);
+  padding: 0 var(--space-m);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+.undo:hover { background: var(--color-ink); color: var(--color-white); }
+
+/* Room under the last line of each row, now that rows end in a control. */
+.item-payments .row { padding-bottom: var(--space-m); }
+.item-payments .row:last-child { padding-bottom: 0; }
+
+/* Desktop: the line starts under the payment's name and ends under its amount. */
+@media (min-width: 60rem) {
+  .state { grid-column: 2 / -1; }
+}
