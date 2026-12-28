@@ -114,7 +114,7 @@
               <ul>
                 @foreach (var payment in Model.Payments)
                 {
-                    <li class="row" id="payment-@payment.Id" data-source="@Model.SourceLink">
+                    <li class="@(payment.IsPaid ? "row is-paid" : "row")" id="payment-@payment.Id" data-source="@Model.SourceLink">
                       <p class="@(payment.Date.HasValue ? "day" : "day unknown")">@(payment.Date is { } day ? Model.Day(day) : "Nie ustalono")</p>
                       <div>
                         @if (payment.Date is null)
@@ -144,6 +144,20 @@
                         }
                       </div>
                       <p class="@(payment.Amount.HasValue ? "amount" : "amount unknown")">@(payment.Amount is { } amount ? ItemModel.Amount(amount, payment.Currency) : "Nie ustalono")</p>
+                      <div class="state">
+                        @if (payment.IsPaid)
+                        {
+                            <p class="payment-paid"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.8 2.8L16 9.5"/></svg>Zapłacono</p>
+                            <form method="post" asp-page="/Item" asp-page-handler="UndoPaid">
+                              <input type="hidden" name="paymentId" value="@payment.Id">
+                              <button class="undo" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg><span>Cofnij<span class="vh"> zapłatę: @payment.Title</span></span></button>
+                            </form>
+                        }
+                        else
+                        {
+                            <p class="not-paid"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>Nie zapłacono</p>
+                        }
+                      </div>
                     </li>
                 }
               </ul>

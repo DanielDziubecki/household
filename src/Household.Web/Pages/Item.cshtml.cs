@@ -47,6 +47,18 @@ public sealed class ItemModel(HouseholdDbContext database, TimeProvider clock) :
         return Page();
     }
 
+    public async Task<IActionResult> OnPostUndoPaidAsync([FromRoute] Guid id, [FromForm] Guid paymentId, CancellationToken cancellationToken)
+    {
+        var updated = await database.Payments.Where(payment => payment.SourceId == id && payment.Id == paymentId)
+            .ExecuteUpdateAsync(update => update.SetProperty(payment => payment.IsPaid, false), cancellationToken);
+        if (updated == 0)
+        {
+            return NotFound();
+        }
+
+        return RedirectToPage("/Item", pageHandler: null, routeValues: new { id }, fragment: $"payment-{paymentId:D}");
+    }
+
     public string Day(DateOnly date) => date.ToString(date.Year == _year ? "d MMMM" : "d MMMM yyyy", Polish);
     public static string Weekday(DateOnly date) => date.ToString("dddd", Polish);
     public static string TimeLabel(TimeOnly time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);
