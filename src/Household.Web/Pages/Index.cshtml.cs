@@ -15,12 +15,13 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
         "M8 8h12v12H8zM16 8V4H4v12h4", ReturnToForm: true);
 
     public HomeCalendar Calendar { get; private set; } = new(default, null, [], null);
+    public UpcomingPayments Payments { get; private set; } = new(default, []);
     public Problem? Notice { get; private set; }
     public string? NoteText { get; private set; }
     public SavedItemNotice? SavedItem { get; private set; }
 
     public Task OnGetAsync(Guid? submitted, bool tooLarge, string? month, CancellationToken cancellationToken) =>
-        LoadEventsAsync(cancellationToken, month, submitted, tooLarge);
+        LoadHomeAsync(cancellationToken, month, submitted, tooLarge);
 
     public async Task<IActionResult> OnPostAsync(IFormFile? file, string? note, CancellationToken cancellationToken)
     {
@@ -61,10 +62,17 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
         return await ExtractAsync(source, bytes, mediaType, cancellationToken);
     }
 
+    public async Task<IActionResult> OnPostPaidAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await database.Payments.Where(payment => payment.Id == id)
+            .ExecuteUpdateAsync(update => update.SetProperty(payment => payment.IsPaid, true), cancellationToken);
+        return LocalRedirect("/#payments");
+    }
+
     private async Task<IActionResult> RejectAsync(Problem problem, CancellationToken cancellationToken)
     {
         Notice = problem;
-        await LoadEventsAsync(cancellationToken);
+        await LoadHomeAsync(cancellationToken);
         return Page();
     }
 
@@ -84,7 +92,7 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
         return RedirectToPage(new { submitted = source.Id });
     }
 
-    private async Task LoadEventsAsync(CancellationToken cancellationToken, string? month = null, Guid? submitted = null, bool tooLarge = false)
+    private async Task LoadHomeAsync(CancellationToken cancellationToken, string? month = null, Guid? submitted = null, bool tooLarge = false)
     {
         var today = HomeCalendar.WarsawDay(clock.GetUtcNow());
         var items = await (from item in database.Events
@@ -96,6 +104,12 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
                                Id = item.Id,
                                HasDetails = database.Items.Any(facts => facts.SourceId == item.SourceId),
                            }).ToListAsync(cancellationToken);
+        Payments = new(today, await (from payment in database.Payments
+                                     join source in database.Sources on payment.SourceId equals source.Id
+                                     where !payment.IsPaid && payment.Date >= today
+                                     orderby payment.Date, source.IntakeAt, payment.Id
+                                     select new UpcomingPayment(payment, payment.Date.GetValueOrDefault(), source.Note != null))
+            .ToListAsync(cancellationToken));
 
         EventView? justAdded = null;
         if (tooLarge)
@@ -184,6 +198,13 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
 }
 
 public sealed record Problem(string Title, string Body, string Path, Guid? SourceId = null, string? Detail = null, bool ReturnToForm = false, bool IsNote = false);
+
+public sealed record UpcomingPayments(DateOnly Today, IReadOnlyList<UpcomingPayment> Items);
+
+public sealed record UpcomingPayment(Payment Payment, DateOnly Due, bool IsNote)
+{
+    public string SourceLink => IsNote ? $"/notes/{Payment.SourceId:D}" : $"/sources/{Payment.SourceId:D}";
+}
 
 public sealed record SavedItemNotice(ItemFacts Item, bool IsUncertain, int EventCount, int PaymentCount)
 {
