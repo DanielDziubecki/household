@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="home.css">
+<link rel="stylesheet" href="payments.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2026-12-29">wtorek, 29 grudnia 2026</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <nav class="jumps" aria-label="Na tej stronie">
+        <a class="jump jump-payments" href="#payments">Płatności</a>
+        <a class="jump" href="#intake">Dodaj</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="home">
+      <div class="events">
+        <section class="card week" aria-labelledby="week-label">
+          <div class="week-head">
+            <h2 class="card-title" id="week-label">Najbliższe 7 dni</h2>
+            <p class="range">29 grudnia – 4 stycznia</p>
+          </div>
+          <div class="lead">
+            <h3>Dentysta Oli, kontrola</h3>
+            <p class="when"><time datetime="2026-12-29T17:30">wtorek, 29 grudnia <span>17:30</span></time></p>
+            <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Dentysta Oli, kontrola</span></a> Dodano 3 grudnia, 19:42</p>
+          </div>
+        </section>
+
+        <section class="card month" id="month" aria-labelledby="month-label">
+          <div class="month-head">
+            <h2 id="month-label">grudzień <span>2026</span></h2>
+            <nav class="month-nav" aria-label="Zmiana miesiąca">
+              <a href="#month" aria-label="Poprzedni miesiąc: listopad 2026"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></a>
+              <a href="#month" aria-label="Następny miesiąc: styczeń 2027"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></a>
+            </nav>
+          </div>
+          <table class="days">
+            <caption class="vh">Dni miesiąca, linki prowadzą do wydarzeń na liście poniżej</caption>
+            <thead><tr><th scope="col" aria-label="poniedziałek">pn</th><th scope="col" aria-label="wtorek">wt</th><th scope="col" aria-label="środa">śr</th><th scope="col" aria-label="czwartek">cz</th><th scope="col" aria-label="piątek">pt</th><th scope="col" aria-label="sobota">sb</th><th scope="col" aria-label="niedziela">nd</th></tr></thead>
+            <tbody>
+              <tr><td></td><td><span>1</span></td><td><span>2</span></td><td><span>3</span></td><td><span>4</span></td><td><span>5</span></td><td><span>6</span></td></tr>
+              <tr><td><span>7</span></td><td><span>8</span></td><td><span>9</span></td><td><span>10</span></td><td><span>11</span></td><td><span>12</span></td><td><span>13</span></td></tr>
+              <tr><td><span>14</span></td><td><span>15</span></td><td><span>16</span></td><td><span>17</span></td><td><span>18</span></td><td><span>19</span></td><td><span>20</span></td></tr>
+              <tr><td><span>21</span></td><td><span>22</span></td><td><span>23</span></td><td><span>24</span></td><td><span>25</span></td><td><span>26</span></td><td><span>27</span></td></tr>
+              <tr><td><span>28</span></td><td class="soon"><a href="#day-2026-12-29" aria-current="date" aria-label="29 grudnia, dzisiaj, pokaż wydarzenia">29</a></td><td class="soon"><span>30</span></td><td class="soon"><span>31</span></td><td></td><td></td><td></td></tr>
+            </tbody>
+          </table>
+          <p class="key">Najbliższe 7 dni</p>
+          <ul>
+            <li class="row">
+              <p class="day" id="day-2026-12-29">29 grudnia</p>
+              <div>
+                <h3>Dentysta Oli, kontrola</h3>
+                <p class="time"><time datetime="2026-12-29T17:30">wtorek, 17:30</time></p>
+                <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Dentysta Oli, kontrola</span></a> Dodano 3 grudnia, 19:42</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <div class="side">
+        <section class="card payments" id="payments" aria-labelledby="payments-label">
+          <div class="payments-head">
+            <h2 class="card-title" id="payments-label">Nadchodzące płatności</h2>
+            <p>od dzisiaj</p>
+          </div>
+          <p class="payments-none">Nie ma nadchodzących płatności.</p>
+          <p class="payments-hint">Płatność z terminem, odczytana z dokumentu lub notatki, pojawi się tutaj.</p>
+        </section>
+
+        <section class="card intake" id="intake" aria-labelledby="intake-label">
+          <h2 class="card-title" id="intake-label">Dodaj notatkę lub dokument</h2>
+          <form>
+            <div class="box">
+              <label class="note-label" for="note">Wpisz notatkę</label>
+              <textarea class="note-input" id="note" name="note" rows="3" placeholder="Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie"></textarea>
+              <p class="or">albo</p>
+              <div class="file">
+                <input type="file" id="file" name="file" aria-labelledby="file-prompt" aria-describedby="file-name file-limit">
+                <div class="file-face">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 17.5v-6M9.5 14l2.5-2.5 2.5 2.5"/></svg>
+                  <p id="file-prompt">Upuść tu PDF, zdjęcie lub zrzut ekranu</p>
+                  <span class="file-pick" aria-hidden="true">Wybierz plik</span>
+                  <p class="file-name" id="file-name">Nie wybrano pliku</p>
+                  <p class="file-name" id="file-limit">Do 10 MiB na plik i 20 megapikseli na zdjęcie, aby nie przeciążać aplikacji.</p>
+                </div>
+              </div>
+            </div>
+            <button class="button button-main" type="submit">Dodaj do kalendarza</button>
+          </form>
+          <p class="privacy">Oryginał zostaje w bazie na tym komputerze. Do odczytania trafia przez OpenRouter tylko do dostawcy, który nie przechowuje danych.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>
