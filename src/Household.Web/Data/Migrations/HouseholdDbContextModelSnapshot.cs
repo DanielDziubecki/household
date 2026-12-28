@@ -99,6 +99,11 @@ namespace Household.Web.Data.Migrations
                     b.Property<string>("DateReason")
                         .HasColumnType("text");
 
+                    b.Property<bool>("IsPaid")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<Guid>("SourceId")
                         .HasColumnType("uuid");
 

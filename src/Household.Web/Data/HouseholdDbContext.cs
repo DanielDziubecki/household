@@ -24,6 +24,7 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
         modelBuilder.Entity<Payment>().ToTable("payments");
         modelBuilder.Entity<Payment>().HasOne<StoredSource>().WithMany().HasForeignKey(item => item.SourceId);
         modelBuilder.Entity<Payment>().Property(item => item.Title).HasMaxLength(300);
+        modelBuilder.Entity<Payment>().Property(item => item.IsPaid).HasDefaultValue(false);
     }
 }
 
