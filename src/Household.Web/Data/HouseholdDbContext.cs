@@ -28,6 +28,11 @@ public enum SourceStatus
     NoEligibleRoute,
     InvalidOutput,
     Uncertain,
+    OpenRouterUnauthorized,
+    OpenRouterInsufficientCredit,
+    OpenRouterRateLimited,
+    OpenRouterTimeout,
+    OpenRouterConnectionFailed,
 }
 
 public sealed class StoredSource
