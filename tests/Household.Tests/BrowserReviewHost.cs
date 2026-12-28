@@ -80,7 +80,7 @@ internal static class BrowserReviewHost
                     "Zebranie i wyjazd klasy. Wpłaty w dwóch ratach.", ["Ola Próbna"], [new("Data zebrania", intakeDay.AddDays(1), null, null)],
                     [new("Cały wyjazd", 1284, "PLN", null)],
                     [new("Wymyślone zebranie w szkole", intakeDay.AddDays(1), new TimeOnly(17, 0), null), new("Wyjazd klasy", intakeDay.AddDays(9), null, null)],
-                    [new("Zaliczka", intakeDay.AddDays(2), null, 642, "PLN", null), new("Dopłata", intakeDay.AddDays(4), null, 642, "PLN", null)])),
+                    [new("Zaliczka", intakeDay.AddDays(-1), null, 642, "PLN", null), new("Dopłata", intakeDay.AddDays(4), null, 642, "PLN", null)])),
                 SourceStatus.Uncertain => new(outcome, new ExtractedItem("Szkoła i przedszkole", null,
                     "Wycieczka klasy 4b do Torunia, zgoda rodzica i harmonogram wpłat", null, [], [], [],
                     [new("Wyjazd do Torunia", null, null, "Pieczątka zasłania dzień.")],

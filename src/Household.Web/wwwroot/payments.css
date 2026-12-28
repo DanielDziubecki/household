@@ -1,4 +1,4 @@
-/* The upcoming payments card of Home, and the header links to the cards below the calendar. */
+/* The payments card of Home, and the header links to the cards below the calendar. */
 
 /* Phone: after the calendar, before intake. Desktop: top of the right column. */
 .payments { order: 4; margin-top: var(--space-l); scroll-margin-top: var(--space-l); }
@@ -29,8 +29,8 @@
 }
 .due { font-weight: var(--font-weight-medium); }
 .due span { color: var(--color-ink-soft); font-weight: var(--font-weight-regular); }
-/* Today is black here too, like today's circle in the month grid. */
-.due .now {
+/* Today is black like today's circle in the month grid. Overdue uses the attention yellow. */
+.due .now, .due .late {
   display: inline-block;
   margin-left: var(--space-xs);
   padding: 0 var(--space-s);
@@ -39,7 +39,9 @@
   color: var(--color-white);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-medium);
+  white-space: nowrap;
 }
+.due .late { background: var(--color-attention); color: var(--color-ink); }
 .sum {
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-medium);
@@ -55,7 +57,7 @@
   overflow-wrap: break-word;
 }
 
-/* The nearest payment leads: same markup, larger amount on its own line */
+/* The first payment leads: same markup, larger amount on its own line */
 .pay:first-child .pay-head { flex-direction: column; align-items: flex-start; }
 .pay:first-child .sum { font-size: var(--font-size-display); }
 .pay:first-child h3 { margin-top: var(--space-s); }

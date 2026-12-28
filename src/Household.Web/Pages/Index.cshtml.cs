@@ -106,7 +106,7 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
                            }).ToListAsync(cancellationToken);
         Payments = new(today, await (from payment in database.Payments
                                      join source in database.Sources on payment.SourceId equals source.Id
-                                     where !payment.IsPaid && payment.Date >= today
+                                     where !payment.IsPaid && payment.Date.HasValue
                                      orderby payment.Date, source.IntakeAt, payment.Id
                                      select new UpcomingPayment(payment, payment.Date.GetValueOrDefault(), source.Note != null))
             .ToListAsync(cancellationToken));
