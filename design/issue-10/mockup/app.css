@@ -1,0 +1,177 @@
+/* The app as it is today: the rules of theme.css, home.css and calendar.css these pages need.
+   The developer keeps the app's own files. New rules are in items.css and at the end of item.css. */
+:root[data-theme="dark"] {
+  --color-sky-top: var(--color-dark-sky-top);
+  --color-sky-upper: var(--color-dark-sky-upper);
+  --color-sky-lower: var(--color-dark-sky-lower);
+  --color-sky-bottom: var(--color-dark-sky-bottom);
+  --color-sky-date: var(--color-dark-sky-date);
+  --color-sky-control: var(--color-dark-sky-control);
+  --color-card: var(--color-dark-card);
+  --color-card-quiet: var(--color-dark-card-quiet);
+  --color-card-faint: var(--color-dark-card-faint);
+  --shadow-soft: var(--shadow-dark-soft);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+h1, h2, h3, p, ul, fieldset { margin: 0; padding: 0; }
+ul { list-style: none; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  padding: var(--space-l) var(--space-m) var(--space-xxl);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-text);
+  background: var(--color-sky-bottom) linear-gradient(
+    to bottom,
+    var(--color-sky-top) 0,
+    var(--color-sky-upper) calc(var(--space-xxl) * 4),
+    var(--color-sky-lower) calc(var(--space-xxl) * 9),
+    var(--color-sky-bottom) calc(var(--space-xxl) * 15)
+  ) no-repeat;
+}
+.page { max-width: var(--space-page); margin: 0 auto; }
+.reading { max-width: calc(var(--space-page) * 0.6); }
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+a { color: inherit; text-underline-offset: 0.2em; }
+:focus-visible { outline: 3px solid var(--color-ink); outline-offset: 3px; }
+
+/* Header */
+.top {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--space-l);
+  margin-bottom: var(--space-l);
+  color: var(--color-white);
+}
+.top h1 { font-size: var(--font-size-display); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); }
+.top .today { color: var(--color-sky-date); }
+.top :focus-visible { outline-color: var(--color-white); }
+.controls { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-s); }
+.theme { display: flex; min-width: 0; border: 0; border-radius: var(--radius-pill); background: var(--color-sky-control); }
+.theme label { position: relative; display: block; cursor: pointer; }
+.theme input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.theme span, .jump, .back {
+  display: flex;
+  align-items: center;
+  min-height: var(--space-touch);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+.theme span { padding: 0 calc(var(--space-s) + var(--space-xs)); }
+:root:not([data-theme="dark"]) #theme-light + span,
+:root[data-theme="dark"] #theme-dark + span { background: var(--color-white); color: var(--color-ink); }
+.theme input:focus-visible + span { outline: 3px solid var(--color-white); outline-offset: 3px; }
+.jump, .back { padding: 0 var(--space-m); background: var(--color-sky-control); color: var(--color-white); text-decoration: none; }
+.jumps { display: flex; gap: var(--space-s); }
+.back { gap: var(--space-s); }
+.back .icon { width: var(--space-l); height: var(--space-l); }
+
+/* Cards */
+.card {
+  position: relative;
+  padding: var(--space-l);
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  box-shadow: var(--shadow-soft);
+  -webkit-backdrop-filter: blur(var(--space-l));
+  backdrop-filter: blur(var(--space-l));
+}
+.card-title { font-size: var(--font-size-title); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); }
+.source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-m);
+  color: var(--color-ink-soft);
+  font-size: var(--font-size-small);
+}
+.source a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space-touch);
+  color: var(--color-ink);
+  font-weight: var(--font-weight-medium);
+}
+.icon {
+  flex: none;
+  width: var(--space-peek);
+  height: var(--space-peek);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.button {
+  min-height: calc(var(--space-touch) + var(--space-s));
+  padding: 0 var(--space-l);
+  border: 0;
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+.button-main { width: 100%; background: var(--color-ink); color: var(--color-white); }
+
+/* Notice */
+.notice {
+  display: flex;
+  gap: var(--space-m);
+  margin-bottom: var(--space-l);
+  padding: var(--space-l);
+  border-radius: var(--radius-card);
+  background: var(--color-white);
+  box-shadow: var(--shadow-soft);
+}
+.notice > div { min-width: 0; overflow-wrap: anywhere; }
+.notice h2 { margin-bottom: var(--space-xs); font-size: var(--font-size-title); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); }
+.problem { background: var(--color-attention); }
+
+/* Home, shortened for the mockup */
+.home { display: grid; gap: var(--space-l); align-items: start; }
+.week-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-xs) var(--space-m); }
+.range { color: var(--color-ink-soft); font-size: var(--font-size-small); }
+.next { margin-top: var(--space-l); }
+.next h3 { margin-bottom: var(--space-m); font-size: var(--font-size-display); font-weight: var(--font-weight-medium); line-height: var(--line-height-tight); }
+.next .when { margin-bottom: var(--space-s); font-size: var(--font-size-title); line-height: var(--line-height-tight); }
+.box { margin: var(--space-m) 0; padding: var(--space-s); border-radius: var(--radius-control); background: var(--color-tint); }
+.note-label { display: block; padding: var(--space-s); font-weight: var(--font-weight-medium); }
+.note-input {
+  display: block;
+  width: 100%;
+  padding: var(--space-m);
+  border: 1px solid var(--color-ink-soft);
+  border-radius: calc(var(--radius-control) - var(--space-s));
+  background: var(--color-white);
+  color: var(--color-ink);
+  font: inherit;
+}
+.note-input::placeholder { color: var(--color-ink-soft); opacity: 1; }
+
+@media (min-width: 60rem) {
+  body { padding: var(--space-xl) var(--space-xl) var(--space-xxl); }
+  .top { flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: var(--space-xl); }
+  .top h1 { font-size: var(--font-size-hero); }
+  .top .today { font-size: var(--font-size-title); }
+  .theme span { padding: 0 var(--space-l); }
+  .jump-payments { display: none; }
+  .home { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .week { padding: var(--space-xl); }
+  .next { margin-top: var(--space-xl); }
+  .next h3 { font-size: var(--font-size-hero); }
+  .reading .card { padding: var(--space-xl); }
+}

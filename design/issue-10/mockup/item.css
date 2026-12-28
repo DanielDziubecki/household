@@ -1,0 +1,33 @@
+/* Item detail as it is today: the rules of item.css this page needs. */
+.top .controls { flex: 1; }
+.type {
+  display: inline-block;
+  padding: var(--space-xs) var(--space-m);
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+  font-weight: var(--font-weight-semibold);
+}
+.type-none { background: none; box-shadow: inset 0 0 0 1px var(--color-ink-soft); }
+.lead h1 {
+  margin: var(--space-l) 0 var(--space-m);
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+  overflow-wrap: break-word;
+}
+@media (min-width: 60rem) {
+  .lead h1 { margin-top: var(--space-xl); font-size: var(--font-size-hero); }
+}
+
+/* New in #10: an item with no extracted facts. The original is the only thing to open, so it gets the button. */
+.unread .meta { color: var(--color-ink-soft); }
+.unread .button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: var(--space-l);
+  text-decoration: none;
+}
+@media (min-width: 60rem) {
+  .unread .button { display: inline-flex; width: auto; padding: 0 var(--space-xl); }
+}
