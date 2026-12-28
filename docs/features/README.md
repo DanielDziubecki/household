@@ -5,8 +5,7 @@ tests are, how to prove a change works, and the traps earlier tickets fell into.
 
 | Map | Read it when you touch |
 | --- | --- |
-
-No maps yet. The first ticket that has to search long for an area adds one.
+| [Document intake and calendar Home](document-intake.md) | Uploads, extraction, source links, or the Home calendar |
 
 ## A map's shape
 
