@@ -9,7 +9,8 @@ Item detail shows saved rows, extracted facts and uncertainty reasons and lets D
   `Note.cshtml(.cs)` shows saved notes without interpreting markup.
 - `src/Household.Web/Calendar/HomeCalendar.cs` and `Pages/_HomeCalendar.cshtml`: the Warsaw seven-day window and browsable month grid and list; `wwwroot/`: calendar styles, design tokens, and browser-local theme.
 - `src/Household.Web/Pages/_UpcomingPayments.cshtml` and `wwwroot/payments.css`: the payments card.
-  `IndexModel` loads it for every Home render, shows a one-time confirmation after a paid mark, and handles `Cofnij` on Home.
+  `IndexModel` loads it for every Home render and handles `Cofnij` on Home.
+  A native paid mark shows its confirmation once after the redirect; an in-place confirmation stays on the current document across month changes and unpaid-list refreshes.
 - `src/Household.Web/Pages/Items.cshtml(.cs)`: `/items` lists every saved source with reading status, text search and a stored-type filter.
 - `src/Household.Web/Pages/Item.cshtml(.cs)`: `/items/{id}` shows saved rows alongside extracted facts or the reading status and links to the original and to `ItemDelete.cshtml(.cs)`, even without extracted facts.
   `ItemEdit.cshtml(.cs)` and `ItemEditValidation.cs` let Daniel add, edit and remove events and payments on any saved item, including when extraction produced no facts; extracted-fact controls use the current type catalog.

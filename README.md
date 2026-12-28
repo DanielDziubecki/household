@@ -135,7 +135,8 @@ These actions only change the status in Household; no money moves.
 To undo that paid mark later, follow **Szczegóły** from the file's calendar event back to the same item.
 At 375 px in **Jasny** and **Ciemny**, check that **Zapłacono**, **Nie zapłacono** and **Cofnij** fit in the payments card without horizontal scrolling.
 Tab to **Cofnij** on the paid row and press Enter.
-The same item should open at that row, now marked **Nie zapłacono**.
+Only that row should change to **Nie zapłacono** and take focus without scrolling.
+Without JavaScript, the form instead reopens the item at the updated row.
 Return to Home and check that the payment reappears.
 
 To check permanent deletion at 375 px in **Jasny** and **Ciemny**, use a fresh invented file or note for each run.
