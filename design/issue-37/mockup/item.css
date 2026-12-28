@@ -1,0 +1,114 @@
+/* The app's wwwroot/item.css, repeated unchanged. What #37 adds is in payment-state.css. */
+.under {
+  margin-top: calc(var(--space-peek) * -1);
+  padding-top: calc(var(--space-peek) + var(--space-l));
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--space-date) minmax(0, 1fr);
+  gap: var(--space-m);
+  padding: var(--space-m) 0 var(--space-s);
+  scroll-margin-top: var(--space-l);
+}
+.row + .row { border-top: 1px solid var(--color-tint); }
+.row:last-child { padding-bottom: 0; }
+.row .day { font-weight: var(--font-weight-medium); }
+.row h3 {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-text);
+  overflow-wrap: break-word;
+}
+.row .time { color: var(--color-ink-soft); }
+
+.top .controls { flex: 1; }
+.back {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: var(--space-touch);
+  padding: 0 var(--space-m);
+  border-radius: var(--radius-pill);
+  background: var(--color-sky-control);
+  color: var(--color-white);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.back .icon { width: var(--space-l); height: var(--space-l); }
+
+.lead { order: 1; z-index: 3; }
+.item-events { order: 2; z-index: 2; background: var(--color-card-quiet); }
+.item-payments { order: 3; z-index: 1; background: var(--color-card-faint); }
+.facts { order: 4; margin-top: var(--space-l); }
+
+.type {
+  display: inline-block;
+  padding: var(--space-xs) var(--space-m);
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+  font-weight: var(--font-weight-semibold);
+}
+.lead h1 {
+  margin: var(--space-l) 0 var(--space-m);
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+  overflow-wrap: break-word;
+}
+.summary { margin-bottom: var(--space-m); overflow-wrap: break-word; }
+
+.amount {
+  grid-column: 2;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
+}
+.row > div { min-width: 0; }
+.none { padding-top: var(--space-s); color: var(--color-ink-soft); }
+
+.unknown {
+  color: var(--color-ink-soft);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-regular);
+}
+.row .day.unknown { font-weight: var(--font-weight-regular); }
+.uncertain {
+  display: inline-block;
+  margin-bottom: var(--space-xs);
+  padding: 0 var(--space-s);
+  border-radius: var(--radius-pill);
+  background: var(--color-attention);
+  color: var(--color-ink);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+}
+.reason { overflow-wrap: break-word; }
+.effect { color: var(--color-ink-soft); font-size: var(--font-size-small); }
+
+.facts section { margin-top: var(--space-l); }
+.facts section + section { padding-top: var(--space-l); border-top: 1px solid var(--color-tint); }
+.facts li { margin-top: var(--space-m); overflow-wrap: break-word; }
+.facts h3 + ul > li:first-child { margin-top: var(--space-s); }
+.facts .value {
+  display: block;
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.facts .value.unknown { font-weight: var(--font-weight-regular); }
+.facts .what { display: block; color: var(--color-ink-soft); }
+.facts .uncertain { margin-top: var(--space-xs); }
+
+@media (min-width: 60rem) {
+  .lead { padding-top: var(--space-xl); padding-bottom: var(--space-xl); }
+  .lead h1 { margin-top: var(--space-xl); font-size: var(--font-size-hero); }
+  .summary { font-size: var(--font-size-title); }
+
+  .item-payments .row { grid-template-columns: var(--space-date) minmax(0, 1fr) auto; }
+  .amount { grid-column: 3; text-align: right; }
+}

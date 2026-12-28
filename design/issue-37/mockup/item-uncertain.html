@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wymiana kotła gazowego – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="home.css">
+<link rel="stylesheet" href="item.css">
+<link rel="stylesheet" href="payment-state.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div class="controls">
+      <a class="back" href="item-mixed.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Dzisiaj</a>
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+
+  <main>
+    <section class="notice problem" aria-labelledby="notice-title">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8v.1"/></svg>
+      <div>
+        <h2 id="notice-title">Część danych jest niepewna</h2>
+        <p>Powód jest podany przy każdej takiej pozycji. Pozostałe dane odczytano bez zastrzeżeń.</p>
+      </div>
+    </section>
+    <div class="home">
+      <div class="events">
+        <section class="card lead" aria-labelledby="item-title">
+          <p class="type"><span class="vh">Typ: </span>Dom i naprawy</p>
+          <h1 id="item-title">Wymiana kotła gazowego</h1>
+          <p class="summary">Zlecenie wymiany kotła z zaliczką przed montażem i resztą po odbiorze prac.</p>
+          <p class="source"><a href="source.svg">Pokaż źródło</a> Dodano 21 grudnia, 9:05</p>
+        </section>
+
+        <section class="card under item-events" aria-labelledby="events-label">
+          <h2 class="label" id="events-label">Wydarzenia</h2>
+          <p class="none">Nie znaleziono wydarzeń.</p>
+        </section>
+
+        <section class="card under item-payments" aria-labelledby="payments-label">
+          <h2 class="label" id="payments-label">Płatności</h2>
+          <ul>
+            <li class="row is-paid" id="payment-1">
+              <p class="day">30 grudnia</p>
+              <div>
+                <span class="uncertain">Niepewna kwota</span>
+                <h3>Zaliczka na kocioł, wkład kominowy i demontaż starego urządzenia</h3>
+                <p class="time"><time datetime="2026-12-30">środa</time></p>
+                <p class="reason">Kwota na skanie jest zasłonięta pieczątką.</p>
+                <p class="effect">Płatność niepotwierdzona.</p>
+              </div>
+              <p class="amount unknown">Nie ustalono</p>
+              <div class="state">
+                <p class="paid"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.8 2.8L16 9.5"/></svg>Zapłacono</p>
+                <form action="item-uncertain.html">
+                  <button class="undo" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg><span>Cofnij<span class="vh"> zapłatę: Zaliczka na kocioł, wkład kominowy i demontaż starego urządzenia</span></span></button>
+                </form>
+              </div>
+            </li>
+            <li class="row" id="payment-2">
+              <p class="day unknown">Nie ustalono</p>
+              <div>
+                <span class="uncertain">Niepewna data</span>
+                <h3>Reszta po odbiorze prac</h3>
+                <p class="reason">W zleceniu jest tylko „po odbiorze”, bez daty.</p>
+                <p class="effect">Płatność niepotwierdzona.</p>
+              </div>
+              <p class="amount">11&nbsp;850,00&nbsp;zł</p>
+              <div class="state">
+                <p class="not-paid"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>Nie zapłacono</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <div class="side">
+        <section class="card facts" aria-labelledby="facts-label">
+          <h2 class="card-title" id="facts-label">Odczytane dane</h2>
+          <section aria-labelledby="people-label">
+            <h3 class="label" id="people-label">Osoby</h3>
+            <ul>
+              <li><span class="value">Tomasz Zieliński</span></li>
+            </ul>
+          </section>
+          <section aria-labelledby="dates-label">
+            <h3 class="label" id="dates-label">Daty</h3>
+            <ul>
+              <li><span class="value">18 grudnia 2026</span> <span class="what">podpisanie zlecenia</span></li>
+            </ul>
+          </section>
+          <section aria-labelledby="amounts-label">
+            <h3 class="label" id="amounts-label">Kwoty</h3>
+            <p class="none">Nie znaleziono kwot.</p>
+          </section>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>
