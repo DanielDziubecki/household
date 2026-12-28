@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nie znaleziono pozycji – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="delete.css">
+</head>
+<body>
+<div class="page reading">
+  <header class="top">
+    <div class="controls">
+      <a class="back" href="item.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Dzisiaj</a>
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light"><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark" checked><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+
+  <main>
+    <section class="card missing" aria-labelledby="missing-title">
+      <svg class="icon gone" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>
+      <h1 id="missing-title">Nie znaleziono tej pozycji</h1>
+      <p>Została usunięta albo adres jest nieprawidłowy. Usuniętych plików i notatek nie można przywrócić.</p>
+      <div class="decide">
+        <a class="button button-main" href="item.html">Pokaż zapisane</a>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>
