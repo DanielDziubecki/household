@@ -233,7 +233,8 @@ internal sealed class OpenRouterEventExtractor(IHttpClientFactory clients, IConf
 
         var item = ItemOutput.Read(content.GetString() ?? "", isPhotoCandidate, OutputOptions);
         var uncertain = item.Events.Any(fact => fact.DateReason is not null) || item.Dates.Any(fact => fact.DateReason is not null) ||
-            item.Payments.Any(fact => fact.DateReason is not null || fact.AmountReason is not null) || item.Amounts.Any(fact => fact.AmountReason is not null);
+            item.Payments.Any(fact => fact.DateReason is not null || fact.AmountReason is not null) || item.Amounts.Any(fact => fact.AmountReason is not null) ||
+            item.PeopleReasons?.Any(reason => reason is not null) == true;
         return new(uncertain ? SourceStatus.Uncertain : SourceStatus.Succeeded, item);
     }
 }

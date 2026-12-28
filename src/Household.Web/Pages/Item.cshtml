@@ -80,7 +80,7 @@
                     <li class="row" id="event-@entry.Id" data-source="@Model.SourceLink">
                       <p class="@(entry.Date.HasValue ? "day" : "day unknown")">@(entry.Date is { } day ? Model.Day(day) : "Nie ustalono")</p>
                       <div>
-                        @if (entry.DateReason is not null)
+                        @if (entry.Date is null)
                         {
                             <span class="uncertain">Niepewna data</span>
                         }
@@ -92,6 +92,9 @@
                         @if (entry.DateReason is { } reason)
                         {
                             <p class="reason">@reason</p>
+                        }
+                        @if (entry.Date is null)
+                        {
                             <p class="effect">Nie dodano do kalendarza.</p>
                         }
                       </div>
@@ -114,11 +117,11 @@
                     <li class="row" id="payment-@payment.Id" data-source="@Model.SourceLink">
                       <p class="@(payment.Date.HasValue ? "day" : "day unknown")">@(payment.Date is { } day ? Model.Day(day) : "Nie ustalono")</p>
                       <div>
-                        @if (payment.DateReason is not null)
+                        @if (payment.Date is null)
                         {
                             <span class="uncertain">Niepewna data</span>
                         }
-                        @if (payment.AmountReason is not null)
+                        @if (payment.Amount is null)
                         {
                             <span class="uncertain">Niepewna kwota</span>
                         }
@@ -135,7 +138,7 @@
                         {
                             <p class="reason">@amountReason</p>
                         }
-                        @if (payment.DateReason is not null || payment.AmountReason is not null)
+                        @if (payment.Date is null || payment.Amount is null)
                         {
                             <p class="effect">Płatność niepotwierdzona.</p>
                         }
@@ -159,9 +162,15 @@
             else
             {
                 <ul>
-                  @foreach (var person in Model.Facts.People)
+                  @foreach (var (index, person) in Model.Facts.People.Index())
                   {
-                      <li><span class="value">@person</span></li>
+                      <li>
+                        <span class="value">@person</span>
+                        @if (Model.Facts.PeopleReasons?.ElementAtOrDefault(index) is { } reason)
+                        {
+                            <p class="reason">@reason</p>
+                        }
+                      </li>
                   }
                 </ul>
             }
@@ -179,9 +188,12 @@
                   {
                       <li>
                         <span class="@(fact.Date.HasValue ? "value" : "value unknown")">@(fact.Date is { } date ? ItemModel.FullDate(date, fact.Time) : "Nie ustalono")</span> <span class="what">@fact.Label</span>
-                        @if (fact.DateReason is { } reason)
+                        @if (fact.Date is null)
                         {
                             <span class="uncertain">Niepewna data</span>
+                        }
+                        @if (fact.DateReason is { } reason)
+                        {
                             <p class="reason">@reason</p>
                         }
                       </li>
@@ -202,9 +214,12 @@
                   {
                       <li>
                         <span class="@(fact.Amount.HasValue ? "value" : "value unknown")">@(fact.Amount is { } amount ? ItemModel.Amount(amount, fact.Currency) : "Nie ustalono")</span> <span class="what">@fact.Label</span>
-                        @if (fact.AmountReason is { } reason)
+                        @if (fact.Amount is null)
                         {
                             <span class="uncertain">Niepewna kwota</span>
+                        }
+                        @if (fact.AmountReason is { } reason)
+                        {
                             <p class="reason">@reason</p>
                         }
                       </li>
