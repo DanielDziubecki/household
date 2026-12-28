@@ -377,6 +377,34 @@ internal static class HomeBrowserCheck
             Assert.Equal(setting, await page.EvaluateAsync<string>("document.documentElement.dataset.theme ?? 'light'"));
             var form = page.Locator("form.edit");
             await Assertions.Expect(form.GetByRole(AriaRole.Group)).ToHaveCountAsync(6);
+            var title = form.GetByLabel("Tytuł");
+            await TypeAsync(title, "Niezapisany tytuł");
+            foreach (var (addLabel, rowName) in new[] { ("Dodaj wydarzenie", "wydarzenie"), ("Dodaj płatność", "płatność") })
+            {
+                var add = form.GetByRole(AriaRole.Button, new() { Name = addLabel });
+                Assert.True((await BoxAsync(add)).Height >= 44);
+                await add.PressAsync("Enter");
+                var newName = add.Locator("..").GetByLabel("Nazwa", new() { Exact = true }).Last;
+                await Assertions.Expect(newName).ToBeFocusedAsync();
+                await TypeAsync(newName, "Niezapisany wiersz");
+                var discard = form.GetByRole(AriaRole.Button, new() { Name = $"Usuń {rowName} 3", Exact = true });
+                Assert.True((await BoxAsync(discard)).Height >= 44);
+                await discard.PressAsync("Space");
+                await Assertions.Expect(add).ToBeFocusedAsync();
+                await form.GetByRole(AriaRole.Button, new() { Name = $"Usuń {rowName} 1", Exact = true }).PressAsync("Enter");
+                await Assertions.Expect(form.GetByRole(AriaRole.Button, new() { Name = $"Przywróć {rowName} 1" })).ToBeFocusedAsync();
+                await Assertions.Expect(title).ToHaveValueAsync("Niezapisany tytuł");
+            }
+            await Assertions.Expect(form.GetByText("Do usunięcia po zapisaniu:").Filter(new() { Visible = true })).ToHaveCountAsync(2);
+            await AssertNoOverflowAsync(page);
+            await form.GetByRole(AriaRole.Link, new() { Name = "Anuluj" }).PressAsync("Enter");
+            await Assertions.Expect(page).ToHaveURLAsync(detail);
+            await Assertions.Expect(itemEvent).ToBeVisibleAsync();
+            await Assertions.Expect(itemPayment).ToBeVisibleAsync();
+            await page.GetByRole(AriaRole.Link, new() { Name = "Popraw dane" }).PressAsync("Enter");
+            await Assertions.Expect(title).ToHaveValueAsync("Wymyślone zebranie w szkole");
+            await Assertions.Expect(form.GetByRole(AriaRole.Button, new() { Name = "Usuń wydarzenie 1" })).ToBeVisibleAsync();
+            await Assertions.Expect(form.GetByRole(AriaRole.Button, new() { Name = "Usuń płatność 1" })).ToBeVisibleAsync();
             Assert.True(await form.EvaluateAsync<bool>("""
                 form => [...form.querySelectorAll('input:not([type=hidden]), textarea, select')].every(field =>
                     field.tabIndex >= 0 && [...field.labels].some(label => label.getBoundingClientRect().height > 0 && label.textContent.trim()))
@@ -403,6 +431,88 @@ internal static class HomeBrowserCheck
         var updated = page.Locator("#payments .pay").Filter(new() { Has = page.Locator($"input[name=id][value='{paymentId}']") });
         await Assertions.Expect(updated).ToHaveCountAsync(1);
         await Assertions.Expect(updated.GetByText("642,50 zł")).ToHaveCountAsync(1);
+
+        await page.GetByRole(AriaRole.Link, new() { Name = "Zapisane" }).PressAsync("Enter");
+        await page.GetByRole(AriaRole.Listitem).Filter(new() { HasText = "Natywny odczyt PDF jest niedostępny" })
+            .GetByRole(AriaRole.Link).PressAsync("Enter");
+        var unread = page.Url;
+        var unreadHeading = page.GetByRole(AriaRole.Heading, new() { Name = "Natywny odczyt PDF jest niedostępny" });
+        var edit = page.GetByRole(AriaRole.Link, new() { Name = "Popraw dane" });
+        var draft = page.Locator("form.edit");
+        var addEvent = draft.GetByRole(AriaRole.Button, new() { Name = "Dodaj wydarzenie" });
+        var addPayment = draft.GetByRole(AriaRole.Button, new() { Name = "Dodaj płatność" });
+        var eventName = draft.GetByRole(AriaRole.Group, new() { Name = "Wydarzenie 1 Nowe" }).GetByLabel("Nazwa");
+        var paymentName = draft.GetByRole(AriaRole.Group, new() { Name = "Płatność 1 Nowa" }).GetByLabel("Nazwa");
+        var date = draft.GetByLabel("Data", new() { Exact = true });
+        var save = draft.GetByRole(AriaRole.Button, new() { Name = "Zapisz poprawki" });
+        foreach (var theme in new[] { "Jasny", "Ciemny" })
+        {
+            await edit.PressAsync("Enter");
+            await page.GetByRole(AriaRole.Radio, new() { Name = theme }).PressAsync("Space");
+            await Assertions.Expect(draft.GetByLabel("Tytuł")).ToHaveCountAsync(0);
+            await Assertions.Expect(draft.GetByText("Brak wydarzeń.")).ToBeVisibleAsync();
+            await Assertions.Expect(draft.GetByText("Brak płatności.")).ToBeVisibleAsync();
+            await addEvent.PressAsync("Enter");
+            await Assertions.Expect(eventName).ToBeFocusedAsync();
+            await TypeAsync(eventName, "Roboczy odbiór formularza");
+            await TypeAsync(date, "30.12.2026");
+            await addPayment.PressAsync("Enter");
+            await Assertions.Expect(paymentName).ToBeFocusedAsync();
+            await TypeAsync(paymentName, "Roboczy koszt formularza");
+            await TypeAsync(draft.GetByLabel("Termin"), "30.12.2026");
+            await draft.GetByRole(AriaRole.Link, new() { Name = "Anuluj" }).PressAsync("Enter");
+            await Assertions.Expect(unreadHeading).ToBeVisibleAsync();
+            await AssertNoSavedRowsAsync();
+            await page.GetByRole(AriaRole.Link, new() { Name = "Dzisiaj" }).PressAsync("Enter");
+            await Assertions.Expect(page.GetByText("Roboczy odbiór formularza")).ToHaveCountAsync(0);
+            await Assertions.Expect(page.GetByText("Roboczy koszt formularza")).ToHaveCountAsync(0);
+            await page.GotoAsync(unread);
+
+            await edit.PressAsync("Enter");
+            await addEvent.PressAsync("Enter");
+            await addPayment.PressAsync("Enter");
+            await TypeAsync(paymentName, "Koszt formularza");
+            await TypeAsync(date, "30.02.2027");
+            await date.PressAsync("Enter");
+            await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Nie zapisano poprawek" })).ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "Wydarzenie 1: nazwa" })).ToBeVisibleAsync();
+            await Assertions.Expect(draft.GetByText("Wpisz nazwę.")).ToBeVisibleAsync();
+            await Assertions.Expect(draft.GetByText("Data „30.02.2027” nie istnieje.", new() { Exact = false })).ToBeVisibleAsync();
+            await Assertions.Expect(paymentName).ToHaveValueAsync("Koszt formularza");
+            await AssertNoOverflowAsync(page);
+            await TypeAsync(eventName, "Odbiór formularza");
+            await TypeAsync(date, "30.12.2026");
+            await save.PressAsync("Enter");
+            await Assertions.Expect(page).ToHaveURLAsync(unread);
+            await Assertions.Expect(unreadHeading).ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Odbiór formularza" })).ToBeVisibleAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Koszt formularza" })).ToBeVisibleAsync();
+            await AssertNoOverflowAsync(page);
+
+            await edit.PressAsync("Enter");
+            var removeEvent = draft.GetByRole(AriaRole.Button, new() { Name = "Usuń wydarzenie 1" });
+            var restoreEvent = draft.GetByRole(AriaRole.Button, new() { Name = "Przywróć wydarzenie 1" });
+            var savedName = draft.GetByRole(AriaRole.Group, new() { Name = "Wydarzenie 1" }).GetByLabel("Nazwa");
+            await TypeAsync(savedName, "Nazwa do przywrócenia");
+            await removeEvent.PressAsync("Enter");
+            await Assertions.Expect(restoreEvent).ToBeFocusedAsync();
+            await Assertions.Expect(savedName).ToBeHiddenAsync();
+            await restoreEvent.PressAsync("Enter");
+            await Assertions.Expect(removeEvent).ToBeFocusedAsync();
+            await Assertions.Expect(savedName).ToHaveValueAsync("Nazwa do przywrócenia");
+            await removeEvent.PressAsync("Enter");
+            await draft.GetByRole(AriaRole.Button, new() { Name = "Usuń płatność 1" }).PressAsync("Enter");
+            await AssertNoOverflowAsync(page);
+            await save.PressAsync("Enter");
+            await Assertions.Expect(page).ToHaveURLAsync(unread);
+            await AssertNoSavedRowsAsync();
+        }
+
+        async Task AssertNoSavedRowsAsync()
+        {
+            await Assertions.Expect(page.GetByRole(AriaRole.Region, new() { Name = "Płatności" })).ToHaveCountAsync(0);
+            await Assertions.Expect(page.GetByRole(AriaRole.Region, new() { Name = "Wydarzenia" })).ToHaveCountAsync(0);
+        }
 
         async Task TypeAsync(ILocator field, string text)
         {
@@ -477,7 +587,7 @@ internal static class HomeBrowserCheck
         await unread.ClickAsync();
         await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Natywny odczyt PDF jest niedostępny" })).ToBeVisibleAsync();
         await Assertions.Expect(original).ToBeVisibleAsync();
-        await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "Popraw dane" })).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "Popraw dane" })).ToBeVisibleAsync();
         await AssertNoOverflowAsync(page);
     }
 

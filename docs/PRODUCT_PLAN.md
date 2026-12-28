@@ -26,7 +26,7 @@ A milestone is done when Daniel has used it with real household data, not when t
 ### M1 — drop anything in, see it on the calendar
 - No setup screen: the app ships with the fixed list of types, and the AI assigns one. When none fits, it suggests a new type (name and short description); the item stays visible without a type until the owner accepts the suggestion or picks a type.
 - One input box: PDF, JPG, PNG, screenshot or a typed note.
-- AI recognises the type, title, people, dates, amounts and a short summary; the user can correct them.
+- AI recognises the type, title, people, dates, amounts and a short summary; the user can correct them and add or remove events and payments even when extraction produced no facts.
 - One item can create several events or payments. Example: the note "w piątek 17:00 dentysta Oli, zabrać skierowanie" creates a calendar event.
 - Home screen: calendar widget (month view and next 7 days) and upcoming payments widget with "mark as paid".
 - List of all items with text search and a filter by type.

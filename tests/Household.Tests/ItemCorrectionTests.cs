@@ -139,7 +139,177 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ChangingOnlyOnePaidAmountUnmarksOnlyThatPayment()
+    public async Task MixedCorrectionAddsEditsAndRemovesRowsThenCanRemoveTheLastRows()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Policy, Policy);
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+        var path = await AddNoteAsync(client, ct);
+        var other = await AddNoteAsync(client, ct);
+        var otherBefore = await ReadPageAsync(client, other, ct);
+        var notePath = "/notes/" + path["/items/".Length..];
+        var original = await ReadPageAsync(client, notePath, ct);
+        var before = await ReadPageAsync(client, path, ct);
+        var oldEvent = Assert.Single(RowIds(before, "event"));
+        var oldPayments = RowIds(before, "payment");
+
+        await SaveAsync(client, path, new()
+        {
+            ["event-1-remove"] = oldEvent,
+            ["event-2-id"] = "",
+            ["event-2-name"] = "Odbiór roweru",
+            ["event-2-date"] = "18.01.2026",
+            ["event-2-time"] = "",
+            ["payment-1-name"] = "Zaliczka",
+            ["payment-2-remove"] = oldPayments[1],
+            ["payment-3-id"] = "",
+            ["payment-3-name"] = "Etui",
+            ["payment-3-date"] = "22.01.2026",
+            ["payment-3-amount"] = "12,50",
+            ["payment-3-currency"] = "PLN",
+        }, ct, ["event-1-id", "payment-2-id"]);
+
+        var detail = await ReadPageAsync(client, path, ct);
+        var newEvent = Assert.Single(RowIds(detail, "event"));
+        var payments = RowIds(detail, "payment");
+        Assert.NotEqual(oldEvent, newEvent);
+        Assert.Equal(2, payments.Length);
+        Assert.Equal(oldPayments[0], payments[0]);
+        Assert.DoesNotContain(payments[1], oldPayments);
+        AssertContains(Row(detail, "payment", payments[0]), "Zaliczka");
+        AssertContains(Row(detail, "payment", payments[1]), "Etui", "Nie zapłacono");
+        var home = await ReadPageAsync(client, "/?month=2026-01", ct);
+        AssertContains(PaymentWidgetRow(home, payments[1]), "Etui");
+        Assert.DoesNotContain(oldEvent, home, StringComparison.Ordinal);
+        Assert.DoesNotContain(oldPayments[1], home, StringComparison.Ordinal);
+
+        await SaveAsync(client, path, new()
+        {
+            ["event-1-remove"] = newEvent,
+            ["payment-1-remove"] = payments[0],
+            ["payment-2-remove"] = payments[1],
+        }, ct, ["event-1-id", "payment-1-id", "payment-2-id"]);
+
+        detail = await ReadPageAsync(client, path, ct);
+        Assert.Empty(RowIds(detail, "event"));
+        Assert.Empty(RowIds(detail, "payment"));
+        AssertContains(detail, $"href=\"{path}/edit\"");
+        home = await ReadPageAsync(client, "/?month=2026-01", ct);
+        Assert.All(payments.Append(newEvent), id => Assert.DoesNotContain(id, home, StringComparison.Ordinal));
+        Assert.Equal(otherBefore, await ReadPageAsync(client, other, ct));
+        Assert.Equal(original, await ReadPageAsync(client, notePath, ct));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ManualRowsFromEmptyListsAppearUnderTheExistingCalendarAndPaymentRules(bool hasFacts)
+    {
+        const string noRows = """
+            {
+              "typeMatches": ["Samochód"], "isKeepsakePhoto": false, "title": "Karta pojazdu", "summary": null,
+              "people": [], "dates": [], "amounts": [], "events": [], "payments": []
+            }
+            """;
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(noRows);
+        using var app = CreateHost(hasFacts ? provider : null);
+        using var client = app.CreateClient();
+        var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct);
+        var intake = await HomeClient.UploadAsync(client, bytes, "karta.png", ct);
+        var id = hasFacts ? Guid.Parse(DetailPath(intake)["/items/".Length..]) : HomeClient.SourceId(intake);
+        var path = $"/items/{id:D}";
+        var original = $"/sources/{id:D}";
+        var before = await ReadPageAsync(client, path, ct);
+        AssertContains(before, $"href=\"{path}/edit\"", $"href=\"{original}\">Pokaż źródło");
+        Assert.Empty(RowIds(before, "event"));
+        Assert.Empty(RowIds(before, "payment"));
+        AssertContains(await ReadPageAsync(client, path + "/edit", ct), "Brak wydarzeń.", "Brak płatności.");
+
+        await SaveAsync(client, path, new()
+        {
+            ["event-1-id"] = "",
+            ["event-1-name"] = "Odbiór kluczy",
+            ["event-1-date"] = "15.01.2026",
+            ["event-1-time"] = "09:30",
+            ["event-2-id"] = "",
+            ["event-2-name"] = "Odbiór tablic",
+            ["event-2-date"] = "27.01.2026",
+            ["event-2-time"] = "",
+            ["event-3-id"] = "",
+            ["event-3-name"] = "Przegląd nadwozia",
+            ["event-3-date"] = "",
+            ["event-3-time"] = "",
+            ["payment-1-id"] = "",
+            ["payment-1-name"] = "Opłata warsztatu",
+            ["payment-1-date"] = "22.01.2026",
+            ["payment-1-amount"] = "90",
+            ["payment-1-currency"] = "PLN",
+            ["payment-2-id"] = "",
+            ["payment-2-name"] = "Opłata za tablice",
+            ["payment-2-date"] = "10.01.2026",
+            ["payment-2-amount"] = "",
+            ["payment-2-currency"] = "",
+            ["payment-3-id"] = "",
+            ["payment-3-name"] = "Opłata za klucze",
+            ["payment-3-date"] = "",
+            ["payment-3-amount"] = "",
+            ["payment-3-currency"] = "",
+        }, ct);
+
+        var detail = await ReadPageAsync(client, path, ct);
+        AssertContains(detail, "Odbiór kluczy", "Odbiór tablic", "Przegląd nadwozia", "Niepewna data", "Niepewna kwota", "Opłata za klucze",
+            $"href=\"{original}\">Pokaż źródło");
+        if (hasFacts)
+        {
+            AssertContains(before, "Karta pojazdu", "Odczytane dane");
+            AssertContains(detail, "Karta pojazdu", "Odczytane dane");
+        }
+        else
+        {
+            AssertContains(before, "Brakuje klucza OpenRouter");
+            AssertContains(detail, "Brakuje klucza OpenRouter", "nie ma z niego żadnych odczytanych danych");
+            Assert.DoesNotContain("Odczytane dane", detail, StringComparison.Ordinal);
+        }
+        var home = await ReadPageAsync(client, "/?month=2026-01", ct);
+        var week = CalendarSection(home, "week");
+        var month = CalendarSection(home, "month");
+        await CheckLinkAsync(week, "Odbiór kluczy");
+        await CheckLinkAsync(month, "Odbiór kluczy");
+        await CheckLinkAsync(month, "Odbiór tablic");
+        Assert.DoesNotContain("Odbiór tablic", week, StringComparison.Ordinal);
+        Assert.DoesNotContain("Przegląd nadwozia", home, StringComparison.Ordinal);
+        Assert.DoesNotContain("Opłata za klucze", home, StringComparison.Ordinal);
+        var paymentId = RowIds(detail, "payment")[0];
+        var widgetRow = PaymentWidgetRow(home, paymentId);
+        AssertContains(widgetRow, "Opłata za tablice", "Nie ustalono", "po terminie");
+        Assert.True(home.IndexOf("Opłata za tablice", StringComparison.Ordinal) < home.IndexOf("Opłata warsztatu", StringComparison.Ordinal));
+        AssertContains(home, "Opłata warsztatu");
+        Assert.Equal(bytes, await client.GetByteArrayAsync(new Uri(original, UriKind.Relative), ct));
+
+        await HomeClient.MarkPaidAsync(client, widgetRow, ct);
+        var paidRow = Row(await ReadPageAsync(client, path, ct), "payment", paymentId);
+        AssertContains(paidRow, ">Zapłacono", "Cofnij");
+        Assert.DoesNotContain("Opłata za tablice", await ReadPageAsync(client, "/", ct), StringComparison.Ordinal);
+        await HomeClient.UndoPaidAsync(client, paidRow, ct);
+        AssertContains(Row(await ReadPageAsync(client, path, ct), "payment", paymentId), "Nie zapłacono");
+        AssertContains(PaymentWidgetRow(await ReadPageAsync(client, "/", ct), paymentId), "Opłata za tablice");
+
+        async Task CheckLinkAsync(string section, string label)
+        {
+            var link = Assert.Single(Regex.Matches(section, $"href=\"(/items/[0-9a-f-]{{36}})\">Szczegóły<span class=\"vh\">: {label}</span>",
+                RegexOptions.None, TimeSpan.FromSeconds(1)));
+            Assert.Equal(path, link.Groups[1].Value);
+            AssertContains(await ReadPageAsync(client, link.Groups[1].Value, ct), label, $"href=\"{original}\"");
+        }
+    }
+
+    [Theory]
+    [InlineData("payment-2-amount", "520,50", "520,50\u00a0zł")]
+    [InlineData("payment-2-date", "22.07.2026", "2026-07-22")]
+    [InlineData("payment-2-currency", "EUR", "512,00\u00a0EUR")]
+    public async Task ChangingAPaidPaymentsDateAmountOrCurrencyUnmarksOnlyThatPayment(string field, string change, string expected)
     {
         var ct = TestContext.Current.CancellationToken;
         using var provider = new InventedProvider(Policy);
@@ -154,15 +324,15 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         var edit = await ReadPageAsync(client, path + "/edit", ct);
         AssertContains(edit, "id=\"payment-1-paid\"", "id=\"payment-2-paid\"");
 
-        await SaveAsync(client, path, new() { ["payment-2-amount"] = "520,50" }, ct);
+        await SaveAsync(client, path, new() { [field] = change }, ct);
 
         var detail = await ReadPageAsync(client, path, ct);
         Assert.Equal(ids, RowIds(detail, "payment"));
         AssertContains(Row(detail, "payment", ids[0]), "2026-01-20", "642,00\u00a0zł");
-        AssertContains(Row(detail, "payment", ids[1]), "520,50\u00a0zł");
+        AssertContains(Row(detail, "payment", ids[1]), expected, "Nie zapłacono");
         var home = await ReadPageAsync(client, "/", ct);
         Assert.DoesNotContain("Pierwsza rata", home, StringComparison.Ordinal);
-        AssertContains(PaymentWidgetRow(home, ids[1]), "520,50\u00a0zł");
+        AssertContains(PaymentWidgetRow(home, ids[1]), expected);
         edit = await ReadPageAsync(client, path + "/edit", ct);
         AssertContains(edit, "id=\"payment-1-paid\"");
         Assert.DoesNotContain("id=\"payment-2-paid\"", edit, StringComparison.Ordinal);
@@ -340,6 +510,141 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         Assert.Equal(otherDetail, await ReadPageAsync(client, other, ct));
     }
 
+    [Theory]
+    [InlineData("event", false)]
+    [InlineData("event", true)]
+    [InlineData("payment", false)]
+    [InlineData("payment", true)]
+    public async Task RemovalOfAForeignOrWrongKindIdRefusesValidChangesAndRemovals(string kind, bool wrongKind)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Policy, Policy);
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+        var path = await AddNoteAsync(client, ct);
+        var other = await AddNoteAsync(client, ct);
+        foreach (var item in new[] { path, other })
+        {
+            var paid = RowIds(await ReadPageAsync(client, item, ct), "payment")[0];
+            await HomeClient.MarkPaidAsync(client, PaymentWidgetRow(await ReadPageAsync(client, "/", ct), paid), ct);
+        }
+        var detail = await ReadPageAsync(client, path, ct);
+        var otherDetail = await ReadPageAsync(client, other, ct);
+        var home = WithoutRequestToken(await ReadPageAsync(client, "/?month=2026-01", ct));
+        var opposite = kind == "event" ? "payment" : "event";
+        var target = wrongKind ? RowIds(detail, opposite)[0] : RowIds(otherDetail, kind)[0];
+        var slot = kind == "event" ? "event-2" : "payment-3";
+        var editPath = path + "/edit";
+        var edit = await client.GetStringAsync(new Uri(editPath, UriKind.Relative), ct);
+
+        using var response = await HomeClient.PostCorrectionAsync(client, editPath, edit, new()
+        {
+            [$"{slot}-remove"] = target,
+            ["payment-1-amount"] = "22,50",
+            ["payment-2-remove"] = RowIds(detail, "payment")[1],
+            ["payment-4-id"] = "",
+            ["payment-4-name"] = "Nie zapisuj opłaty",
+            ["payment-4-date"] = "15.01.2026",
+            ["payment-4-amount"] = "",
+            ["payment-4-currency"] = "",
+            ["event-1-name"] = "Nie zapisuj wydarzenia",
+            ["title"] = "Nie zapisuj tytułu",
+        }, ct, omit: ["payment-2-id"]);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        AssertContains(WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct)), "Nie zapisano poprawek", "Formularz zawiera wpis z innej pozycji.");
+        Assert.Equal(WithoutRequestToken(detail), WithoutRequestToken(await ReadPageAsync(client, path, ct)));
+        Assert.Equal(WithoutRequestToken(otherDetail), WithoutRequestToken(await ReadPageAsync(client, other, ct)));
+        Assert.Equal(home, WithoutRequestToken(await ReadPageAsync(client, "/?month=2026-01", ct)));
+    }
+
+    [Theory]
+    [InlineData("malformed")]
+    [InlineData("unknown")]
+    [InlineData("repeat")]
+    [InlineData("retain-and-remove")]
+    [InlineData("omitted")]
+    public async Task EveryExistingRowMustBeIdentifiedExactlyOnce(string problem)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Policy);
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+        var path = await AddNoteAsync(client, ct);
+        var before = await ReadPageAsync(client, path, ct);
+        var id = Assert.Single(RowIds(before, "event"));
+        var editPath = path + "/edit";
+        var edit = await client.GetStringAsync(new Uri(editPath, UriKind.Relative), ct);
+        var changes = new Dictionary<string, string> { ["title"] = "Tytuł bez zapisu", ["payment-1-name"] = "Rata bez zapisu" };
+        string[] omit = [];
+        KeyValuePair<string, string>[] repeat = [];
+        switch (problem)
+        {
+            case "malformed": changes["event-1-id"] = "niepoprawny"; break;
+            case "unknown": changes["event-1-id"] = Guid.NewGuid().ToString("D"); break;
+            case "repeat": repeat = [new("event-1-id", id)]; break;
+            case "retain-and-remove": changes["event-2-remove"] = id; break;
+            case "omitted": omit = ["event-1-id", "event-1-name", "event-1-date", "event-1-time"]; break;
+        }
+
+        using var response = await HomeClient.PostCorrectionAsync(client, editPath, edit, changes, ct, omit, repeat);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        AssertContains(WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct)), "Formularz zawiera wpis z innej pozycji.");
+        Assert.Equal(before, await ReadPageAsync(client, path, ct));
+    }
+
+    [Theory]
+    [InlineData(false, "event-1-name", "", "Wpisz nazwę.")]
+    [InlineData(true, "event-2-time", "10:15", "Wpisz datę albo usuń godzinę.")]
+    [InlineData(true, "payment-3-name", "", "Wpisz nazwę.")]
+    [InlineData(true, "payment-3-currency", "", "Wpisz walutę, na przykład PLN.")]
+    [InlineData(true, "payment-3-amount", "", "Wpisz kwotę albo usuń walutę.")]
+    public async Task InvalidDraftFieldsKeepNewRowsAndPendingRemovalsForRetry(bool newRow, string key, string badValue, string error)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Policy);
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+        var path = await AddNoteAsync(client, ct);
+        var before = await ReadPageAsync(client, path, ct);
+        var payment = RowIds(before, "payment")[1];
+        var home = WithoutRequestToken(await ReadPageAsync(client, "/?month=2026-01", ct));
+        var editPath = path + "/edit";
+        var edit = await client.GetStringAsync(new Uri(editPath, UriKind.Relative), ct);
+        var changes = new Dictionary<string, string>
+        {
+            ["event-2-id"] = "",
+            ["event-2-name"] = "Nowe oględziny",
+            ["event-2-date"] = "",
+            ["event-2-time"] = "",
+            ["payment-3-id"] = "",
+            ["payment-3-name"] = "Nowa opłata",
+            ["payment-3-date"] = "18.01.2026",
+            ["payment-3-amount"] = "12",
+            ["payment-3-currency"] = "PLN",
+            ["payment-2-remove"] = payment,
+            ["payment-2-name"] = "Zachowana nazwa robocza",
+            ["title"] = "Zachowany tytuł roboczy",
+        };
+        var validValue = newRow ? changes[key] : "Poprawione oględziny";
+        changes[key] = badValue;
+
+        using var response = await HomeClient.PostCorrectionAsync(client, editPath, edit, changes, ct, omit: ["payment-2-id"]);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var returned = await response.Content.ReadAsStringAsync(ct);
+        AssertContains(WebUtility.HtmlDecode(returned), "Nie zapisano poprawek", $"href=\"#{key}\"", $"id=\"{key}-wrong\">{error}",
+            $"name=\"payment-2-remove\" value=\"{payment}\"", "Do usunięcia po zapisaniu:", "Zachowana nazwa robocza", "Zachowany tytuł roboczy");
+        Assert.Equal(before, await ReadPageAsync(client, path, ct));
+        Assert.Equal(home, WithoutRequestToken(await ReadPageAsync(client, "/?month=2026-01", ct)));
+        using var retry = await HomeClient.PostCorrectionAsync(client, editPath, returned, new() { [key] = validValue }, ct);
+        Assert.Equal(path, retry.RequestMessage?.RequestUri?.AbsolutePath);
+        var after = await ReadPageAsync(client, path, ct);
+        AssertContains(after, "Nowe oględziny", "Nowa opłata", "Zachowany tytuł roboczy");
+        Assert.DoesNotContain("Druga rata", after, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task UnknownItemHasNoEditForm()
     {
@@ -402,16 +707,94 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         AssertContains(Row(await ReadPageAsync(client, "/", ct), "event", id), "2026-01-17");
     }
 
+    [Fact]
+    public async Task KeepsakeEligibilityUsesTheRowsThatWouldRemainAfterSave()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Policy);
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+        var path = DetailPath(await HomeClient.UploadAsync(client, await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct), "polisa.png", ct));
+        var detail = await ReadPageAsync(client, path, ct);
+        var eventId = Assert.Single(RowIds(detail, "event"));
+        var paymentIds = RowIds(detail, "payment");
+
+        await SaveAsync(client, path, new()
+        {
+            ["type"] = "Zdjęcia i pamiątki",
+            ["event-1-remove"] = eventId,
+            ["payment-1-remove"] = paymentIds[0],
+            ["payment-2-remove"] = paymentIds[1],
+        }, ct, ["event-1-id", "payment-1-id", "payment-2-id"]);
+
+        detail = await ReadPageAsync(client, path, ct);
+        AssertContains(detail, "Zdjęcia i pamiątki");
+        Assert.Empty(RowIds(detail, "event"));
+        Assert.Empty(RowIds(detail, "payment"));
+        var editPath = path + "/edit";
+        var edit = await client.GetStringAsync(new Uri(editPath, UriKind.Relative), ct);
+        using var response = await HomeClient.PostCorrectionAsync(client, editPath, edit, new()
+        {
+            ["event-1-id"] = "",
+            ["event-1-name"] = "Przegląd zdjęć",
+            ["event-1-date"] = "19.01.2026",
+            ["event-1-time"] = "",
+        }, ct);
+        AssertContains(WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct)), "Nie zapisano poprawek", "tylko dla zdjęć bez wydarzeń i płatności");
+        Assert.Equal(detail, await ReadPageAsync(client, path, ct));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RemovingAnUncertainRowClearsOnlyItsOwnReason(bool anotherReason)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var reply = Policy.Replace("\"2026-01-16\", \"time\": \"10:30\", \"dateReason\": null",
+            "null, \"time\": null, \"dateReason\": \"Rozmazana data przeglądu.\"", StringComparison.Ordinal);
+        if (anotherReason)
+        {
+            reply = reply.Replace("\"amount\": 512, \"currency\": \"PLN\", \"amountReason\": null",
+                "\"amount\": null, \"currency\": null, \"amountReason\": \"Nie widać drugiej raty.\"", StringComparison.Ordinal);
+        }
+        using var provider = new InventedProvider(reply);
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+        var path = await AddNoteAsync(client, ct);
+        var before = await ReadPageAsync(client, path, ct);
+        AssertContains(before, "Część danych jest niepewna", "Rozmazana data przeglądu.");
+
+        await SaveAsync(client, path, new()
+        {
+            ["event-1-remove"] = Assert.Single(RowIds(before, "event")),
+            ["event-1-time"] = "To pole nie jest już sprawdzane",
+        }, ct, ["event-1-id"]);
+
+        var detail = await ReadPageAsync(client, path, ct);
+        Assert.Empty(RowIds(detail, "event"));
+        Assert.DoesNotContain("Rozmazana data przeglądu.", detail, StringComparison.Ordinal);
+        Assert.Equal(anotherReason, detail.Contains("Część danych jest niepewna", StringComparison.Ordinal));
+        Assert.Equal(anotherReason, detail.Contains("Nie widać drugiej raty.", StringComparison.Ordinal));
+    }
+
     private static string WithoutRequestToken(string html) => Regex.Replace(html, "name=\"__RequestVerificationToken\"[^>]*", "", RegexOptions.None, TimeSpan.FromSeconds(1));
 
-    private static async Task SaveAsync(HttpClient client, string path, Dictionary<string, string> changes, CancellationToken ct)
+    private static async Task SaveAsync(HttpClient client, string path, Dictionary<string, string> changes, CancellationToken ct, string[]? omit = null)
     {
         var editPath = path + "/edit";
         var edit = await client.GetStringAsync(new Uri(editPath, UriKind.Relative), ct);
-        using var response = await HomeClient.PostCorrectionAsync(client, editPath, edit, changes, ct);
+        using var response = await HomeClient.PostCorrectionAsync(client, editPath, edit, changes, ct, omit);
         response.EnsureSuccessStatusCode();
-        Assert.Equal(path, response.RequestMessage?.RequestUri?.AbsolutePath);
+        if (response.RequestMessage?.RequestUri?.AbsolutePath != path)
+        {
+            var returned = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct));
+            var notice = Regex.Match(returned, "<section class=\"notice problem\".*?</section>", RegexOptions.Singleline, TimeSpan.FromSeconds(1));
+            Assert.Fail($"Expected a redirect to {path}. {notice.Value}");
+        }
     }
+
+    private static string CalendarSection(string home, string kind) => Assert.Single(Regex.Matches(home,
+        $"<section class=\"card {kind}\".*?</section>", RegexOptions.Singleline, TimeSpan.FromSeconds(1))).Value;
 
     private static string[] RowIds(string detail, string kind) => Regex.Matches(detail, $"id=\"{kind}-([0-9a-f-]{{36}})\"", RegexOptions.None, TimeSpan.FromSeconds(1))
         .Select(match => match.Groups[1].Value).ToArray();

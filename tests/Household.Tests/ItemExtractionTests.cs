@@ -596,7 +596,11 @@ public sealed class ItemExtractionTests : IAsyncLifetime
             Assert.Contains("datetime=\"2026-01-17T09:15\"", calendar, StringComparison.Ordinal);
             Assert.Contains($"id=\"event-{sourceId:D}\"", calendar, StringComparison.Ordinal);
             Assert.Equal(sourceId, HomeClient.SourceId(calendar));
-            Assert.DoesNotContain("Szczegóły", calendar, StringComparison.Ordinal);
+            var detailsPath = $"/items/{sourceId:D}";
+            Assert.Contains($"href=\"{detailsPath}\">Szczegóły", calendar, StringComparison.Ordinal);
+            var detail = await ReadPageAsync(client, detailsPath, ct);
+            Assert.Contains($"id=\"event-{sourceId:D}\"", detail, StringComparison.Ordinal);
+            Assert.Contains("Stary przegląd", detail, StringComparison.Ordinal);
             using var original = await client.GetAsync(new Uri($"/sources/{sourceId:D}", UriKind.Relative), ct);
             original.EnsureSuccessStatusCode();
             Assert.Equal("image/png", original.Content.Headers.ContentType?.MediaType);
