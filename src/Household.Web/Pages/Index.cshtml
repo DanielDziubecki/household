@@ -1,10 +1,7 @@
 @page
 @model Household.Web.Pages.IndexModel
-@using Household.Web.Pages
+@using Household.Web.Calendar
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
-@{
-    const string pickedId = "event-new";
-}
 <!doctype html>
 <html lang="pl">
 <head>
@@ -19,6 +16,7 @@
 <link rel="stylesheet" href="~/tokens.css">
 <link rel="stylesheet" href="~/theme.css">
 <link rel="stylesheet" href="~/home.css">
+<link rel="stylesheet" href="~/calendar.css">
 <script src="~/home.js" defer></script>
 </head>
 <body>
@@ -26,7 +24,7 @@
   <header class="top">
     <div>
       <h1>Dzisiaj</h1>
-      <p class="today"><time datetime="@IndexModel.IsoDate(Model.Today)">@Model.TodayLabel</time></p>
+      <p class="today"><time datetime="@HomeCalendar.IsoDate(Model.Calendar.Today)">@Model.Calendar.TodayLabel</time></p>
     </div>
     <div class="controls">
       <fieldset class="theme">
@@ -38,14 +36,14 @@
     </div>
   </header>
   <main>
-    @if (Model.JustAdded is { } added)
+    @if (Model.Calendar.JustAdded is { } added)
     {
         <div class="notice" role="status">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
           <div>
             <h2>Dodano do kalendarza</h2>
-            <p>@added.Title, @Model.DateLabel(added), @IndexModel.TimeLabel(added)</p>
-            <a href="#@pickedId">Przejdź do wydarzenia</a>
+            <p>@added.Title, @Model.Calendar.DateLabel(added), @HomeCalendar.TimeLabel(added)</p>
+            <a href="#@HomeCalendar.NewEventAnchor">Przejdź do wydarzenia</a>
           </div>
         </div>
     }
@@ -69,52 +67,7 @@
         </div>
     }
     <div class="home">
-      <div class="events">
-        <section class="card nearest" id="@(Model.Nearest is { } item && Model.JustAdded == item ? pickedId : null)" aria-labelledby="nearest-label">
-          <h2 class="label" id="nearest-label">Najbliższe wydarzenie</h2>
-          @if (Model.Nearest is { } nearest)
-          {
-              @if (Model.JustAdded == nearest)
-              {
-                  <span class="new">Nowe</span>
-              }
-              <h3>@nearest.Title</h3>
-              <p class="when"><time datetime="@IndexModel.DateTimeAttribute(nearest)">@Model.DateLabel(nearest) <span>@IndexModel.TimeLabel(nearest)</span></time></p>
-              <p class="source"><a href="/sources/@nearest.SourceId">Pokaż źródło<span class="vh">: @nearest.Title</span></a> Dodano @IndexModel.IntakeLabel(nearest)</p>
-          }
-          else if (Model.Past.Count == 0)
-          {
-              <h3>Nic jeszcze nie zapisano.</h3>
-              <p class="hint">Dodaj PDF, zdjęcie albo zrzut ekranu z terminem, na przykład wizyty albo zebrania. Wydarzenie pojawi się tutaj razem z linkiem do pliku.</p>
-          }
-          else
-          {
-              <h3>Brak nadchodzących wydarzeń</h3>
-          }
-        </section>
-        @if (Model.Upcoming.Count > 0)
-        {
-            <section class="card under upcoming" aria-labelledby="upcoming-label">
-              <h2 class="label" id="upcoming-label">Kolejne wydarzenia</h2>
-              <ul><partial name="_EventRows" model="(Model.Upcoming, Model.Today.Year, Model.JustAdded?.SourceId)" /></ul>
-            </section>
-        }
-        else
-        {
-            <div class="card under upcoming edge" aria-hidden="true"></div>
-        }
-        @if (Model.Past.Count > 0)
-        {
-            <section class="card under past" aria-labelledby="past-label">
-              <h2 class="label" id="past-label">Minione</h2>
-              <ul><partial name="_EventRows" model="(Model.Past, Model.Today.Year, Model.JustAdded?.SourceId)" /></ul>
-            </section>
-        }
-        else
-        {
-            <div class="card under past edge" aria-hidden="true"></div>
-        }
-      </div>
+      <partial name="_HomeCalendar" model="Model.Calendar" />
       <div class="side">
         <section class="card intake" id="intake" aria-labelledby="intake-label">
           <h2 class="card-title" id="intake-label">Dodaj dokument</h2>

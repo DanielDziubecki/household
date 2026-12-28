@@ -102,11 +102,6 @@ a { color: inherit; text-underline-offset: 0.2em; }
   -webkit-backdrop-filter: blur(var(--space-l));
   backdrop-filter: blur(var(--space-l));
 }
-.label {
-  color: var(--color-ink-soft);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-medium);
-}
 .card-title {
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-semibold);
@@ -128,74 +123,12 @@ a { color: inherit; text-underline-offset: 0.2em; }
   font-weight: var(--font-weight-medium);
 }
 
-/* Layout. Phone: one flow, ordered nearest, [question], other events, past, intake.
-   Desktop: .events is the left column and .side the right one. */
+/* Layout. Phone: seven days, month, intake. Desktop: calendar left, intake right. */
 .home { display: flex; flex-direction: column; }
 .events, .side { display: contents; }
-.nearest { order: 1; z-index: 3; }
-.upcoming { order: 3; z-index: 2; }
-.past { order: 4; z-index: 1; }
+.week { order: 1; z-index: 2; }
+.month { order: 3; z-index: 1; }
 .intake { order: 5; margin-top: var(--space-l); }
-
-/* Nearest event */
-.nearest h3 {
-  margin: var(--space-l) 0 var(--space-m);
-  font-size: var(--font-size-display);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-tight);
-  overflow-wrap: break-word;
-}
-.nearest .when {
-  margin-bottom: var(--space-m);
-  font-size: var(--font-size-title);
-  line-height: var(--line-height-tight);
-}
-.nearest .when span { display: block; margin-top: var(--space-xs); }
-.nearest .hint { color: var(--color-ink-soft); }
-
-/* Layers that peek out from under the card above */
-.under {
-  margin-top: calc(var(--space-peek) * -1);
-  padding-top: calc(var(--space-peek) + var(--space-l));
-  border-radius: 0 0 var(--radius-card) var(--radius-card);
-}
-.upcoming { background: var(--color-card-quiet); }
-.past { background: var(--color-card-faint); }
-.edge { min-height: calc(var(--space-peek) * 2); padding: 0; }
-
-.row {
-  display: grid;
-  grid-template-columns: var(--space-date) minmax(0, 1fr);
-  gap: var(--space-m);
-  padding: var(--space-m) 0 var(--space-s);
-  scroll-margin-top: var(--space-l);
-}
-.row + .row { border-top: 1px solid var(--color-tint); }
-.row:last-child { padding-bottom: 0; }
-.row .day { font-weight: var(--font-weight-medium); }
-.row .day span {
-  display: block;
-  color: var(--color-ink-soft);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-regular);
-}
-.row h3 {
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-text);
-  overflow-wrap: break-word;
-}
-.past .row h3 { font-weight: var(--font-weight-regular); }
-.row .time { color: var(--color-ink-soft); }
-.new {
-  display: inline-block;
-  margin-bottom: var(--space-xs);
-  padding: 0 var(--space-s);
-  border-radius: var(--radius-pill);
-  background: var(--color-tint);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-medium);
-}
 
 /* Intake */
 .file { position: relative; margin: var(--space-m) 0; }
@@ -302,7 +235,4 @@ a { color: inherit; text-underline-offset: 0.2em; }
   .side > :first-child { margin-top: 0; }
 
   .events .card { padding-right: var(--space-xl); padding-left: var(--space-xl); }
-  .nearest { padding-top: var(--space-xl); padding-bottom: var(--space-xl); }
-  .nearest h3 { margin-top: var(--space-xxl); font-size: var(--font-size-hero); }
-  .nearest .when span { display: inline; margin-left: var(--space-m); }
 }

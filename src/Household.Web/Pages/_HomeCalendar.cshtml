@@ -1,0 +1,103 @@
+@using Household.Web.Calendar
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@model HomeCalendar
+<div class="events">
+<section class="card week" aria-labelledby="week-label">
+  <div class="week-head">
+    <h2 class="card-title" id="week-label">Najbliższe 7 dni</h2>
+    <p class="range">@Model.WeekRange</p>
+  </div>
+  @if (Model.WeekEvents.FirstOrDefault() is { } lead)
+  {
+      <div class="lead" id="@Model.NewAnchor(lead, isMonth: false)">
+        @if (lead == Model.JustAdded)
+        {
+            <span class="new">Nowe</span>
+        }
+        <h3>@lead.Title</h3>
+        <p class="when"><time datetime="@HomeCalendar.DateTimeAttribute(lead)">@Model.DateLabel(lead) <span>@HomeCalendar.TimeLabel(lead)</span></time></p>
+        <partial name="_EventSource" model="lead" />
+      </div>
+      @if (Model.WeekEvents.Count > 1)
+      {
+          <ul><partial name="_EventRows" model="(Model.WeekEvents.Skip(1), Model, false)" /></ul>
+      }
+  }
+  else
+  {
+      <div class="lead">
+        @if (Model.HasEvents)
+        {
+            <h3>W tych dniach nie ma wydarzeń</h3>
+        }
+        else
+        {
+            <h3>Nic jeszcze nie zapisano.</h3>
+            <p class="hint">Dodaj PDF, zdjęcie albo zrzut ekranu z terminem, na przykład wizyty albo zebrania. Wydarzenie pojawi się w kalendarzu razem z linkiem do pliku.</p>
+        }
+      </div>
+  }
+</section>
+
+<section class="card month" id="month" aria-labelledby="month-label">
+  <div class="month-head">
+    <h2 id="month-label">@HomeCalendar.MonthName(Model.Month) <span>@Model.Month.Year</span></h2>
+    <nav class="month-nav" aria-label="Zmiana miesiąca">
+      @if (Model.PreviousMonth is { } previous)
+      {
+          <a href="/?month=@HomeCalendar.MonthQuery(previous)#month" aria-label="Poprzedni miesiąc: @HomeCalendar.MonthName(previous) @previous.Year"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></a>
+      }
+      @if (Model.NextMonth is { } next)
+      {
+          <a href="/?month=@HomeCalendar.MonthQuery(next)#month" aria-label="Następny miesiąc: @HomeCalendar.MonthName(next) @next.Year"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></a>
+      }
+    </nav>
+  </div>
+  <table class="days">
+    <caption class="vh">Dni miesiąca, linki prowadzą do wydarzeń na liście poniżej</caption>
+    <thead><tr><th scope="col" aria-label="poniedziałek">pn</th><th scope="col" aria-label="wtorek">wt</th><th scope="col" aria-label="środa">śr</th><th scope="col" aria-label="czwartek">cz</th><th scope="col" aria-label="piątek">pt</th><th scope="col" aria-label="sobota">sb</th><th scope="col" aria-label="niedziela">nd</th></tr></thead>
+    <tbody>
+      @for (var start = 1 - Model.LeadingBlanks; start <= Model.DaysInMonth; start += 7)
+      {
+          <tr>
+          @for (var day = start; day < start + 7; day++)
+          {
+              if (day < 1 || day > Model.DaysInMonth)
+              {
+                  <td></td>
+                  continue;
+              }
+
+              var date = Model.Month.AddDays(day - 1);
+              var today = date == Model.Today;
+              var current = today ? "date" : null;
+              var label = HomeCalendar.DayLabel(date) + (today ? ", dzisiaj" : "");
+              <td class="@(Model.InWeek(date) ? "soon" : null)">
+                @if (Model.MonthEvents.Any(item => item.Date == date))
+                {
+                    <a href="#day-@HomeCalendar.IsoDate(date)" aria-current="@current" aria-label="@label, pokaż wydarzenia">@day</a>
+                }
+                else
+                {
+                    <span aria-current="@current" aria-label="@(today ? label : null)">@day</span>
+                }
+              </td>
+          }
+          </tr>
+      }
+    </tbody>
+  </table>
+  @if (Model.MonthOverlapsWeek)
+  {
+      <p class="key">Najbliższe 7 dni</p>
+  }
+  @if (Model.MonthEvents.Count > 0)
+  {
+      <ul><partial name="_EventRows" model="(Model.MonthEvents.AsEnumerable(), Model, true)" /></ul>
+  }
+  else
+  {
+      <p class="none">W wybranym miesiącu nie ma wydarzeń.</p>
+  }
+</section>
+</div>
