@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="home.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2026-12-04">piątek, 4 grudnia 2026</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light"><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark" checked><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="#intake">Dodaj dokument</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="notice problem" role="alert">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M12 7v5l3.5 2"/></svg>
+      <div>
+        <h2>Upłynął czas oczekiwania na odpowiedź OpenRouter</h2>
+        <p class="outcome">Nie dodano wydarzenia.</p>
+        <p>Spróbuj później.</p>
+        <a href="source.svg">Pokaż zapisany plik</a>
+      </div>
+    </div>
+
+    <div class="home">
+      <div class="events">
+        <section class="card nearest" aria-labelledby="nearest-label">
+          <h2 class="label" id="nearest-label">Najbliższe wydarzenie</h2>
+          <h3>Zebranie rodziców w klasie 4b i wybór nowej rady oddziałowej</h3>
+          <p class="when"><time datetime="2026-12-09T17:00">środa, 9 grudnia <span>17:00</span></time></p>
+          <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Zebranie rodziców w klasie 4b</span></a> Dodano 1 grudnia, 8:14</p>
+        </section>
+
+        <section class="card under upcoming" aria-labelledby="upcoming-label">
+          <h2 class="label" id="upcoming-label">Kolejne wydarzenia</h2>
+          <ul>
+            <li class="row">
+              <p class="day">11 grudnia</p>
+              <div>
+                <h3>Przegląd kotła gazowego</h3>
+                <p class="time">piątek, bez podanej godziny</p>
+                <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Przegląd kotła gazowego</span></a> Dodano 24 listopada, 20:05</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">14 stycznia <span>2027</span></p>
+              <div>
+                <h3>Badania kontrolne Kuby</h3>
+                <p class="time">czwartek, 08:15</p>
+                <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Badania kontrolne Kuby</span></a> Dodano 19 listopada, 12:48</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <section class="card under past" aria-labelledby="past-label">
+          <h2 class="label" id="past-label">Minione</h2>
+          <ul>
+            <li class="row">
+              <p class="day">3 grudnia</p>
+              <div>
+                <h3>Dentysta Oli, przegląd</h3>
+                <p class="time">czwartek, 17:30</p>
+                <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Dentysta Oli, przegląd</span></a> Dodano 28 listopada, 19:42</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <div class="side">
+        <section class="card intake" id="intake" aria-labelledby="intake-label">
+          <h2 class="card-title" id="intake-label">Dodaj dokument</h2>
+          <form>
+            <div class="file">
+              <input type="file" id="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.webp" aria-labelledby="file-prompt" aria-describedby="file-name file-limit">
+              <div class="file-face">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 17.5v-6M9.5 14l2.5-2.5 2.5 2.5"/></svg>
+                <p id="file-prompt">Upuść tu PDF lub zdjęcie albo wybierz plik z dysku</p>
+                <span class="file-pick" aria-hidden="true">Wybierz plik</span>
+                <p class="file-name" id="file-name">Nie wybrano pliku</p>
+                <p class="file-name" id="file-limit">Do 10 MiB na plik i 20 megapikseli na zdjęcie, aby nie przeciążać aplikacji.</p>
+              </div>
+            </div>
+            <button class="button button-main" type="submit">Dodaj do kalendarza</button>
+          </form>
+          <p class="privacy">Oryginał zostaje w bazie na tym komputerze. Do odczytania trafia przez OpenRouter tylko do dostawcy, który nie przechowuje danych.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

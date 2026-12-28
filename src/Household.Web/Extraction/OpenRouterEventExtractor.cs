@@ -97,9 +97,17 @@ internal sealed class OpenRouterEventExtractor(IHttpClientFactory clients, IConf
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", appCredential);
             using var client = clients.CreateClient(ClientName);
             using var response = await client.SendAsync(request, cancellationToken);
-            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.ServiceUnavailable)
+            SourceStatus? refusal = response.StatusCode switch
             {
-                return new(SourceStatus.NoEligibleRoute);
+                HttpStatusCode.Unauthorized => SourceStatus.OpenRouterUnauthorized,
+                HttpStatusCode.PaymentRequired => SourceStatus.OpenRouterInsufficientCredit,
+                HttpStatusCode.TooManyRequests => SourceStatus.OpenRouterRateLimited,
+                HttpStatusCode.NotFound or HttpStatusCode.ServiceUnavailable => SourceStatus.NoEligibleRoute,
+                _ => null,
+            };
+            if (refusal is { } status)
+            {
+                return new(status);
             }
             if (!response.IsSuccessStatusCode &&
                 !(isPdf && response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity))
@@ -114,6 +122,16 @@ internal sealed class OpenRouterEventExtractor(IHttpClientFactory clients, IConf
                 return new(SourceStatus.NoEligibleRoute);
             }
             return response.IsSuccessStatusCode ? ParseResult(envelope.RootElement) : new(SourceStatus.InvalidOutput);
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested && exception.InnerException is TimeoutException)
+        {
+            // HttpClient marks its own timeout with an inner TimeoutException.
+            return new(SourceStatus.OpenRouterTimeout);
+        }
+        catch (HttpRequestException exception) when (exception.HttpRequestError is HttpRequestError.ConnectionError or
+            HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError or HttpRequestError.ProxyTunnelError)
+        {
+            return new(SourceStatus.OpenRouterConnectionFailed);
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException or IOException or FormatException ||
             (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))

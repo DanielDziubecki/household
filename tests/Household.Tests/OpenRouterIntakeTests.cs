@@ -142,7 +142,126 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, SourceStatus.OpenRouterUnauthorized, "OpenRouter odrzucił klucz", "Sprawdź klucz OpenRouter w lokalnej konfiguracji.")]
+    [InlineData(HttpStatusCode.PaymentRequired, SourceStatus.OpenRouterInsufficientCredit, "Brakuje środków w OpenRouter", "Doładuj saldo w OpenRouter.")]
+    [InlineData(HttpStatusCode.TooManyRequests, SourceStatus.OpenRouterRateLimited, "Przekroczono limit zapytań do OpenRouter", "Spróbuj później.")]
+    public async Task ProviderFailureShowsExactRemedyAndLinksOriginalWithoutSavingEvent(
+        HttpStatusCode responseCode, SourceStatus status, string title, string remedy)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct);
+        var logs = new CaptureLogs();
+        using var transport = new RouterTransport(_ => new HttpResponseMessage(responseCode) { Content = new StringContent(ResponseMarker) });
+        using var host = RouterHost(transport, TimeProvider.System, logs);
+        using var client = host.CreateClient();
+
+        var home = await HomeClient.UploadAsync(client, bytes, FilenameMarker, ct);
+
+        await AssertProviderFailureAsync(host, client, home, bytes, status, title, remedy, ct);
+        Assert.Single(transport.Requests);
+        Assert.DoesNotContain(ResponseMarker, WebUtility.HtmlDecode(home), StringComparison.Ordinal);
+        AssertPrivate(logs, bytes, transport);
+    }
+
+    [Fact]
+    public async Task NamedClientTimeoutShowsTimeoutRemedyAndLinksOriginal()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct);
+        var logs = new CaptureLogs();
+        using var transport = new RouterTransport(async (_, outboundToken) =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, outboundToken);
+            throw new InvalidOperationException("Expected the outbound request to time out.");
+        });
+        using var host = RouterHost(transport, TimeProvider.System, logs, timeout: TimeSpan.FromMilliseconds(250));
+        using var client = host.CreateClient();
+
+        var home = await HomeClient.UploadAsync(client, bytes, FilenameMarker, ct);
+
+        Assert.False(ct.IsCancellationRequested);
+        await AssertProviderFailureAsync(host, client, home, bytes, SourceStatus.OpenRouterTimeout,
+            "Upłynął czas oczekiwania na odpowiedź OpenRouter", "Spróbuj później.", ct);
+        Assert.Single(transport.Requests);
+        var diagnostics = WebUtility.HtmlDecode(home) + string.Join('\n', logs.Messages);
+        Assert.DoesNotContain(nameof(TimeoutException), diagnostics, StringComparison.Ordinal);
+        Assert.DoesNotContain(nameof(TaskCanceledException), diagnostics, StringComparison.Ordinal);
+        Assert.DoesNotContain(nameof(OperationCanceledException), diagnostics, StringComparison.Ordinal);
+        Assert.DoesNotContain("HttpClient.Timeout", diagnostics, StringComparison.Ordinal);
+        AssertPrivate(logs, bytes, transport);
+    }
+
+    [Theory]
+    [InlineData(HttpRequestError.ConnectionError)]
+    [InlineData(HttpRequestError.NameResolutionError)]
+    [InlineData(HttpRequestError.SecureConnectionError)]
+    [InlineData(HttpRequestError.ProxyTunnelError)]
+    public async Task FailedConnectionShowsConnectivityRemedyWithoutDisclosingException(HttpRequestError error)
+    {
+        const string exceptionMarker = "invented-connection-exception-marker";
+        var ct = TestContext.Current.CancellationToken;
+        var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct);
+        var logs = new CaptureLogs();
+        using var transport = new RouterTransport(_ => throw new HttpRequestException(error, exceptionMarker));
+        using var host = RouterHost(transport, TimeProvider.System, logs);
+        using var client = host.CreateClient();
+
+        var home = await HomeClient.UploadAsync(client, bytes, FilenameMarker, ct);
+
+        await AssertProviderFailureAsync(host, client, home, bytes, SourceStatus.OpenRouterConnectionFailed,
+            "Nie udało się połączyć z OpenRouter", "Sprawdź połączenie z internetem i spróbuj później.", ct);
+        Assert.Single(transport.Requests);
+        Assert.DoesNotContain(exceptionMarker, WebUtility.HtmlDecode(home), StringComparison.Ordinal);
+        Assert.DoesNotContain(logs.Messages, message => message.Contains(exceptionMarker, StringComparison.Ordinal));
+        AssertPrivate(logs, bytes, transport);
+    }
+
+    [Fact]
+    public async Task CallerCancellationPropagatesWhileProviderRequestIsInFlight()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var inFlight = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var transport = new RouterTransport(async (_, outboundToken) =>
+        {
+            inFlight.SetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, outboundToken);
+            throw new InvalidOperationException("Expected the caller to cancel the outbound request.");
+        });
+        using var host = RouterHost(transport, TimeProvider.System, new CaptureLogs());
+        using var scope = host.Services.CreateScope();
+        var extractor = scope.ServiceProvider.GetRequiredService<IEventExtractor>();
+        var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct);
+
+        var extraction = extractor.ExtractAsync(bytes, "image/png", new DateOnly(2026, 12, 2), caller.Token);
+        await inFlight.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+        await caller.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => extraction);
+    }
+
+    private static async Task AssertProviderFailureAsync(IntakeHost host, HttpClient client, string home, byte[] bytes,
+        SourceStatus status, string title, string remedy, CancellationToken ct)
+    {
+        // Browsers don't render <template>, which holds the notice home.js shows for a note plus a file.
+        var rendered = Regex.Replace(home, "<template\\b.*?</template>", "", RegexOptions.Singleline);
+        // Match the entire alert div, including any nested divs, before extracting visible text.
+        var alert = Assert.Single(Regex.Matches(rendered, """<div\b[^>]*\brole="alert"[^>]*>(?<alert>(?:<div\b[^>]*>(?<nested>)|</div>(?<-nested>)|[^<]+|<(?!/?div\b))*)(?(nested)(?!))</div>""")).Groups["alert"].Value;
+        var text = WebUtility.HtmlDecode(Regex.Replace(alert, "<[^>]+>", " "));
+        Assert.Equal($"{title} Nie dodano wydarzenia. {remedy} Pokaż zapisany plik", Regex.Replace(text, @"\s+", " ").Trim());
+        var id = HomeClient.SourceId(alert);
+        await AssertOriginalAsync(client, id, bytes, "image/png", ct);
+        Assert.Equal(status, (await ReadSourceAsync(host, id, ct)).Status);
+        using var scope = host.Services.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
+        Assert.False(await database.Events.AnyAsync(item => item.SourceId == id, ct));
+    }
+
+    [Theory]
     [InlineData("missing", "Brakuje klucza OpenRouter", SourceStatus.MissingKey, false)]
+    [InlineData("unconfigured", "Żaden dostawca nie spełnia wymagań", SourceStatus.NoEligibleRoute, false)]
+    [InlineData("unavailable", "Żaden dostawca nie spełnia wymagań", SourceStatus.NoEligibleRoute, true)]
+    [InlineData("server-error", "Model zwrócił błędną odpowiedź", SourceStatus.InvalidOutput, true)]
     [InlineData("route", "Żaden dostawca nie spełnia wymagań", SourceStatus.NoEligibleRoute, true)]
     [InlineData("pdf-route", "Natywny odczyt PDF jest niedostępny", SourceStatus.NoEligibleRoute, true)]
     [InlineData("pdf-native-rejected", "Natywny odczyt PDF jest niedostępny", SourceStatus.NoEligibleRoute, true)]
@@ -177,6 +296,8 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
             return scenario switch
             {
                 "route" or "pdf-route" => new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent(ResponseMarker) },
+                "unavailable" => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent(ResponseMarker) },
+                "server-error" => new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent(ResponseMarker) },
                 "pdf-native-rejected" => new HttpResponseMessage(HttpStatusCode.BadRequest)
                 {
                     Content = new StringContent("""{"error":{"code":400,"message":"This provider does not support native PDF input"}}"""),
@@ -196,7 +317,7 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
                 _ => throw new InvalidOperationException("Unexpected request for a keyless upload."),
             };
         });
-        using var host = RouterHost(transport, TimeProvider.System, logs, scenario != "missing", scenario != "pdf-unconfigured");
+        using var host = RouterHost(transport, TimeProvider.System, logs, scenario != "missing", scenario is not ("unconfigured" or "pdf-unconfigured"));
         using var client = host.CreateClient();
         var home = await HomeClient.UploadAsync(client, bytes, "does-not-decide-format.bin", ct);
         Assert.Contains("role=\"alert\"", home, StringComparison.Ordinal);
@@ -253,12 +374,19 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         AssertPrivate(logs, bytes, transport);
     }
 
-    private IntakeHost RouterHost(RouterTransport transport, TimeProvider clock, CaptureLogs logs, bool withKey = true, bool withRoute = true) =>
+    private IntakeHost RouterHost(RouterTransport transport, TimeProvider clock, CaptureLogs logs,
+        bool withKey = true, bool withRoute = true, TimeSpan? timeout = null) =>
         new(_postgres.ConnectionString, services =>
         {
             services.AddSingleton(clock);
             services.AddSingleton<ILoggerProvider>(logs);
-            services.AddHttpClient("OpenRouter").ConfigurePrimaryHttpMessageHandler(() => transport);
+            services.AddHttpClient("OpenRouter", client =>
+            {
+                if (timeout is { } testTimeout)
+                {
+                    client.Timeout = testTimeout;
+                }
+            }).ConfigurePrimaryHttpMessageHandler(() => transport);
         }, new Dictionary<string, string?>
         {
             ["OpenRouter:Model"] = "example/model",
@@ -309,8 +437,10 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
 
     private sealed record RouterRequest(HttpMethod Method, Uri? Uri, string? Authorization, string Body);
 
-    private sealed class RouterTransport(Func<RouterRequest, HttpResponseMessage> respond) : HttpMessageHandler
+    private sealed class RouterTransport(Func<RouterRequest, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
     {
+        public RouterTransport(Func<RouterRequest, HttpResponseMessage> respond) : this((request, _) => Task.FromResult(respond(request))) { }
+
         public ConcurrentQueue<RouterRequest> Requests { get; } = new();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -318,7 +448,7 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
             var body = request.Content is { } content ? await content.ReadAsStringAsync(cancellationToken) : "";
             var captured = new RouterRequest(request.Method, request.RequestUri, request.Headers.Authorization?.ToString(), body);
             Requests.Enqueue(captured);
-            return respond(captured);
+            return await respond(captured, cancellationToken);
         }
     }
 
