@@ -4,22 +4,18 @@ internal static class BuiltInItemTypes
 {
     public const string Keepsake = "Zdjęcia i pamiątki";
 
-    private static readonly (string Name, string Description)[] Catalog =
+    public static IReadOnlyList<ItemType> All { get; } =
     [
-        ("Rachunki i płatności", "Bills, invoices and household payment notices."),
-        ("Umowy", "Agreements and obligations not better described by another type."),
-        ("Ubezpieczenia", "Insurance policies, premiums and claims."),
-        ("Gwarancje i zakupy", "Purchases, receipts, returns and warranties."),
-        ("Zdrowie", "People's medical or dental visits, referrals, prescriptions and health records. Not animals."),
-        ("Szkoła i przedszkole", "School and preschool notices, meetings, trips and forms."),
-        ("Samochód", "Vehicle registration, inspections, service and repairs."),
-        ("Dom i naprawy", "Home maintenance, renovations and repairs."),
-        ("Urzędy i podatki", "Official correspondence, filings and taxes."),
-        ("Podróże", "Trip arrangements, bookings, tickets and itineraries."),
-        (Keepsake, "A photo with no document or matter in it (such as a family memory). A photo about a matter outside the catalog is not a keepsake."),
+        new("Rachunki i płatności", "Bills, invoices and household payment notices."),
+        new("Umowy", "Agreements and obligations not better described by another type."),
+        new("Ubezpieczenia", "Insurance policies, premiums and claims."),
+        new("Gwarancje i zakupy", "Purchases, receipts, returns and warranties."),
+        new("Zdrowie", "People's medical or dental visits, referrals, prescriptions and health records. Not animals."),
+        new("Szkoła i przedszkole", "School and preschool notices, meetings, trips and forms."),
+        new("Samochód", "Vehicle registration, inspections, service and repairs."),
+        new("Dom i naprawy", "Home maintenance, renovations and repairs."),
+        new("Urzędy i podatki", "Official correspondence, filings and taxes."),
+        new("Podróże", "Trip arrangements, bookings, tickets and itineraries."),
+        new(Keepsake, "A photo with no document or matter in it (such as a family memory). A photo about a matter outside the catalog is not a keepsake."),
     ];
-
-    public static bool Contains(string name) => Catalog.Any(type => type.Name == name);
-
-    public static string Describe() => string.Join('\n', Catalog.Select(type => $"- {type.Name}: {type.Description}"));
 }

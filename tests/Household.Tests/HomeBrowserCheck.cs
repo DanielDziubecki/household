@@ -291,10 +291,57 @@ internal static class HomeBrowserCheck
                 await AssertNoOverflowAsync(page);
             }
         }
+        await using (var host = BrowserReviewHost.Create(database.ConnectionString, SourceStatus.Succeeded, clock, untyped: true))
+        {
+            using var client = host.CreateClient();
+            await CheckTypeDecisionsAsync(page, Assert.IsType<Uri>(client.BaseAddress).AbsoluteUri);
+        }
         Assert.Empty(pageErrors);
         await context.CloseAsync();
-        Console.WriteLine("Passed: item layout at 375/1280 px, calendar navigation across the year boundary, payment rows by keyboard in both themes, original file and note readback, keyboard themes and Polish notices at 375 px; Home and note at desktop width.");
+        Console.WriteLine("Passed: item layout at 375/1280 px, calendar navigation across the year boundary, payment rows by keyboard in both themes, original file and note readback, keyboard themes and Polish notices at 375 px; type decisions at 375/1280 px; Home and note at desktop width.");
         return 0;
+    }
+
+    private static async Task CheckTypeDecisionsAsync(IPage page, string home)
+    {
+        var card = page.GetByRole(AriaRole.Region, new() { Name = "Wybierz typ" });
+        var accept = card.GetByRole(AriaRole.Button, new() { Name = "Zaakceptuj typ" });
+        var name = card.GetByLabel("Nazwa typu");
+        await UploadAsync();
+        await Assertions.Expect(card).ToContainTextAsync("Bez typu");
+        Assert.True((await BoxAsync(accept)).Height >= 44);
+        await AssertNoOverflowAsync(page);
+        await accept.ClickAsync();
+        await Assertions.Expect(page.GetByRole(AriaRole.Status)).ToContainTextAsync("Przypisano typ: Zwierzęta domowe");
+        await Assertions.Expect(card).ToHaveCountAsync(0);
+
+        // The same suggestion now duplicates the approved type.
+        await UploadAsync();
+        await Assertions.Expect(card).ToContainTextAsync("Typ „Zwierzęta domowe” już istnieje.");
+        await Assertions.Expect(accept).ToHaveCountAsync(0);
+        await Assertions.Expect(card.GetByLabel("Istniejący typ")).ToHaveValueAsync("Zwierzęta domowe");
+        await AssertNoOverflowAsync(page);
+        await card.GetByText("Popraw", new() { Exact = true }).ClickAsync();
+        await name.FillAsync("Inne");
+        await card.GetByRole(AriaRole.Button, new() { Name = "Zapisz i przypisz typ" }).ClickAsync();
+        await Assertions.Expect(card).ToContainTextAsync("Nazwy „Inne” nie można użyć.");
+        await Assertions.Expect(name).ToHaveValueAsync("Inne");
+        await AssertNoOverflowAsync(page);
+        await page.SetViewportSizeAsync(1280, 900);
+        await AssertNoOverflowAsync(page);
+        await page.SetViewportSizeAsync(375, 800);
+        await card.GetByText("Wybierz istniejący typ", new() { Exact = true }).ClickAsync();
+        await card.GetByLabel("Istniejący typ").SelectOptionAsync("Umowy");
+        await card.GetByRole(AriaRole.Button, new() { Name = "Przypisz wybrany typ" }).ClickAsync();
+        await Assertions.Expect(page.GetByRole(AriaRole.Status)).ToContainTextAsync("Przypisano typ: Umowy");
+        await Assertions.Expect(card).ToHaveCountAsync(0);
+
+        async Task UploadAsync()
+        {
+            await page.GotoAsync(home);
+            await page.Locator("#file").SetInputFilesAsync(HomeClient.FixturePath("image.png"));
+            await page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" }).ClickAsync();
+        }
     }
 
     // The computed values of --color-ink-soft, --font-size-small and --font-weight-medium.

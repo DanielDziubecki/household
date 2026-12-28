@@ -1,0 +1,117 @@
+@model (Household.Web.Pages.UntypedItem Item, Household.Web.Pages.UntypedItems List)
+@using Household.Web.Calendar
+@using Household.Web.Extraction
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@{
+    var item = Model.Item;
+    var catalog = Model.List.Catalog;
+    var isDuplicate = catalog.FindSameName(item.Suggestion?.Name) is not null;
+    var suggestion = item.Suggestion is { } proposed && (isDuplicate || !string.IsNullOrWhiteSpace(proposed.Description)) ? proposed : null;
+    var refused = Model.List.Refused is { } refusal && refusal.SourceId == item.SourceId ? refusal : null;
+    var key = item.SourceId.ToString("N");
+    var problem = suggestion is null ? null
+        : catalog.NameProblem(suggestion.Name, "Przypisz go albo popraw nazwę.") ?? TypeCatalog.DescriptionProblem(suggestion.Description);
+    var problemId = problem is null ? null : $"suggestion-{key}-wrong";
+    var sameName = catalog.FindSameName(refused?.Name ?? suggestion?.Name);
+    var isEditRefused = refused is { NameProblem: not null } or { DescriptionProblem: not null };
+    var isPickRefused = refused?.ChoiceProblem is not null;
+    var isEditOpen = isEditRefused || (!isPickRefused && problem is not null && !isDuplicate);
+    var isPickOpen = isPickRefused || (!isEditRefused && isDuplicate);
+    var nameProblemId = refused?.NameProblem is null ? problemId : $"name-{key}-wrong";
+    var choiceProblemId = isPickRefused ? $"pick-{key}-wrong" : isDuplicate ? problemId : null;
+
+    async Task EditorAsync()
+    {
+        <details name="type-@key" open="@isEditOpen">
+          <summary>@(suggestion is null ? "Wpisz typ" : "Popraw")</summary>
+          <form class="fields" method="post" asp-page="/Index" asp-page-handler="Approve" asp-route-id="@item.SourceId">
+            @if (isEditRefused)
+            {
+                <p class="vh" role="alert">Nie dodano typu. Popraw zaznaczone pola.</p>
+            }
+            <div class="field">
+              <label for="name-@key">Nazwa typu</label>
+              <input id="name-@key" name="name" value="@(isEditRefused ? refused?.Name : suggestion?.Name)" autocomplete="off" aria-invalid="@(refused?.NameProblem is null ? null : "true")" aria-describedby="@nameProblemId">
+              @if (refused?.NameProblem is { } nameProblem)
+              {
+                  <p class="wrong" id="@($"name-{key}-wrong")"><strong>Nie dodano typu</strong> @nameProblem</p>
+              }
+            </div>
+            <div class="field">
+              <label for="about-@key">Krótki opis</label>
+              <textarea id="about-@key" name="description" rows="3" aria-invalid="@(refused?.DescriptionProblem is null ? null : "true")" aria-describedby="@(refused?.DescriptionProblem is null ? null : $"about-{key}-wrong")">@(isEditRefused ? refused?.Description : suggestion?.Description)</textarea>
+              @if (refused?.DescriptionProblem is { } descriptionProblem)
+              {
+                  <p class="wrong" id="@($"about-{key}-wrong")">@descriptionProblem</p>
+              }
+            </div>
+            <button class="button button-main" type="submit">Zapisz i przypisz typ</button>
+          </form>
+        </details>
+    }
+
+    async Task PickerAsync()
+    {
+        <details name="type-@key" open="@isPickOpen">
+          <summary>Wybierz istniejący typ</summary>
+          <form class="fields" method="post" asp-page="/Index" asp-page-handler="Pick" asp-route-id="@item.SourceId">
+            <div class="field">
+              <label for="pick-@key">Istniejący typ</label>
+              <select id="pick-@key" name="type" aria-invalid="@(isPickRefused ? "true" : null)" aria-describedby="@choiceProblemId">
+                <option value="">Wybierz z listy</option>
+                @foreach (var type in catalog.Types)
+                {
+                    <option value="@type.Name" selected="@(type == sameName)">@type.Name</option>
+                }
+              </select>
+              @if (refused?.ChoiceProblem is { } choiceProblem)
+              {
+                  <p class="wrong" id="@($"pick-{key}-wrong")" role="alert">@choiceProblem</p>
+              }
+            </div>
+            <button class="button button-main" type="submit">Przypisz wybrany typ</button>
+          </form>
+        </details>
+    }
+}
+<article class="untyped-item" aria-labelledby="item-@key">
+  <div>
+    <p class="marks"><span class="type-none">Bez typu</span>@if (item.SourceId == Model.List.NewId) { <text> </text><span class="new">Nowe</span> }</p>
+    <h3 id="item-@key">@item.Title</h3>
+    <p class="counts">Wydarzenia: @item.EventCount. Płatności: @item.PaymentCount.</p>
+    <p class="source"><a href="/items/@item.SourceId">Szczegóły<span class="vh">: @item.Title</span></a> <a href="@item.SourceLink">Pokaż źródło<span class="vh">: @item.Title</span></a> Dodano @HomeCalendar.IntakeLabel(item.IntakeAt)</p>
+  </div>
+  <div class="suggestion">
+    <p class="label">Propozycja nowego typu</p>
+    @if (suggestion is null)
+    {
+        <p class="type-name absent">Brak propozycji</p>
+        <p class="type-about">Model nie podał nazwy i opisu, których można użyć. Wpisz własny typ albo wybierz istniejący.</p>
+    }
+    else
+    {
+        <p class="type-name">@suggestion.Name</p>
+        <p class="type-about">@suggestion.Description</p>
+    }
+    @if (problem is not null)
+    {
+        <p class="wrong" id="@problemId" role="@(refused is not null && !isEditRefused && !isPickRefused ? "alert" : null)"><strong>Tej propozycji nie można dodać</strong> @problem</p>
+    }
+    <div class="choices">
+      @if (suggestion is not null && problem is null)
+      {
+          <form class="accept" method="post" asp-page="/Index" asp-page-handler="Accept" asp-route-id="@item.SourceId"><button class="button button-main" type="submit">Zaakceptuj typ<span class="vh">: @suggestion.Name</span></button></form>
+      }
+      @if (isDuplicate)
+      {
+          await PickerAsync();
+          await EditorAsync();
+      }
+      else
+      {
+          await EditorAsync();
+          await PickerAsync();
+      }
+    </div>
+  </div>
+</article>

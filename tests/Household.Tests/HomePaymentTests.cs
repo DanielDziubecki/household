@@ -327,7 +327,7 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
 
     private sealed class InventedPayments(ExtractedPayment[] payments) : IEventExtractor
     {
-        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, CancellationToken cancellationToken) =>
+        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, TypeCatalog catalog, CancellationToken cancellationToken) =>
             Task.FromResult(new ExtractionResult(SourceStatus.Succeeded,
                 new ExtractedItem("Ubezpieczenia", null, "Wymyślone płatności", null, [], [], [], [], payments)));
     }

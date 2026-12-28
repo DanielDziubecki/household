@@ -6,10 +6,10 @@ namespace Household.Web.Extraction;
 
 internal static partial class ItemOutput
 {
-    public static ExtractedItem Read(string json, bool isPhotoCandidate, JsonSerializerOptions options)
+    public static ExtractedItem Read(string json, bool isPhotoCandidate, TypeCatalog catalog, JsonSerializerOptions options)
     {
         var item = JsonSerializer.Deserialize<ModelItem>(json, options) ?? throw Invalid();
-        var (type, rejection) = Classify(item.TypeMatches);
+        var (type, rejection) = Classify(item.TypeMatches, catalog);
         if (type == BuiltInItemTypes.Keepsake && (!isPhotoCandidate || item.IsKeepsakePhoto.ValueKind != JsonValueKind.True ||
             item.Events.Length > 0 || item.Payments.Length > 0))
         {
@@ -19,10 +19,22 @@ internal static partial class ItemOutput
         return new(type, rejection, Text(item.Title), Text(item.Summary), people.Select(person => person.Value).ToArray(),
             item.Dates.Select(fact => ToDate(fact, "Data bez nazwy")).ToArray(), item.Amounts.Select(ToAmount).ToArray(),
             item.Events.Select(fact => ToDate(fact, "Wydarzenie bez nazwy")).ToArray(), item.Payments.Select(ToPayment).ToArray(),
-            people.Select(person => person.Reason).ToArray());
+            people.Select(person => person.Reason).ToArray(),
+            type is null && rejection is null ? ReadSuggestion(item.TypeSuggestion) : null);
     }
 
-    private static (string? Type, string? Rejection) Classify(JsonElement matches)
+    // Keep a supplied name even without a description so Home can check it against the current catalog.
+    private static ItemType? ReadSuggestion(JsonElement suggestion)
+    {
+        var name = TypeCatalog.CleanName(Property("name"));
+        var description = TypeCatalog.CleanDescription(Property("description"));
+        return name.Length > 0 ? new(name, description) : null;
+
+        string? Property(string property) => suggestion.ValueKind == JsonValueKind.Object &&
+            suggestion.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    }
+
+    private static (string? Type, string? Rejection) Classify(JsonElement matches, TypeCatalog catalog)
     {
         if (matches.ValueKind != JsonValueKind.Array)
         {
@@ -37,7 +49,7 @@ internal static partial class ItemOutput
         return names switch
         {
             [] => (null, null),
-            [string name] when BuiltInItemTypes.Contains(name) => (name, null),
+            [string name] when catalog.Contains(name) => (name, null),
             [string name] => (null, $"Model podał typ „{name}”, którego nie ma na liście."),
             _ => (null, "Model nie podał prawidłowej nazwy typu."),
         };
@@ -141,7 +153,8 @@ internal static partial class ItemOutput
     private static partial Regex JsonNumber();
 
     private sealed record ModelItem(string? Title, string? Summary, string[] People, ModelDate[] Dates, ModelAmount[] Amounts,
-        ModelDate[] Events, ModelPayment[] Payments, JsonElement TypeMatches = default, JsonElement IsKeepsakePhoto = default);
+        ModelDate[] Events, ModelPayment[] Payments, JsonElement TypeMatches = default, JsonElement IsKeepsakePhoto = default,
+        JsonElement TypeSuggestion = default);
     private sealed record ModelDate(string Label, string? Date, string? Time, string? DateReason);
     private sealed record ModelAmount(string Label, JsonElement Amount, string? Currency, string? AmountReason);
     private sealed record ModelPayment(string Label, string? Date, string? DateReason, JsonElement Amount, string? Currency, string? AmountReason);

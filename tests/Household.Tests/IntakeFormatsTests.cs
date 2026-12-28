@@ -167,7 +167,7 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
 
     private sealed class InventedExtractor(SourceStatus outcome) : IEventExtractor
     {
-        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, CancellationToken cancellationToken) =>
+        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, TypeCatalog catalog, CancellationToken cancellationToken) =>
             Task.FromResult(outcome == SourceStatus.Succeeded
                 ? new ExtractionResult(outcome, new ExtractedItem(null, null, "Wymyślony termin", null, [], [], [],
                     [new("Wymyślony termin", new DateOnly(2027, 2, 14), new TimeOnly(17, 0), null)], []))

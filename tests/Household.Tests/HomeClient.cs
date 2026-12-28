@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text.RegularExpressions;
 using Xunit;
@@ -33,6 +34,20 @@ internal static partial class HomeClient
         return await response.Content.ReadAsStringAsync(cancellationToken);
     }
 
+    /// <summary>Submits one of the item's own type forms from the given Home page, with its antiforgery token.</summary>
+    public static async Task<string> PostTypeFormAsync(HttpClient client, string home, string handler, Guid sourceId,
+        Dictionary<string, string> fields, CancellationToken cancellationToken)
+    {
+        var form = Assert.Single(TypeForm().Matches(home), match =>
+            match.Value.Contains(sourceId.ToString("D"), StringComparison.Ordinal) && match.Value.Contains($"handler={handler}", StringComparison.Ordinal));
+        var token = RequestToken().Match(form.Value).Groups[1].Value;
+        Assert.NotEmpty(token);
+        using var content = new FormUrlEncodedContent(fields.Append(new("__RequestVerificationToken", token)));
+        using var response = await client.PostAsync(new Uri(WebUtility.HtmlDecode(form.Groups[1].Value), UriKind.Relative), content, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync(cancellationToken);
+    }
+
     public static Guid SourceId(string html) => Guid.Parse(SourceLink().Match(html).Groups[1].Value);
 
     /// <summary>
@@ -46,6 +61,9 @@ internal static partial class HomeClient
 
     [GeneratedRegex("name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"")]
     private static partial Regex RequestToken();
+
+    [GeneratedRegex("<form[^>]* action=\"([^\"]*handler=[^\"]*)\"[^>]*>.*?</form>", RegexOptions.Singleline)]
+    private static partial Regex TypeForm();
 
     [GeneratedRegex("<template[^>]* id=\"mixed-intake-problem\"[^>]*>.*?</template>", RegexOptions.Singleline)]
     private static partial Regex IntakeTemplate();

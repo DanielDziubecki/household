@@ -1,3 +1,4 @@
+using Household.Web.Extraction;
 using Microsoft.EntityFrameworkCore;
 
 namespace Household.Web.Data;
@@ -8,6 +9,8 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
     public DbSet<CalendarEvent> Events => Set<CalendarEvent>();
     public DbSet<ItemFacts> Items => Set<ItemFacts>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<StoredTypeSuggestion> TypeSuggestions => Set<StoredTypeSuggestion>();
+    public DbSet<ApprovedType> ApprovedTypes => Set<ApprovedType>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -25,6 +28,12 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
         modelBuilder.Entity<Payment>().HasOne<StoredSource>().WithMany().HasForeignKey(item => item.SourceId);
         modelBuilder.Entity<Payment>().Property(item => item.Title).HasMaxLength(300);
         modelBuilder.Entity<Payment>().Property(item => item.IsPaid).HasDefaultValue(false);
+        modelBuilder.Entity<StoredTypeSuggestion>().ToTable("type_suggestions").HasKey(suggestion => suggestion.SourceId);
+        modelBuilder.Entity<StoredTypeSuggestion>().HasOne<ItemFacts>().WithOne().HasForeignKey<StoredTypeSuggestion>(suggestion => suggestion.SourceId);
+        modelBuilder.Entity<ApprovedType>().ToTable("approved_types").HasKey(type => type.NameKey);
+        modelBuilder.Entity<ApprovedType>().Property(type => type.NameKey).HasMaxLength(TypeCatalog.MaxNameLength);
+        modelBuilder.Entity<ApprovedType>().Property(type => type.Name).HasMaxLength(TypeCatalog.MaxNameLength);
+        modelBuilder.Entity<ApprovedType>().Property(type => type.Description).HasMaxLength(TypeCatalog.MaxDescriptionLength);
     }
 }
 

@@ -54,7 +54,7 @@ public sealed class PngIntakeTests(PostgresFixture postgres) : IClassFixture<Pos
 
     private sealed class InventedExtractor : IEventExtractor
     {
-        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, CancellationToken cancellationToken) =>
+        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, TypeCatalog catalog, CancellationToken cancellationToken) =>
             Task.FromResult(new ExtractionResult(SourceStatus.Succeeded, new ExtractedItem("Dom i naprawy", null, "Kontrola pralki", null, [], [], [],
                 [new("Kontrola pralki", new DateOnly(2026, 12, 9), new TimeOnly(17, 0), null)], [])));
     }

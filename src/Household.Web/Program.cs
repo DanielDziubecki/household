@@ -17,6 +17,7 @@ builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing.AddAspNetCore
 builder.Services.AddDbContext<HouseholdDbContext>((services, options) => options.UseNpgsql(
     services.GetRequiredService<IConfiguration>().GetConnectionString("Household")));
 builder.Services.AddScoped<SourceStore>();
+builder.Services.AddScoped<ItemTypeStore>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddRazorPages();
 builder.Services.AddScoped<IEventExtractor, OpenRouterEventExtractor>();

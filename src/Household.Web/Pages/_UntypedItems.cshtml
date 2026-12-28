@@ -1,0 +1,21 @@
+@model Household.Web.Pages.UntypedItems
+@using Household.Web.Pages
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@{ var rest = Model.Items.Skip(UntypedItems.VisibleCount).ToArray(); }
+<section class="card untyped" id="untyped" aria-labelledby="untyped-label">
+  <h2 class="card-title" id="untyped-label">Wybierz typ</h2>
+  @foreach (var item in Model.Items.Take(UntypedItems.VisibleCount))
+  {
+      <partial name="_UntypedItem" model="(item, Model)" />
+  }
+  @if (rest.Length > 0)
+  {
+      <details class="rest" open="@rest.Any(item => item.SourceId == Model.Refused?.SourceId)">
+        <summary>Pozostałe bez typu: @rest.Length</summary>
+        @foreach (var item in rest)
+        {
+            <partial name="_UntypedItem" model="(item, Model)" />
+        }
+      </details>
+  }
+</section>
