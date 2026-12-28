@@ -10,6 +10,8 @@ namespace Household.Web.Pages;
 
 public sealed class IndexModel(HouseholdDbContext database, SourceStore sources, ItemTypeStore types, IEventExtractor extractor, TimeProvider clock) : PageModel
 {
+    private const string JustPaidKey = "JustPaidPayment";
+
     public static Problem MixedIntakeProblem { get; } = new("Wybierz plik albo notatkę",
         "Naraz można dodać tylko jedno z nich. Nic nie zostało zapisane ani wysłane. Notatka jest nadal w polu: dodaj ją teraz albo ją usuń i wybierz plik ponownie.",
         "M8 8h12v12H8zM16 8V4H4v12h4", ReturnToForm: true);
@@ -29,7 +31,8 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
             AssignedType = await database.Items.Where(item => item.SourceId == id && item.TypeName != null)
                 .Select(item => new AssignedTypeNotice(id, item.TypeName ?? "", item.Title ?? "Bez tytułu", added)).SingleOrDefaultAsync(cancellationToken);
         }
-        await LoadHomeAsync(cancellationToken, month, submitted, tooLarge);
+        await LoadHomeAsync(cancellationToken, month, submitted, tooLarge,
+            justPaid: TempData[JustPaidKey] is Guid justPaid ? justPaid : null);
     }
 
     public async Task<IActionResult> OnPostAcceptAsync(Guid id, CancellationToken cancellationToken)
@@ -115,8 +118,19 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
 
     public async Task<IActionResult> OnPostPaidAsync(Guid id, CancellationToken cancellationToken)
     {
-        await database.Payments.Where(payment => payment.Id == id)
+        var changed = await database.Payments.Where(payment => payment.Id == id && !payment.IsPaid)
             .ExecuteUpdateAsync(update => update.SetProperty(payment => payment.IsPaid, true), cancellationToken);
+        if (changed > 0)
+        {
+            TempData[JustPaidKey] = id;
+        }
+        return LocalRedirect("/#payments");
+    }
+
+    public async Task<IActionResult> OnPostUndoPaidAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await database.Payments.Where(payment => payment.Id == id && payment.IsPaid)
+            .ExecuteUpdateAsync(update => update.SetProperty(payment => payment.IsPaid, false), cancellationToken);
         return LocalRedirect("/#payments");
     }
 
@@ -148,7 +162,8 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
         return RedirectToPage(new { submitted = source.Id });
     }
 
-    private async Task LoadHomeAsync(CancellationToken cancellationToken, string? month = null, Guid? submitted = null, bool tooLarge = false, RefusedType? refused = null)
+    private async Task LoadHomeAsync(CancellationToken cancellationToken, string? month = null, Guid? submitted = null,
+        bool tooLarge = false, RefusedType? refused = null, Guid? justPaid = null)
     {
         var untyped = await (from item in database.Items
                              join source in database.Sources on item.SourceId equals source.Id
@@ -171,12 +186,17 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
                                Id = item.Id,
                                HasDetails = database.Items.Any(facts => facts.SourceId == item.SourceId),
                            }).ToListAsync(cancellationToken);
+        var paid = justPaid is { } paidId
+            ? await database.Payments.Where(payment => payment.Id == paidId && payment.IsPaid)
+                .Select(payment => new PaidConfirmation(payment.Id, payment.Title, payment.Date))
+                .SingleOrDefaultAsync(cancellationToken)
+            : null;
         Payments = new(today, await (from payment in database.Payments
                                      join source in database.Sources on payment.SourceId equals source.Id
                                      where !payment.IsPaid && payment.Date.HasValue
                                      orderby payment.Date, source.IntakeAt, payment.Id
                                      select new UpcomingPayment(payment, payment.Date.GetValueOrDefault(), source.Note != null))
-            .ToListAsync(cancellationToken));
+            .ToListAsync(cancellationToken), paid);
 
         EventView? justAdded = null;
         if (tooLarge)
@@ -267,7 +287,9 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
 
 public sealed record Problem(string Title, string Body, string Path, Guid? SourceId = null, string? Detail = null, bool ReturnToForm = false, bool IsNote = false);
 
-public sealed record UpcomingPayments(DateOnly Today, IReadOnlyList<UpcomingPayment> Items);
+public sealed record UpcomingPayments(DateOnly Today, IReadOnlyList<UpcomingPayment> Items, PaidConfirmation? JustPaid = null);
+
+public sealed record PaidConfirmation(Guid Id, string Title, DateOnly? Due);
 
 public sealed record UpcomingPayment(Payment Payment, DateOnly Due, bool IsNote)
 {

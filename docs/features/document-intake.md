@@ -6,7 +6,7 @@ Home accepts one PDF, image or typed note, keeps the original, and shows confirm
 ## How to get there
 - `src/Household.Web/Pages/Index.cshtml(.cs)`: intake, notices, and the ordered calendar event/source read. `Note.cshtml(.cs)` shows saved notes without interpreting markup.
 - `src/Household.Web/Calendar/HomeCalendar.cs` and `Pages/_HomeCalendar.cshtml`: the Warsaw seven-day window and browsable month grid and list; `wwwroot/`: calendar styles, design tokens, and browser-local theme.
-- `src/Household.Web/Pages/_UpcomingPayments.cshtml` and `wwwroot/payments.css`: the payments card. `IndexModel` loads it for every Home render and `OnPostPaidAsync` sets `Payment.IsPaid`.
+- `src/Household.Web/Pages/_UpcomingPayments.cshtml` and `wwwroot/payments.css`: the payments card. `IndexModel` loads it for every Home render, shows a one-time confirmation after a paid mark, and handles `Cofnij` on Home.
 - `src/Household.Web/Pages/Item.cshtml(.cs)`: `/items/{id}` shows saved facts and links back to the original.
 - `src/Household.Web/Extraction/DocumentFormat.cs`: content checks and media types. `IEventExtractor` is the substitution boundary; `OpenRouterEventExtractor` owns routing, `TypeCatalog` is the built-in and approved types plus the name rules, and `ItemOutput` validates and normalizes the model result.
 - `src/Household.Web/Pages/UntypedItems.cs` and `_UntypedItem(s).cshtml`: the "Wybierz typ" card; its Accept, Approve and Pick handlers are in `Index.cshtml.cs`. `Data/ItemTypeStore.cs` saves an approved type and its assignment together.

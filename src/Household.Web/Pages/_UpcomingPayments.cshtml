@@ -2,11 +2,32 @@
 @using Household.Web.Pages
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 @model UpcomingPayments
+@{
+    string FormatDue(DateOnly due) => HomeCalendar.DayLabel(due) + (due.Year == Model.Today.Year ? null : $" {due.Year}");
+}
 <section class="card payments" id="payments" aria-labelledby="payments-label">
   <div class="payments-head">
     <h2 class="card-title" id="payments-label">Do zapłaty</h2>
     <p>Według terminu</p>
   </div>
+  @if (Model.JustPaid is { } paid)
+  {
+      <div class="paid">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
+        <div role="status">
+          <p class="paid-label">Oznaczono jako zapłacone</p>
+          <p class="paid-title">@paid.Title</p>
+          @if (paid.Due is { } due)
+          {
+              <p class="paid-due">Termin: <time datetime="@HomeCalendar.IsoDate(due)">@FormatDue(due)</time></p>
+          }
+        </div>
+        <form method="post" asp-page="/Index" asp-page-handler="UndoPaid">
+          <input type="hidden" name="id" value="@paid.Id">
+          <button class="undo-button" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8.5 5.5-4 4 4 4M5 9.5h9a5 5 0 0 1 0 10h-3"/></svg><span>Cofnij<span class="vh"> oznaczenie jako zapłacone: @paid.Title</span></span></button>
+        </form>
+      </div>
+  }
   @if (Model.Items.Count == 0)
   {
       <p class="payments-none">Nie ma niezapłaconych płatności z terminem.</p>
@@ -26,7 +47,7 @@
             };
             <li class="pay">
               <div class="pay-head">
-                <p class="due"><time datetime="@HomeCalendar.IsoDate(item.Due)">@HomeCalendar.DayLabel(item.Due)@(item.Due.Year == Model.Today.Year ? null : $" {item.Due.Year}")</time> <span class="@dueClass">@dueLabel</span></p>
+                <p class="due"><time datetime="@HomeCalendar.IsoDate(item.Due)">@FormatDue(item.Due)</time> <span class="@dueClass">@dueLabel</span></p>
                 <p class="@(payment.Amount.HasValue ? "sum" : "sum unknown")">@(payment.Amount is { } amount ? ItemModel.Amount(amount, payment.Currency) : "Nie ustalono")</p>
               </div>
               <h3>@payment.Title</h3>
