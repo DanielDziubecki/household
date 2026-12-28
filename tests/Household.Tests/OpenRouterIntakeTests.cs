@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -23,6 +24,15 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
     private static string AppCredential => string.Join('-', "invented", "credential", "marker");
     private const string ResponseMarker = "invented-response-content-marker";
     private const string FilenameMarker = "invented-filename-marker.txt";
+    private const string FridayNote = "w piątek o 17:00 dentysta Oli, zabrać skierowanie";
+    private const string BeforeWarsawMidnight = "2026-12-31T22:59:00Z";
+    private const string AtWarsawMidnight = "2026-12-31T23:00:00Z";
+    private const string DaysAfterThursday =
+        "Friday 2027-01-01, Saturday 2027-01-02, Sunday 2027-01-03, Monday 2027-01-04, Tuesday 2027-01-05, Wednesday 2027-01-06, Thursday 2027-01-07, " +
+        "Friday 2027-01-08, Saturday 2027-01-09, Sunday 2027-01-10, Monday 2027-01-11, Tuesday 2027-01-12, Wednesday 2027-01-13, Thursday 2027-01-14";
+    private const string DaysAfterFriday =
+        "Saturday 2027-01-02, Sunday 2027-01-03, Monday 2027-01-04, Tuesday 2027-01-05, Wednesday 2027-01-06, Thursday 2027-01-07, Friday 2027-01-08, " +
+        "Saturday 2027-01-09, Sunday 2027-01-10, Monday 2027-01-11, Tuesday 2027-01-12, Wednesday 2027-01-13, Thursday 2027-01-14, Friday 2027-01-15";
 
     [Theory]
     [InlineData("image.png", "image/png")]
@@ -45,6 +55,7 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
             using var json = JsonDocument.Parse(request.Body);
             var body = json.RootElement;
             Assert.Equal("example/model", body.GetProperty("model").GetString());
+            Assert.Equal(4096, body.GetProperty("max_tokens").GetInt32());
             var provider = body.GetProperty("provider");
             Assert.True(provider.GetProperty("zdr").GetBoolean());
             Assert.True(provider.GetProperty("require_parameters").GetBoolean());
@@ -258,6 +269,54 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData(null, BeforeWarsawMidnight, "Thursday 2026-12-31", DaysAfterThursday, "2027-01-01")]
+    [InlineData("image.png", BeforeWarsawMidnight, "Thursday 2026-12-31", DaysAfterThursday, "2027-01-01")]
+    [InlineData("scan.pdf", BeforeWarsawMidnight, "Thursday 2026-12-31", DaysAfterThursday, "2027-01-01")]
+    [InlineData(null, AtWarsawMidnight, "Friday 2027-01-01", DaysAfterFriday, "2027-01-08")]
+    [InlineData("image.png", AtWarsawMidnight, "Friday 2027-01-01", DaysAfterFriday, "2027-01-08")]
+    [InlineData("scan.pdf", AtWarsawMidnight, "Friday 2027-01-01", DaysAfterFriday, "2027-01-08")]
+    public async Task ListsTheDaysAfterWarsawIntakeAndShowsTheFridayEventWithItsSource(string? fixture, string instant, string today, string nextDays, string friday)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var transport = new RouterTransport(_ => ModelResponse(FridayEvent(friday)));
+        using var host = RouterHost(transport, new ControlledClock(DateTimeOffset.Parse(instant, CultureInfo.InvariantCulture)), new CaptureLogs());
+        using var client = host.CreateClient();
+
+        var home = WebUtility.HtmlDecode(await SubmitAsync(client, fixture, ct));
+
+        using var json = JsonDocument.Parse(Assert.Single(transport.Requests).Body);
+        Assert.Equal(4096, json.RootElement.GetProperty("max_tokens").GetInt32());
+        var instructions = json.RootElement.GetProperty("messages")[0].GetProperty("content").GetString();
+        Assert.Contains($"Today in Warsaw is {today}. Never use your current date. The next days are: {nextDays}.", instructions, StringComparison.Ordinal);
+        Assert.Contains("Resolve relative dates from this list. A weekday without a date means its next occurrence after today.", instructions, StringComparison.Ordinal);
+        Assert.DoesNotContain("Resolve relative dates using the Warsaw intake day", instructions, StringComparison.Ordinal);
+        Assert.Contains("Dodano do kalendarza", home, StringComparison.Ordinal);
+        Assert.Contains($"<time datetime=\"{friday}T17:00\">", home, StringComparison.Ordinal);
+        await AssertLinkOpensOriginalAsync(client, home, "Pokaż źródło", fixture, ct);
+    }
+
+    [Theory]
+    [InlineData(null, "Model zwrócił błędną odpowiedź")]
+    [InlineData("image.png", "Model zwrócił błędną odpowiedź")]
+    [InlineData("scan.pdf", "Nie udało się odczytać tego PDF-a")]
+    public async Task CutOffReplyWithAValidEventKeepsTheSourceButAddsNoEvent(string? fixture, string notice)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var transport = new RouterTransport(_ => ModelResponse(FridayEvent("2027-01-01"), "length"));
+        using var host = RouterHost(transport, new ControlledClock(DateTimeOffset.Parse(BeforeWarsawMidnight, CultureInfo.InvariantCulture)), new CaptureLogs());
+        using var client = host.CreateClient();
+
+        var home = WebUtility.HtmlDecode(await SubmitAsync(client, fixture, ct));
+
+        Assert.Single(transport.Requests);
+        Assert.Contains(notice, home, StringComparison.Ordinal);
+        Assert.DoesNotContain("Dodano do kalendarza", home, StringComparison.Ordinal);
+        var id = await AssertLinkOpensOriginalAsync(client, home, fixture is null ? "Pokaż zapisaną notatkę" : "Pokaż zapisany plik", fixture, ct);
+        Assert.Equal(SourceStatus.InvalidOutput, (await ReadSourceAsync(host, id, ct)).Status);
+        AssertContainsNoEvent(await client.GetStringAsync(new Uri("/", UriKind.Relative), ct));
+    }
+
+    [Theory]
     [InlineData("missing", "Brakuje klucza OpenRouter", SourceStatus.MissingKey, false)]
     [InlineData("unconfigured", "Żaden dostawca nie spełnia wymagań", SourceStatus.NoEligibleRoute, false)]
     [InlineData("unavailable", "Żaden dostawca nie spełnia wymagań", SourceStatus.NoEligibleRoute, true)]
@@ -395,10 +454,37 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
             ["OpenRouter:ApiKey"] = withKey ? AppCredential : "",
         });
 
-    private static HttpResponseMessage ModelResponse(string content) => new(HttpStatusCode.OK)
+    private static HttpResponseMessage ModelResponse(string content, string finishReason = "stop") => new(HttpStatusCode.OK)
     {
-        Content = new StringContent(JsonSerializer.Serialize(new { choices = new[] { new { finish_reason = "stop", message = new { content } } } })),
+        Content = new StringContent(JsonSerializer.Serialize(new { choices = new[] { new { finish_reason = finishReason, message = new { content } } } })),
     };
+
+    private static string FridayEvent(string date) =>
+        JsonSerializer.Serialize(new { outcome = "event", title = "Dentysta Oli", date, time = "17:00" });
+
+    /// <summary>Submits the fixture file, or the Friday note when there is none.</summary>
+    private static async Task<string> SubmitAsync(HttpClient client, string? fixture, CancellationToken ct) => fixture is null
+        ? await HomeClient.SubmitAsync(client, FridayNote, null, ct)
+        : await HomeClient.UploadAsync(client, await File.ReadAllBytesAsync(HomeClient.FixturePath(fixture), ct), fixture, ct);
+
+    private static async Task<Guid> AssertLinkOpensOriginalAsync(HttpClient client, string home, string label, string? fixture, CancellationToken ct)
+    {
+        var path = fixture is null ? "notes" : "sources";
+        var link = Assert.Single(Regex.Matches(home, $"<a href=\"/{path}/([0-9a-f-]{{36}})\">{label}", RegexOptions.None, TimeSpan.FromSeconds(1))
+            .Select(match => match.Groups[1].Value).Distinct());
+        var id = Guid.Parse(link);
+        if (fixture is null)
+        {
+            var note = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/notes/{id:D}", UriKind.Relative), ct));
+            Assert.Contains($"<p class=\"note-text\">{FridayNote}</p>", note, StringComparison.Ordinal);
+        }
+        else
+        {
+            var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath(fixture), ct);
+            await AssertOriginalAsync(client, id, bytes, fixture == "scan.pdf" ? "application/pdf" : "image/png", ct);
+        }
+        return id;
+    }
 
     private static async Task AssertOriginalAsync(HttpClient client, Guid id, byte[] bytes, string mediaType, CancellationToken ct)
     {
