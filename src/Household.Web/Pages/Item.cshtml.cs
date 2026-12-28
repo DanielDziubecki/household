@@ -18,7 +18,9 @@ public sealed class ItemModel(HouseholdDbContext database, TimeProvider clock) :
     public IReadOnlyList<Payment> Payments { get; private set; } = [];
     public ReadingStatus? Status { get; private set; }
     public bool IsNote { get; private set; }
+    public bool IsMissing { get; private set; }
     public string Title => Item?.Title ?? "Bez tytułu";
+    public Guid SourceId { get; private set; }
     public string SourceLink { get; private set; } = "";
     public DateTimeOffset IntakeAt { get; private set; }
     public string IntakeLabel => HomeCalendar.IntakeLabel(IntakeAt);
@@ -33,9 +35,12 @@ public sealed class ItemModel(HouseholdDbContext database, TimeProvider clock) :
             .SingleOrDefaultAsync(cancellationToken);
         if (saved is null)
         {
-            return NotFound();
+            IsMissing = true;
+            Response.StatusCode = StatusCodes.Status404NotFound;
+            return Page();
         }
 
+        SourceId = id;
         Item = saved.Facts;
         Status = ReadingStatus.ForSavedSource(saved.Status, saved.MediaType, Item is not null);
         IsNote = saved.IsNote;

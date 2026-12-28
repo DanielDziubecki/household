@@ -28,4 +28,7 @@ public sealed class SourceStore(HouseholdDbContext database)
 
     public Task<StoredSource?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         database.Sources.AsNoTracking().SingleOrDefaultAsync(source => source.Id == id, cancellationToken);
+
+    public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) =>
+        await database.Sources.Where(source => source.Id == id).ExecuteDeleteAsync(cancellationToken) == 1;
 }

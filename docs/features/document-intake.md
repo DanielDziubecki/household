@@ -8,13 +8,13 @@ Home accepts one PDF, image or typed note, keeps the original, and shows confirm
 - `src/Household.Web/Calendar/HomeCalendar.cs` and `Pages/_HomeCalendar.cshtml`: the Warsaw seven-day window and browsable month grid and list; `wwwroot/`: calendar styles, design tokens, and browser-local theme.
 - `src/Household.Web/Pages/_UpcomingPayments.cshtml` and `wwwroot/payments.css`: the payments card. `IndexModel` loads it for every Home render, shows a one-time confirmation after a paid mark, and handles `Cofnij` on Home.
 - `src/Household.Web/Pages/Items.cshtml(.cs)`: `/items` lists every saved source with reading status, text search and a stored-type filter.
-- `src/Household.Web/Pages/Item.cshtml(.cs)`: `/items/{id}` shows saved facts or the reading status and links to the original even without extracted facts. `ItemEdit.cshtml(.cs)` and `ItemEditValidation.cs` provide `/items/{id}/edit` for items with facts, using the current type catalog.
+- `src/Household.Web/Pages/Item.cshtml(.cs)`: `/items/{id}` shows saved facts or the reading status and links to the original and to `ItemDelete.cshtml(.cs)`, even without extracted facts. `ItemEdit.cshtml(.cs)` and `ItemEditValidation.cs` provide `/items/{id}/edit` for items with facts, using the current type catalog.
 - `src/Household.Web/Extraction/DocumentFormat.cs`: content checks and media types. `IEventExtractor` is the substitution boundary; `OpenRouterEventExtractor` owns routing, `TypeCatalog` is the built-in and approved types plus the name rules, and `ItemOutput` validates and normalizes the model result.
 - `src/Household.Web/Pages/UntypedItems.cs` and `_UntypedItem(s).cshtml`: the "Wybierz typ" card; its Accept, Approve and Pick handlers are in `Index.cshtml.cs`. `Data/ItemTypeStore.cs` saves an approved type and its assignment together.
-- `src/Household.Web/Data/SourceStore.cs`: source identity, exclusivity and readback. `HouseholdDbContext.cs` and `Data/Migrations/` define the source, item facts, event, payment and type catalog schema. `Program.cs` serves `/sources/{id}`.
+- `src/Household.Web/Data/SourceStore.cs`: source identity, exclusivity, readback and permanent deletion via database cascades. `HouseholdDbContext.cs` and `Data/Migrations/` define the source, item facts, event, payment and type catalog schema. `Program.cs` serves `/sources/{id}`.
 
 ## How to verify
-- `make check`: PostgreSQL-backed `HomeCalendarTests`, `HomePaymentTests`, `IntakeFormatsTests`, `PngIntakeTests`, `OpenRouterIntakeTests`, `ItemExtractionTests`, `ItemCorrectionTests`, `ItemListTests`, `TypeSuggestionTests`, and `SourceStorageTests` in `tests/Household.Tests/`.
+- `make check`: PostgreSQL-backed `HomeCalendarTests`, `HomePaymentTests`, `IntakeFormatsTests`, `PngIntakeTests`, `OpenRouterIntakeTests`, `ItemExtractionTests`, `ItemCorrectionTests`, `ItemListTests`, `ItemDeletionTests`, `TypeSuggestionTests`, and `SourceStorageTests` in `tests/Household.Tests/`.
 - `README.md`: Compose, the real-provider walk and `--browser-check` for Home, saved items and keyboard corrections at 375 px without a credential.
 
 ## Keep in mind
