@@ -1,0 +1,135 @@
+/* The payments card of Home, from wwwroot/payments.css.
+   New in #36: only the .paid block below. */
+
+/* #36: what was just marked paid, with undo. Sits between the card's heading and the list
+   or the empty message, so .pay:first-child still leads the list. */
+.paid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-m) var(--space-s);
+  margin-top: var(--space-m);
+  padding: var(--space-m);
+  border-radius: var(--radius-control);
+  background: var(--color-tint);
+}
+.paid .icon { width: var(--space-l); height: var(--space-l); }
+.paid-label, .paid-due { color: var(--color-ink-soft); font-size: var(--font-size-small); }
+.paid-title { font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
+/* Phone: the button fills its own row, like the paid button in the list. */
+.paid form { grid-column: 1 / -1; }
+.undo-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  width: 100%;
+  min-height: var(--space-touch);
+  padding: 0 var(--space-m);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-white);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+.undo-button:hover { background: var(--color-ink); color: var(--color-white); }
+@media (min-width: 60rem) {
+  .paid { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .paid form { grid-column: auto; align-self: center; margin-left: var(--space-s); }
+}
+/* End of #36. Everything below is in the app already. */
+
+.payments { order: 4; margin-top: var(--space-l); scroll-margin-top: var(--space-l); }
+
+.controls { flex-wrap: wrap; }
+.jumps { display: flex; gap: var(--space-s); }
+
+.payments-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-m);
+}
+.payments-head p { color: var(--color-ink-soft); font-size: var(--font-size-small); }
+
+.pay { padding: var(--space-l) 0; }
+.pay + .pay { border-top: 1px solid var(--color-tint); }
+.pay:last-child { padding-bottom: 0; }
+.pay-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-m);
+}
+.due { font-weight: var(--font-weight-medium); }
+.due span { color: var(--color-ink-soft); font-weight: var(--font-weight-regular); }
+.due .now, .due .late {
+  display: inline-block;
+  margin-left: var(--space-xs);
+  padding: 0 var(--space-s);
+  border-radius: var(--radius-pill);
+  background: var(--color-ink);
+  color: var(--color-white);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+.due .late { background: var(--color-attention); color: var(--color-ink); }
+.sum {
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+.pay h3 {
+  margin-top: var(--space-xs);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-text);
+  overflow-wrap: break-word;
+}
+.pay:first-child .pay-head { flex-direction: column; align-items: flex-start; }
+.pay:first-child .sum { font-size: var(--font-size-display); }
+.pay:first-child h3 { margin-top: var(--space-s); }
+
+.pay-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-m);
+  margin-top: var(--space-s);
+}
+.pay-foot form { flex: 1 1 auto; }
+.pay-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  width: 100%;
+  min-height: var(--space-touch);
+  padding: 0 var(--space-m);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+.pay-button .icon { width: var(--space-l); height: var(--space-l); }
+.pay-button:hover { background: var(--color-ink); color: var(--color-white); }
+
+.payments-none { margin-top: var(--space-l); font-size: var(--font-size-title); line-height: var(--line-height-tight); }
+.payments-hint { margin-top: var(--space-s); color: var(--color-ink-soft); }
+
+@media (min-width: 60rem) {
+  .jump-payments { display: none; }
+  .pay-foot form { flex: none; }
+}

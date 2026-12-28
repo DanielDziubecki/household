@@ -16,6 +16,40 @@
 }
 .payments-head p { color: var(--color-ink-soft); font-size: var(--font-size-small); }
 
+/* One-time confirmation, separate from the list or empty message. */
+.paid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-m) var(--space-s);
+  margin-top: var(--space-m);
+  padding: var(--space-m);
+  border-radius: var(--radius-control);
+  background: var(--color-tint);
+}
+.paid .icon { width: var(--space-l); height: var(--space-l); }
+.paid-label, .paid-due { color: var(--color-ink-soft); font-size: var(--font-size-small); }
+.paid-title { font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
+/* Phone: the button fills its own row, like the paid button in the list. */
+.paid form { grid-column: 1 / -1; }
+.undo-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  width: 100%;
+  min-height: var(--space-touch);
+  padding: 0 var(--space-m);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-white);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+.undo-button:hover { background: var(--color-ink); color: var(--color-white); }
+
 /* One payment: when and how much, what for, then source and action */
 .pay { padding: var(--space-l) 0; }
 .pay + .pay { border-top: 1px solid var(--color-tint); }
@@ -117,4 +151,6 @@
 @media (min-width: 60rem) {
   .jump-payments { display: none; }
   .pay-foot form { flex: none; }
+  .paid { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .paid form { grid-column: auto; align-self: center; margin-left: var(--space-s); }
 }
