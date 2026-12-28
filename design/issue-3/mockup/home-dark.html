@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="home.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2026-12-01">wtorek, 1 grudnia 2026</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light"><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark" checked><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="#intake">Dodaj dokument</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="notice" role="status">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
+      <div>
+        <h2>Dodano do kalendarza</h2>
+        <p>Zebranie rodziców w klasie 4b, środa, 9 grudnia, 17:00</p>
+        <a href="#event-new">Przejdź do wydarzenia</a>
+      </div>
+    </div>
+
+    <div class="home">
+      <div class="events">
+        <section class="card nearest" aria-labelledby="nearest-label">
+          <h2 class="label" id="nearest-label">Najbliższe wydarzenie</h2>
+          <h3>Dentysta Oli, przegląd</h3>
+          <p class="when"><time datetime="2026-12-03T17:30">czwartek, 3 grudnia <span>17:30</span></time></p>
+          <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Dentysta Oli, przegląd</span></a> Dodano 28 listopada, 19:42</p>
+        </section>
+
+        <section class="card under upcoming" aria-labelledby="upcoming-label">
+          <h2 class="label" id="upcoming-label">Kolejne wydarzenia</h2>
+          <ul>
+            <li class="row" id="event-new">
+              <p class="day">9 grudnia</p>
+              <div>
+                <span class="new">Nowe</span>
+                <h3>Zebranie rodziców w klasie 4b</h3>
+                <p class="time">środa, 17:00</p>
+                <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Zebranie rodziców w klasie 4b</span></a> Dodano 1 grudnia, 8:14</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">11 grudnia</p>
+              <div>
+                <h3>Przegląd kotła gazowego</h3>
+                <p class="time">piątek, bez podanej godziny</p>
+                <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Przegląd kotła gazowego</span></a> Dodano 24 listopada, 20:05</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">15 grudnia</p>
+              <div>
+                <h3>Próba generalna przedstawienia świątecznego w Szkole Podstawowej nr 12, wejście od ulicy Ogrodowej, strój galowy</h3>
+                <p class="time">wtorek, 18:00</p>
+                <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Próba generalna przedstawienia świątecznego</span></a> Dodano 26 listopada, 16:31</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">14 stycznia <span>2027</span></p>
+              <div>
+                <h3>Badania kontrolne Kuby</h3>
+                <p class="time">czwartek, 8:15</p>
+                <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Badania kontrolne Kuby</span></a> Dodano 19 listopada, 12:48</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <section class="card under past" aria-labelledby="past-label">
+          <h2 class="label" id="past-label">Minione</h2>
+          <ul>
+            <li class="row">
+              <p class="day">23 listopada</p>
+              <div>
+                <h3>Odbiór dokumentów ze spółdzielni</h3>
+                <p class="time">poniedziałek, 16:00</p>
+                <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Odbiór dokumentów ze spółdzielni</span></a> Dodano 17 listopada, 9:20</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <div class="side">
+        <section class="card intake" id="intake" aria-labelledby="intake-label">
+          <h2 class="card-title" id="intake-label">Dodaj dokument</h2>
+          <form>
+            <div class="file">
+              <input type="file" id="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" aria-labelledby="file-prompt" aria-describedby="file-name">
+              <div class="file-face">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 17.5v-6M9.5 14l2.5-2.5 2.5 2.5"/></svg>
+                <p id="file-prompt">Upuść tu PDF lub zdjęcie albo wybierz plik z dysku</p>
+                <span class="file-pick" aria-hidden="true">Wybierz plik</span>
+                <p class="file-name" id="file-name">Nie wybrano pliku</p>
+              </div>
+            </div>
+            <button class="button button-main" type="submit">Dodaj do kalendarza</button>
+          </form>
+          <p class="privacy">Oryginał zostaje w bazie na tym komputerze. Do odczytania trafia przez OpenRouter tylko do dostawcy, który nie przechowuje danych.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,18 @@
+@using Household.Web.Pages
+@model (IReadOnlyList<EventView> Items, int Year, Guid? NewId)
+@foreach (var item in Model.Items)
+{
+    var isNew = item.SourceId == Model.NewId;
+    <li class="row" id="@(isNew ? "event-new" : null)">
+      <p class="day">@IndexModel.EventDay(item) @if (item.Date.Year != Model.Year) { <span>@item.Date.Year</span> }</p>
+      <div>
+        @if (isNew)
+        {
+            <span class="new">Nowe</span>
+        }
+        <h3>@item.Title</h3>
+        <p class="time"><time datetime="@IndexModel.DateTimeAttribute(item)">@IndexModel.Weekday(item), @IndexModel.TimeLabel(item)</time></p>
+        <p class="source"><a href="/sources/@item.SourceId">Pokaż źródło<span class="vh">: @item.Title</span></a> Dodano @IndexModel.IntakeLabel(item)</p>
+      </div>
+    </li>
+}

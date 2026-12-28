@@ -1,0 +1,17 @@
+**
+!global.json
+!Directory.Build.props
+!Directory.Packages.props
+!src/
+!src/Household.Web/
+!src/Household.Web/Household.Web.csproj
+!src/Household.Web/packages.lock.json
+!src/Household.Web/appsettings.json
+!src/Household.Web/**/*.cs
+!src/Household.Web/**/*.cshtml
+!src/Household.Web/wwwroot/
+!src/Household.Web/wwwroot/**
+**/bin/
+**/obj/
+**/.env*
+**/*.local.json
