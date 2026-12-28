@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nie udało się zalogować – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="sign-in.css">
+</head>
+<body>
+<div class="page reading entry">
+  <header class="top">
+    <div class="controls">
+      <p class="brand">Household</p>
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light"><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark" checked><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+  <main>
+    <section class="card door">
+      <h1>Nie udało się zalogować</h1>
+      <p class="refusal" role="alert"><strong>Google nie potwierdziło logowania.</strong> Mogło zostać anulowane albo trwać zbyt długo.</p>
+      <form action="home.html">
+        <button class="button button-main google" type="submit">
+          <span class="google-mark"><img src="google-g.svg" alt=""></span>
+          Spróbuj ponownie
+        </button>
+      </form>
+    </section>
+    <section class="card behind" aria-labelledby="behind-label">
+      <h2 id="behind-label">To się powtarza?</h2>
+      <p>Sprawdź połączenie z internetem i to, czy przeglądarka przyjmuje pliki cookie z tej strony.</p>
+    </section>
+  </main>
+</div>
+</body>
+</html>
