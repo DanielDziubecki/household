@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Popraw dane: Polisa zdrowotna Figi – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="edit.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div class="controls">
+      <a class="back" href="item.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Szczegóły</a>
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+  <main>
+    <form class="edit" action="item.html" autocomplete="off">
+      <div class="home">
+        <div class="events">
+          <section class="card lead" aria-labelledby="edit-title">
+            <h1 id="edit-title">Popraw dane</h1>
+            <p class="source"><a href="source.svg" target="_blank" rel="noopener">Pokaż źródło w nowej karcie</a> Dodano 29 grudnia, 8:14</p>
+            <div class="field">
+              <label for="type">Typ</label>
+              <select id="type" name="type">
+                <option value="">Bez typu</option>
+                <option>Rachunki i płatności</option>
+                <option>Umowy</option>
+                <option>Ubezpieczenia</option>
+                <option>Gwarancje i zakupy</option>
+                <option>Zdrowie</option>
+                <option>Szkoła i przedszkole</option>
+                <option>Samochód</option>
+                <option>Dom i naprawy</option>
+                <option>Urzędy i podatki</option>
+                <option>Podróże</option>
+                <option>Zdjęcia i pamiątki</option>
+                <option selected>Zwierzęta domowe</option>
+              </select>
+            </div>
+            <div class="field"><label for="title">Tytuł</label><textarea class="title-input" id="title" name="title" rows="2">Polisa zdrowotna Figi</textarea></div>
+            <div class="field"><label for="summary">Podsumowanie</label><textarea id="summary" name="summary" rows="4">Roczna polisa na leczenie psa ze składką w dwóch ratach. Przed startem ochrony potrzebne jest badanie u weterynarza.</textarea></div>
+          </section>
+
+          <section class="card under item-events" aria-labelledby="events-label">
+            <h2 class="label" id="events-label">Wydarzenia</h2>
+            <p class="hint" id="events-hint">Datę wpisz jak 19.01.2027, a godzinę jak 10:30. Godzina może zostać pusta.</p>
+            <fieldset class="entry">
+              <legend>Wydarzenie 1</legend>
+              <div class="entry-fields">
+                <div class="field wide"><label for="event-1-name">Nazwa</label><input id="event-1-name" value="Badanie Figi przed startem polisy"></div>
+                <div class="field date-field"><label for="event-1-date">Data</label><input id="event-1-date" value="19.01.2027" aria-describedby="events-hint"></div>
+                <div class="field"><label for="event-1-time">Godzina</label><input id="event-1-time" value="10:30" aria-describedby="events-hint"></div>
+              </div>
+            </fieldset>
+            <fieldset class="entry">
+              <legend>Wydarzenie 2</legend>
+              <div class="entry-fields">
+                <div class="field wide"><label for="event-2-name">Nazwa</label><input id="event-2-name" value="Początek ochrony"></div>
+                <div class="field date-field"><label for="event-2-date">Data</label><input id="event-2-date" value="24.01.2027" aria-describedby="events-hint"></div>
+                <div class="field"><label for="event-2-time">Godzina</label><input id="event-2-time" value="" aria-describedby="events-hint"></div>
+              </div>
+            </fieldset>
+          </section>
+
+          <section class="card under item-payments" aria-labelledby="payments-label">
+            <h2 class="label" id="payments-label">Płatności</h2>
+            <p class="hint" id="payments-hint">Grosze wpisz po przecinku lub kropce, a walutę trzema wielkimi literami, na przykład PLN.</p>
+            <fieldset class="entry">
+              <legend>Płatność 1</legend>
+              <p class="paid" id="payment-1-paid"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4L18 8"/></svg><span><strong>Zapłacone.</strong> Zmiana terminu, kwoty lub waluty cofnie to oznaczenie.</span></p>
+              <div class="entry-fields">
+                <div class="field wide"><label for="payment-1-name">Nazwa</label><input id="payment-1-name" value="Składka, rata 1 z 2"></div>
+                <div class="field wide due-field"><label for="payment-1-date">Termin</label><input id="payment-1-date" value="20.01.2027" aria-describedby="payment-1-paid"></div>
+                <div class="field"><label for="payment-1-amount">Kwota</label><input id="payment-1-amount" inputmode="decimal" value="642,50" aria-describedby="payments-hint payment-1-paid"></div>
+                <div class="field"><label for="payment-1-currency">Waluta</label><input id="payment-1-currency" autocapitalize="characters" value="PLN" aria-describedby="payments-hint payment-1-paid"></div>
+              </div>
+            </fieldset>
+            <fieldset class="entry">
+              <legend>Płatność 2</legend>
+              <div class="entry-fields">
+                <div class="field wide"><label for="payment-2-name">Nazwa</label><input id="payment-2-name" value="Składka, rata 2 z 2"></div>
+                <div class="field wide due-field"><label for="payment-2-date">Termin</label><input id="payment-2-date" value="20.07.2027"></div>
+                <div class="field"><label for="payment-2-amount">Kwota</label><input id="payment-2-amount" inputmode="decimal" value="642,50" aria-describedby="payments-hint"></div>
+                <div class="field"><label for="payment-2-currency">Waluta</label><input id="payment-2-currency" autocapitalize="characters" value="PLN" aria-describedby="payments-hint"></div>
+              </div>
+            </fieldset>
+          </section>
+        </div>
+
+        <div class="side">
+          <section class="card facts" aria-labelledby="facts-label">
+            <h2 class="card-title" id="facts-label">Odczytane dane</h2>
+            <section>
+              <div class="field"><label for="people">Osoby</label><textarea id="people" name="people" rows="3" aria-describedby="people-hint">Marta Zielińska
+Tomasz Zieliński</textarea></div>
+              <p class="hint" id="people-hint">Każda osoba w osobnym wierszu.</p>
+            </section>
+            <section aria-labelledby="dates-label">
+              <h3 class="label" id="dates-label">Daty</h3>
+              <p class="hint" id="dates-hint">Zmiana tutaj nie przesuwa wydarzeń ani płatności.</p>
+              <fieldset class="entry">
+                <legend>wystawienie polisy</legend>
+                <div class="entry-fields">
+                  <div class="field"><label for="date-1">Data</label><input id="date-1" value="28.12.2026" aria-describedby="dates-hint"></div>
+                  <div class="field"><label for="date-1-time">Godzina</label><input id="date-1-time" value=""></div>
+                </div>
+              </fieldset>
+              <fieldset class="entry">
+                <legend>koniec ochrony</legend>
+                <div class="entry-fields">
+                  <div class="field"><label for="date-2">Data</label><input id="date-2" value="23.01.2028" aria-describedby="dates-hint"></div>
+                  <div class="field"><label for="date-2-time">Godzina</label><input id="date-2-time" value=""></div>
+                </div>
+              </fieldset>
+            </section>
+            <section aria-labelledby="amounts-label">
+              <h3 class="label" id="amounts-label">Kwoty</h3>
+              <p class="hint" id="amounts-hint">Zmiana tutaj nie zmienia kwot do zapłaty.</p>
+              <fieldset class="entry">
+                <legend>składka za cały rok</legend>
+                <div class="entry-fields">
+                  <div class="field"><label for="amount-1">Kwota</label><input id="amount-1" inputmode="decimal" value="1 285,00" aria-describedby="amounts-hint"></div>
+                  <div class="field"><label for="amount-1-currency">Waluta</label><input id="amount-1-currency" autocapitalize="characters" value="PLN"></div>
+                </div>
+              </fieldset>
+              <fieldset class="entry">
+                <legend>limit kosztów leczenia</legend>
+                <div class="entry-fields">
+                  <div class="field"><label for="amount-2">Kwota</label><input id="amount-2" inputmode="decimal" value="12 000,00" aria-describedby="amounts-hint"></div>
+                  <div class="field"><label for="amount-2-currency">Waluta</label><input id="amount-2-currency" autocapitalize="characters" value="PLN"></div>
+                </div>
+              </fieldset>
+            </section>
+          </section>
+        </div>
+      </div>
+
+      <div class="card save">
+        <div class="save-text">
+          <p class="save-title">Wszystko się zgadza?</p>
+          <p>Kalendarz i płatności zmienią się razem z danymi. Oryginał zostaje bez zmian.</p>
+        </div>
+        <div class="save-actions">
+          <button class="button button-main" type="submit">Zapisz poprawki</button>
+          <a class="cancel" href="item.html">Anuluj</a>
+        </div>
+      </div>
+    </form>
+  </main>
+</div>
+</body>
+</html>
