@@ -16,4 +16,7 @@ public sealed record ItemFacts(Guid SourceId, string? TypeName, string? TypeReje
 public sealed record OtherFacts(IReadOnlyList<string> People, IReadOnlyList<ExtractedDate> Dates, IReadOnlyList<ExtractedAmount> Amounts,
     IReadOnlyList<string?>? PeopleReasons = null);
 
-public sealed record Payment(Guid Id, Guid SourceId, string Title, DateOnly? Date, string? DateReason, decimal? Amount, string? Currency, string? AmountReason);
+public sealed record Payment(Guid Id, Guid SourceId, string Title, DateOnly? Date, string? DateReason, decimal? Amount, string? Currency, string? AmountReason)
+{
+    public bool IsPaid { get; init; }
+}

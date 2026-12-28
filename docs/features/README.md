@@ -5,7 +5,7 @@ tests are, how to prove a change works, and the traps earlier tickets fell into.
 
 | Map | Read it when you touch |
 | --- | --- |
-| [Document intake and calendar Home](document-intake.md) | Uploads, extraction, source links, or the Home calendar |
+| [Document intake, calendar and payments on Home](document-intake.md) | Uploads, extraction, source links, the Home calendar, or upcoming payments |
 
 ## A map's shape
 

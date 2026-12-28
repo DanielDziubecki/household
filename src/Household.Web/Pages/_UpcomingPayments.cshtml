@@ -1,0 +1,43 @@
+@using Household.Web.Calendar
+@using Household.Web.Pages
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@model UpcomingPayments
+<section class="card payments" id="payments" aria-labelledby="payments-label">
+  <div class="payments-head">
+    <h2 class="card-title" id="payments-label">Nadchodzące płatności</h2>
+    <p>od dzisiaj</p>
+  </div>
+  @if (Model.Items.Count == 0)
+  {
+      <p class="payments-none">Nie ma nadchodzących płatności.</p>
+      <p class="payments-hint">Płatność z terminem, odczytana z dokumentu lub notatki, pojawi się tutaj.</p>
+  }
+  else
+  {
+      <ul>
+        @foreach (var item in Model.Items)
+        {
+            var payment = item.Payment;
+            <li class="pay">
+              <div class="pay-head">
+                <p class="due"><time datetime="@HomeCalendar.IsoDate(item.Due)">@HomeCalendar.DayLabel(item.Due)@(item.Due.Year == Model.Today.Year ? null : $" {item.Due.Year}")</time> <span class="@(item.Due == Model.Today ? "now" : null)">@(item.Due == Model.Today ? "dzisiaj" : ItemModel.Weekday(item.Due))</span></p>
+                <p class="@(payment.Amount.HasValue ? "sum" : "sum unknown")">@(payment.Amount is { } amount ? ItemModel.Amount(amount, payment.Currency) : "Nie ustalono")</p>
+              </div>
+              <h3>@payment.Title</h3>
+              @if (payment.AmountReason is { } reason)
+              {
+                  <span class="uncertain">Niepewna kwota</span>
+                  <p class="reason">@reason</p>
+              }
+              <div class="pay-foot">
+                <p class="source"><a href="@item.SourceLink">Pokaż źródło<span class="vh">: @payment.Title</span></a></p>
+                <form method="post" asp-page="/Index" asp-page-handler="Paid">
+                  <input type="hidden" name="id" value="@payment.Id">
+                  <button class="pay-button" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4L18 8"/></svg><span>Oznacz jako zapłacone<span class="vh">: @payment.Title</span></span></button>
+                </form>
+              </div>
+            </li>
+        }
+      </ul>
+  }
+</section>

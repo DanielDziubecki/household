@@ -114,6 +114,39 @@ internal static class HomeBrowserCheck
             await Assertions.Expect(page.Locator(":target")).ToHaveIdAsync("day-2026-12-30");
             await AssertNoOverflowAsync(page);
 
+            var paymentsCard = page.GetByRole(AriaRole.Region, new() { Name = "Nadchodzące płatności" });
+            var paymentRows = paymentsCard.GetByRole(AriaRole.Listitem);
+            await Assertions.Expect(paymentRows).ToHaveCountAsync(2);
+            foreach (var theme in new[] { light, dark })
+            {
+                await theme.FocusAsync();
+                await page.Keyboard.PressAsync("Space");
+                await Assertions.Expect(theme).ToBeCheckedAsync();
+                foreach (var (index, title, due) in new[] { (0, "Zaliczka", "31 grudnia"), (1, "Dopłata", "2 stycznia 2027") })
+                {
+                    var row = paymentRows.Nth(index);
+                    await Assertions.Expect(row).ToContainTextAsync(due);
+                    await Assertions.Expect(row.GetByRole(AriaRole.Heading)).ToHaveTextAsync(title);
+                    await Assertions.Expect(row.GetByText("642,00 zł")).ToBeVisibleAsync();
+                    var source = row.GetByRole(AriaRole.Link, new() { Name = "Pokaż źródło" });
+                    var pay = row.GetByRole(AriaRole.Button, new() { Name = "Oznacz jako zapłacone" });
+                    await Assertions.Expect(source).ToHaveAttributeAsync("href", itemSourceHref);
+                    Assert.True((await BoxAsync(source)).Height >= 44);
+                    Assert.True((await BoxAsync(pay)).Height >= 44);
+                    await source.FocusAsync();
+                    await page.Keyboard.PressAsync("Tab");
+                    await Assertions.Expect(pay).ToBeFocusedAsync();
+                }
+                await AssertNoOverflowAsync(page);
+            }
+            await light.FocusAsync();
+            await page.Keyboard.PressAsync("Space");
+            await paymentRows.Filter(new() { HasText = "Zaliczka" }).GetByRole(AriaRole.Button).PressAsync("Enter");
+            await Assertions.Expect(paymentRows).ToHaveCountAsync(1);
+            await page.ReloadAsync();
+            await Assertions.Expect(paymentRows).ToHaveCountAsync(1);
+            await Assertions.Expect(paymentRows).ToContainTextAsync("Dopłata");
+
             var weekSource = week.GetByRole(AriaRole.Link, new() { Name = "Pokaż źródło" });
             var monthSource = month.GetByRole(AriaRole.Link, new() { Name = "Pokaż źródło" });
             await Assertions.Expect(weekSource).ToHaveAttributeAsync("href", itemSourceHref);
@@ -232,7 +265,7 @@ internal static class HomeBrowserCheck
         }
         Assert.Empty(pageErrors);
         await context.CloseAsync();
-        Console.WriteLine("Passed: item layout at 375/1280 px, calendar navigation across the year boundary, original file and note readback, keyboard themes and Polish notices at 375 px; Home and note at desktop width.");
+        Console.WriteLine("Passed: item layout at 375/1280 px, calendar navigation across the year boundary, payment rows by keyboard in both themes, original file and note readback, keyboard themes and Polish notices at 375 px; Home and note at desktop width.");
         return 0;
     }
 
