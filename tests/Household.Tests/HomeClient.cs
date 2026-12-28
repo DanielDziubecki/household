@@ -35,8 +35,20 @@ internal static partial class HomeClient
 
     public static Guid SourceId(string html) => Guid.Parse(SourceLink().Match(html).Groups[1].Value);
 
+    /// <summary>
+    /// Removes the hidden notice that home.js clones, so notice assertions see only what the page shows.
+    /// </summary>
+    public static string WithoutIntakeTemplate(string html)
+    {
+        var template = Assert.Single(IntakeTemplate().Matches(html));
+        return html.Remove(template.Index, template.Length);
+    }
+
     [GeneratedRegex("name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"")]
     private static partial Regex RequestToken();
+
+    [GeneratedRegex("<template[^>]* id=\"mixed-intake-problem\"[^>]*>.*?</template>", RegexOptions.Singleline)]
+    private static partial Regex IntakeTemplate();
 
     [GeneratedRegex("href=\"/sources/([0-9a-f-]{36})\"")]
     private static partial Regex SourceLink();

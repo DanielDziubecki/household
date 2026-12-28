@@ -16,6 +16,24 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
     public ValueTask DisposeAsync() => _postgres.DisposeAsync();
 
     [Fact]
+    public async Task HomeWithoutASubmissionShowsNoNoticeOutsideTheHiddenTemplate()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = CreateHost(SourceStatus.Succeeded);
+        using var client = host.CreateClient();
+        var home = await client.GetStringAsync(new Uri("/", UriKind.Relative), ct);
+        Assert.Contains("<template id=\"mixed-intake-problem\">", home, StringComparison.Ordinal);
+
+        var visible = WebUtility.HtmlDecode(HomeClient.WithoutIntakeTemplate(home));
+        Assert.DoesNotContain("role=\"alert\"", visible, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nie dodano wydarzenia.", visible, StringComparison.Ordinal);
+        Assert.DoesNotContain("Wybierz plik albo notatkę", visible, StringComparison.Ordinal);
+        Assert.Contains("id=\"intake\"", visible, StringComparison.Ordinal);
+        Assert.Contains("<textarea", visible, StringComparison.Ordinal);
+        Assert.EndsWith("</html>", visible.TrimEnd(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task SubmittingANoteShowsAnEventLinkedToTheOriginalLiteralNote()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -33,6 +51,8 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         var body = Regex.Match(source, "<p class=\"note-text\">([^<]*)</p>", RegexOptions.None, TimeSpan.FromSeconds(1));
         Assert.True(body.Success, "Expected the note card to contain text and no child markup.");
         Assert.Equal(Note, WebUtility.HtmlDecode(body.Groups[1].Value));
+        Assert.Contains("<section class=\"card\" aria-labelledby=\"note-label\">", source, StringComparison.Ordinal);
+        Assert.Contains("<h2 class=\"label\" id=\"note-label\">Treść notatki</h2>", source, StringComparison.Ordinal);
         Assert.DoesNotContain("<b>", source, StringComparison.Ordinal);
         Assert.DoesNotContain("href=\"https://example.test", source, StringComparison.Ordinal);
         Assert.DoesNotContain("Wymyślony termin", WebUtility.HtmlDecode(source), StringComparison.Ordinal);
@@ -72,9 +92,10 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         using var client = host.CreateClient();
         var upload = fixture is null ? ((byte[], string)?)null : (await File.ReadAllBytesAsync(HomeClient.FixturePath(fixture), ct), fixture);
         var home = await HomeClient.SubmitAsync(client, note, upload, ct);
-        Assert.Contains("role=\"alert\"", home, StringComparison.Ordinal);
-        Assert.Contains(explanation, WebUtility.HtmlDecode(home), StringComparison.Ordinal);
-        Assert.Contains("Nie dodano wydarzenia.", home, StringComparison.Ordinal);
+        var visible = WebUtility.HtmlDecode(HomeClient.WithoutIntakeTemplate(home));
+        Assert.Contains("role=\"alert\"", visible, StringComparison.Ordinal);
+        Assert.Contains(explanation, visible, StringComparison.Ordinal);
+        Assert.Contains("Nie dodano wydarzenia.", visible, StringComparison.Ordinal);
         Assert.DoesNotContain("Pokaż zapisany", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
         if (note == Note)
         {
@@ -90,10 +111,11 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         await using var host = BrowserReviewHost.Create(_postgres.ConnectionString, SourceStatus.NoEligibleRoute);
         using var client = host.CreateClient();
         var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath("event-document.pdf"), ct);
-        var home = WebUtility.HtmlDecode(await HomeClient.UploadAsync(client, bytes, "event-document.pdf", ct));
-        Assert.Contains("role=\"alert\"", home, StringComparison.Ordinal);
-        Assert.Contains("Natywny odczyt PDF jest niedostępny", home, StringComparison.Ordinal);
-        Assert.Contains("Pokaż zapisany plik", home, StringComparison.Ordinal);
+        var home = await HomeClient.UploadAsync(client, bytes, "event-document.pdf", ct);
+        var visible = WebUtility.HtmlDecode(HomeClient.WithoutIntakeTemplate(home));
+        Assert.Contains("role=\"alert\"", visible, StringComparison.Ordinal);
+        Assert.Contains("Natywny odczyt PDF jest niedostępny", visible, StringComparison.Ordinal);
+        Assert.Contains("Pokaż zapisany plik", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
         await AssertEmptyCalendarAsync(client, ct);
     }
 
@@ -112,14 +134,15 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         var home = fixture is null
             ? await HomeClient.SubmitAsync(client, Note, null, ct)
             : await HomeClient.UploadAsync(client, await File.ReadAllBytesAsync(HomeClient.FixturePath(fixture), ct), fixture, ct);
-        Assert.Contains("role=\"alert\"", home, StringComparison.Ordinal);
-        var notice = WebUtility.HtmlDecode(home);
-        Assert.Contains(fixture == "event-document.pdf" ? "Nie udało się odczytać tego PDF-a" : "Model zwrócił błędną odpowiedź", notice, StringComparison.Ordinal);
-        Assert.Contains(fixture is null ? "Pokaż zapisaną notatkę" : "Pokaż zapisany plik", notice, StringComparison.Ordinal);
+        var page = WebUtility.HtmlDecode(home);
+        var visible = WebUtility.HtmlDecode(HomeClient.WithoutIntakeTemplate(home));
+        Assert.Contains("role=\"alert\"", visible, StringComparison.Ordinal);
+        Assert.Contains(fixture == "event-document.pdf" ? "Nie udało się odczytać tego PDF-a" : "Model zwrócił błędną odpowiedź", visible, StringComparison.Ordinal);
+        Assert.Contains(fixture is null ? "Pokaż zapisaną notatkę" : "Pokaż zapisany plik", page, StringComparison.Ordinal);
         if (fixture is null)
         {
-            Assert.Contains("Treść notatki jest nadal w polu", notice, StringComparison.Ordinal);
-            Assert.Contains("href=\"/notes/", notice, StringComparison.Ordinal);
+            Assert.Contains("Treść notatki jest nadal w polu", visible, StringComparison.Ordinal);
+            Assert.Contains("href=\"/notes/", page, StringComparison.Ordinal);
             AssertNoteRetained(home);
         }
         await AssertEmptyCalendarAsync(client, ct);

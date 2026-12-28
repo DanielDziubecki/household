@@ -123,7 +123,15 @@ internal static class HomeBrowserCheck
             Assert.StartsWith("/notes/", noteHref, StringComparison.Ordinal);
             await Assertions.Expect(month.Locator($"a[href='{noteHref}']")).ToHaveCountAsync(1);
             await newSource.ClickAsync();
-            await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Treść notatki" })).ToBeVisibleAsync();
+            var label = page.GetByRole(AriaRole.Heading, new() { Name = "Treść notatki" });
+            await Assertions.Expect(label).ToBeVisibleAsync();
+            await AssertSmallMutedLabelAsync(label);
+            await light.FocusAsync();
+            await page.Keyboard.PressAsync("Space");
+            await Assertions.Expect(root).Not.ToHaveAttributeAsync("data-theme", "dark");
+            await AssertSmallMutedLabelAsync(label);
+            await dark.FocusAsync();
+            await page.Keyboard.PressAsync("Space");
             // The browser serializes textarea line endings as CRLF in multipart submissions.
             Assert.Equal(text.Replace("\n", "\r\n", StringComparison.Ordinal), await page.Locator(".note-text").TextContentAsync());
             await Assertions.Expect(page.Locator(".note-text")).ToHaveCSSAsync("white-space", "pre-wrap");
@@ -165,6 +173,14 @@ internal static class HomeBrowserCheck
         await context.CloseAsync();
         Console.WriteLine("Passed: calendar navigation across the year boundary, original file and note readback, keyboard themes and Polish notices at 375 px; Home and note at desktop width.");
         return 0;
+    }
+
+    // The computed values of --color-ink-soft, --font-size-small and --font-weight-medium.
+    private static async Task AssertSmallMutedLabelAsync(ILocator label)
+    {
+        await Assertions.Expect(label).ToHaveCSSAsync("color", "rgb(63, 74, 92)");
+        await Assertions.Expect(label).ToHaveCSSAsync("font-size", "15.008px");
+        await Assertions.Expect(label).ToHaveCSSAsync("font-weight", "500");
     }
 
     private static async Task AssertNoOverflowAsync(IPage page) =>
