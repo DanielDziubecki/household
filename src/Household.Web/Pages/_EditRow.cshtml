@@ -1,0 +1,56 @@
+@using Household.Web.Data
+@using Household.Web.Pages
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@model (ItemEditModel Edit, string Kind, string Key, int Number, bool Removed, CalendarEvent? Event, Payment? Payment)
+@{
+    var (edit, kind, key, number, removed, entry, payment) = Model;
+    var isEvent = kind == "event";
+    var label = isEvent ? "Wydarzenie" : "Płatność";
+    var id = entry?.Id ?? payment?.Id;
+    var dateReason = entry?.DateReason ?? payment?.DateReason;
+    var amountReason = payment?.AmountReason;
+    var paidHint = payment?.IsPaid == true ? $" {key}-paid" : "";
+    var dateHint = (isEvent ? "events-hint" : paidHint) + (dateReason is null ? "" : $" {key}-date-doubt");
+    var amountHint = "payments-hint" + paidHint + (amountReason is null ? "" : $" {key}-amount-doubt");
+    var name = edit.Value(key + "-name");
+}
+<fieldset class="entry" data-row="@key">
+  <legend><span>@label <span data-number>@number</span></span>@if (id is null)
+  {
+      <span class="new">@(isEvent ? "Nowe" : "Nowa")</span>
+  }</legend>
+  <input type="hidden" name="@(key)-@(removed ? "remove" : "id")" value="@(id?.ToString("D") ?? "")" data-row-id>
+  <button class="row-action" type="button"><span data-action>@(removed ? "Przywróć" : "Usuń")</span><span class="vh"> @(isEvent ? "wydarzenie" : "płatność") <span data-number>@number</span></span></button>
+  @if (id is not null)
+  {
+      <p class="removed-name" hidden="@(!removed)">Do usunięcia po zapisaniu: <del>@(name.Length > 0 ? name : entry?.Title ?? payment?.Title)</del></p>
+  }
+  <div data-open-fields hidden="@removed">
+    @if (payment?.IsPaid == true)
+    {
+        <p class="paid" id="@(key)-paid"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4L18 8"/></svg><span><strong>Zapłacone.</strong> Zmiana terminu, kwoty lub waluty cofnie to oznaczenie.</span></p>
+    }
+    @if (dateReason is not null)
+    {
+        <p class="doubt" id="@(key)-date-doubt"><span class="uncertain">Niepewna data</span> @dateReason</p>
+    }
+    @if (amountReason is not null)
+    {
+        <p class="doubt" id="@(key)-amount-doubt"><span class="uncertain">Niepewna kwota</span> @amountReason</p>
+    }
+    <div class="entry-fields">
+      <partial name="_EditField" model='edit.Field(key + "-name", "Nazwa", css: "wide")' />
+      @if (isEvent)
+      {
+          <partial name="_EditField" model='edit.Field(key + "-date", "Data", dateHint, "date-field")' />
+          <partial name="_EditField" model='edit.Field(key + "-time", "Godzina", "events-hint")' />
+      }
+      else
+      {
+          <partial name="_EditField" model='edit.Field(key + "-date", "Termin", dateHint.Length == 0 ? null : dateHint.Trim(), "wide due-field")' />
+          <partial name="_EditField" model='edit.Field(key + "-amount", "Kwota", amountHint, money: true)' />
+          <partial name="_EditField" model='edit.Field(key + "-currency", "Waluta", amountHint)' />
+      }
+    </div>
+  </div>
+</fieldset>

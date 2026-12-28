@@ -184,7 +184,7 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
                            select new EventView(item.SourceId, item.Title, item.Date.GetValueOrDefault(), item.Time, source.IntakeAt, source.Note != null)
                            {
                                Id = item.Id,
-                               HasDetails = database.Items.Any(facts => facts.SourceId == item.SourceId),
+                               HasDetails = true,
                            }).ToListAsync(cancellationToken);
         var paid = justPaid is { } paidId
             ? await database.Payments.Where(payment => payment.Id == paidId && payment.IsPaid)

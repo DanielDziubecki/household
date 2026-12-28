@@ -48,20 +48,27 @@ internal static partial class HomeClient
         return await response.Content.ReadAsStringAsync(cancellationToken);
     }
 
-    public static async Task MarkPaidAsync(HttpClient client, string row, CancellationToken cancellationToken)
+    public static Task MarkPaidAsync(HttpClient client, string row, CancellationToken cancellationToken) =>
+        PostPaymentActionAsync(client, row, "id", cancellationToken);
+
+    public static Task UndoPaidAsync(HttpClient client, string row, CancellationToken cancellationToken) =>
+        PostPaymentActionAsync(client, row, "paymentId", cancellationToken);
+
+    private static async Task PostPaymentActionAsync(HttpClient client, string row, string idField, CancellationToken cancellationToken)
     {
         var form = Assert.Single(TypeForm().Matches(row));
         var token = RequestToken().Match(form.Value).Groups[1].Value;
         Assert.NotEmpty(token);
-        var id = Assert.Single(EditInputs().Matches(form.Value), match => match.Groups[1].Value == "id").Groups[2].Value;
-        using var content = new FormUrlEncodedContent([new("id", id), new("__RequestVerificationToken", token)]);
+        var id = Assert.Single(EditInputs().Matches(form.Value), match => match.Groups[1].Value == idField).Groups[2].Value;
+        using var content = new FormUrlEncodedContent([new(idField, id), new("__RequestVerificationToken", token)]);
         using var response = await client.PostAsync(new Uri(WebUtility.HtmlDecode(form.Groups[1].Value), UriKind.Relative), content, cancellationToken);
         response.EnsureSuccessStatusCode();
     }
 
-    /// <summary>Submits the edit page as rendered, replacing only the fields the user changes.</summary>
+    /// <summary>Submits the rendered edit form with the specified draft changes.</summary>
     public static async Task<HttpResponseMessage> PostCorrectionAsync(HttpClient client, string path, string edit,
-        Dictionary<string, string> changes, CancellationToken cancellationToken)
+        Dictionary<string, string> changes, CancellationToken cancellationToken, string[]? omit = null,
+        IEnumerable<KeyValuePair<string, string>>? repeat = null)
     {
         edit = Assert.Single(EditForm().Matches(edit)).Value;
         var fields = EditInputs().Matches(edit).ToDictionary(match => match.Groups[1].Value, match => WebUtility.HtmlDecode(match.Groups[2].Value));
@@ -69,14 +76,16 @@ internal static partial class HomeClient
         {
             fields.Add(textarea.Groups[1].Value, WebUtility.HtmlDecode(textarea.Groups[2].Value));
         }
-        fields.Add("type", WebUtility.HtmlDecode(Assert.Single(SelectedType().Matches(edit)).Groups[1].Value));
+        if (SelectedType().Match(edit) is { Success: true } selected)
+        {
+            fields.Add("type", WebUtility.HtmlDecode(selected.Groups[1].Value));
+        }
         Assert.NotEmpty(fields["__RequestVerificationToken"]);
         foreach (var (key, value) in changes)
         {
-            Assert.Contains(key, fields.Keys);
             fields[key] = value;
         }
-        using var content = new FormUrlEncodedContent(fields);
+        using var content = new FormUrlEncodedContent(fields.Where(field => omit?.Contains(field.Key) != true).Concat(repeat ?? []));
         return await client.PostAsync(new Uri(path, UriKind.Relative), content, cancellationToken);
     }
 

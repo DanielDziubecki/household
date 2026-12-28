@@ -362,3 +362,64 @@
   .decide { grid-template-columns: auto auto; justify-content: start; margin-top: var(--space-xl); }
   .decide .button { width: auto; padding: 0 var(--space-xl); }
 }
+
+/* The heading keeps the row number and draft badge beside the row action. */
+.edit .item-events .entry legend, .edit .item-payments .entry legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-s);
+  width: auto;
+  max-width: calc(100% - var(--space-xxl) - var(--space-m));
+  min-height: var(--space-touch);
+}
+.edit .new {
+  padding: 0 var(--space-s);
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1px var(--color-ink-soft);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-text);
+}
+.row-action, .edit .add {
+  min-height: var(--space-touch);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+.row-action:hover, .edit .add:hover { background: var(--color-ink); color: var(--color-white); }
+.row-action { padding: 0 var(--space-m); font-size: var(--font-size-small); }
+.edit .entry > .row-action { float: right; clear: none; }
+.entry > .row-action ~ * { clear: both; }
+
+.removed-name { padding-top: var(--space-xs); color: var(--color-ink-soft); overflow-wrap: anywhere; }
+.removed-name del { color: var(--color-ink); }
+
+.edit .add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  width: 100%;
+  min-height: calc(var(--space-touch) + var(--space-s));
+  margin-top: var(--space-l);
+  padding: 0 var(--space-l) 0 var(--space-m);
+}
+.edit .add .icon { width: var(--space-l); height: var(--space-l); }
+.edit .none:not([hidden]) ~ .add { margin-top: var(--space-m); }
+
+.edit .manual .source { margin-bottom: var(--space-s); }
+.unread .button-quiet { background: var(--color-tint); }
+.unread .button-quiet:hover { background: var(--color-ink); color: var(--color-white); }
+.unread .button + .button { margin-top: var(--space-s); }
+
+@media (min-width: 60rem) {
+  .edit .add { display: inline-flex; width: auto; }
+  .reading .under { padding-top: calc(var(--space-peek) + var(--space-l)); }
+  .reading .save { padding-top: var(--space-l); padding-bottom: var(--space-l); }
+  .unread .button + .button { margin-top: var(--space-l); margin-left: var(--space-s); }
+}

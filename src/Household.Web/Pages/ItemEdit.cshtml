@@ -1,5 +1,6 @@
 @page "/items/{id:guid}/edit"
 @model Household.Web.Pages.ItemEditModel
+@using Household.Web.Data
 @using Household.Web.Pages
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 @{
@@ -22,9 +23,10 @@
 <link rel="stylesheet" href="~/home.css">
 <link rel="stylesheet" href="~/item.css">
 <script src="~/home.js" defer></script>
+<script src="~/item-edit.js" defer></script>
 </head>
 <body>
-<div class="page">
+<div class="@(Model.Item is null ? "page reading" : "page")">
   <header class="top">
     <div class="controls">
       <a class="back" href="@Model.DetailLink"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Szczegóły</a>
@@ -56,12 +58,18 @@
         </section>
     }
     <form class="edit" method="post" autocomplete="off">
-      <div class="home">
+      <div class="@(Model.Item is null ? null : "home")">
         <div class="events">
-          <section class="card lead" aria-labelledby="edit-title">
+          <section class="@(Model.Item is null ? "card lead manual" : "card lead")" aria-labelledby="edit-title">
             <h1 id="edit-title">Popraw dane</h1>
             <p class="source"><a href="@Model.SourceLink" target="_blank" rel="noopener">Pokaż źródło w nowej karcie</a> Dodano @Model.IntakeLabel</p>
-            @if (Model.Item?.TypeRejection is { } rejection)
+            @if (Model.Item is null)
+            {
+                <p>Nie ma tu odczytanych danych do poprawienia. Wydarzenia i płatności możesz dodać ręcznie.</p>
+            }
+            else
+            {
+            @if (Model.Item.TypeRejection is { } rejection)
             {
                 <p class="type-rejected" id="type-rejected"><strong>Typ odrzucony</strong> @rejection</p>
             }
@@ -90,80 +98,34 @@
             </div>
             <partial name="_EditField" model='Model.Field("title", "Tytuł", rows: 2)' />
             <partial name="_EditField" model='Model.Field("summary", "Podsumowanie", rows: 4)' />
+            }
           </section>
 
-          <section class="card under item-events" aria-labelledby="events-label">
+          <section class="card under item-events" aria-labelledby="events-label" data-draft="event">
             <h2 class="label" id="events-label">Wydarzenia</h2>
-            @if (Model.Events.Count == 0)
+            <p class="none" hidden="@(Model.Events.Count > 0)">Brak wydarzeń.</p>
+            <p class="hint" id="events-hint" hidden="@(!Model.Events.Any(row => !row.Removed))">Datę wpisz jak 19.01.2027, a godzinę jak 10:30. Godzina może zostać pusta.</p>
+            @foreach (var (index, row) in Model.Events.Index())
             {
-                <p class="none">Nie znaleziono wydarzeń.</p>
+                <partial name="_EditRow" model='(Model, "event", row.Key, index + 1, row.Removed, row.Existing, (Payment?)null)' />
             }
-            else
-            {
-                <p class="hint" id="events-hint">Datę wpisz jak 19.01.2027, a godzinę jak 10:30. Godzina może zostać pusta.</p>
-            }
-            @foreach (var (index, entry) in Model.Events.Index())
-            {
-                var key = ItemEditModel.Entry("event", index);
-                var dateHint = entry.DateReason is null ? "events-hint" : $"events-hint {key}-doubt";
-                <fieldset class="entry">
-                  <legend>Wydarzenie @(index + 1)</legend>
-                  <input type="hidden" name="@(key)-id" value="@Model.Value(key + "-id")">
-                  @if (entry.DateReason is { } reason)
-                  {
-                      <p class="doubt" id="@(key)-doubt"><span class="uncertain">Niepewna data</span> @reason</p>
-                  }
-                  <div class="entry-fields">
-                    <partial name="_EditField" model='Model.Field(key + "-name", "Nazwa", css: "wide")' />
-                    <partial name="_EditField" model='Model.Field(key + "-date", "Data", dateHint, "date-field")' />
-                    <partial name="_EditField" model='Model.Field(key + "-time", "Godzina", "events-hint")' />
-                  </div>
-                </fieldset>
-            }
+            <button class="add" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Dodaj wydarzenie</button>
           </section>
 
-          <section class="card under item-payments" aria-labelledby="payments-label">
+          <section class="card under item-payments" aria-labelledby="payments-label" data-draft="payment">
             <h2 class="label" id="payments-label">Płatności</h2>
-            @if (Model.Payments.Count == 0)
+            <p class="none" hidden="@(Model.Payments.Count > 0)">Brak płatności.</p>
+            <p class="hint" id="payments-hint" hidden="@(!Model.Payments.Any(row => !row.Removed))">Grosze wpisz po przecinku lub kropce, a walutę trzema wielkimi literami, na przykład PLN.</p>
+            @foreach (var (index, row) in Model.Payments.Index())
             {
-                <p class="none">Nie znaleziono płatności.</p>
+                <partial name="_EditRow" model='(Model, "payment", row.Key, index + 1, row.Removed, (CalendarEvent?)null, row.Existing)' />
             }
-            else
-            {
-                <p class="hint" id="payments-hint">Grosze wpisz po przecinku lub kropce, a walutę trzema wielkimi literami, na przykład PLN.</p>
-            }
-            @foreach (var (index, payment) in Model.Payments.Index())
-            {
-                var key = ItemEditModel.Entry("payment", index);
-                var paid = payment.IsPaid ? $" {key}-paid" : "";
-                var dateHint = paid.TrimStart() + (payment.DateReason is null ? "" : $" {key}-date-doubt");
-                var amountHint = "payments-hint" + paid + (payment.AmountReason is null ? "" : $" {key}-amount-doubt");
-                <fieldset class="entry">
-                  <legend>Płatność @(index + 1)</legend>
-                  <input type="hidden" name="@(key)-id" value="@Model.Value(key + "-id")">
-                  @if (payment.IsPaid)
-                  {
-                      <p class="paid" id="@(key)-paid"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4L18 8"/></svg><span><strong>Zapłacone.</strong> Zmiana terminu, kwoty lub waluty cofnie to oznaczenie.</span></p>
-                  }
-                  @if (payment.DateReason is { } dateReason)
-                  {
-                      <p class="doubt" id="@(key)-date-doubt"><span class="uncertain">Niepewna data</span> @dateReason</p>
-                  }
-                  @if (payment.AmountReason is { } amountReason)
-                  {
-                      <p class="doubt" id="@(key)-amount-doubt"><span class="uncertain">Niepewna kwota</span> @amountReason</p>
-                  }
-                  <div class="entry-fields">
-                    <partial name="_EditField" model='Model.Field(key + "-name", "Nazwa", css: "wide")' />
-                    <partial name="_EditField" model='Model.Field(key + "-date", "Termin", dateHint.Length == 0 ? null : dateHint, "wide due-field")' />
-                    <partial name="_EditField" model='Model.Field(key + "-amount", "Kwota", amountHint, money: true)' />
-                    <partial name="_EditField" model='Model.Field(key + "-currency", "Waluta", amountHint)' />
-                  </div>
-                </fieldset>
-            }
+            <button class="add" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Dodaj płatność</button>
           </section>
         </div>
 
+        @if (Model.Item is not null)
+        {
         <div class="side">
           <section class="card facts" aria-labelledby="facts-label">
             <h2 class="card-title" id="facts-label">Odczytane dane</h2>
@@ -226,6 +188,7 @@
             </section>
           </section>
         </div>
+        }
       </div>
 
       <div class="card save">
@@ -239,6 +202,8 @@
         </div>
       </div>
     </form>
+    <template id="event-template"><partial name="_EditRow" model='(Model, "event", "event-slot", 0, false, (CalendarEvent?)null, (Payment?)null)' /></template>
+    <template id="payment-template"><partial name="_EditRow" model='(Model, "payment", "payment-slot", 0, false, (CalendarEvent?)null, (Payment?)null)' /></template>
   </main>
 </div>
 </body>
