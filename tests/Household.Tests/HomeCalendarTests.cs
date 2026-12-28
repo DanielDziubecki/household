@@ -308,7 +308,7 @@ public sealed class HomeCalendarTests : IAsyncLifetime
     {
         private readonly Queue<InventedEvent[]> _sources = new(sources);
 
-        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, CancellationToken cancellationToken)
+        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, TypeCatalog catalog, CancellationToken cancellationToken)
         {
             var events = _sources.Dequeue();
             return Task.FromResult(new ExtractionResult(SourceStatus.Succeeded, new ExtractedItem(null, null, events[0].Title, null,

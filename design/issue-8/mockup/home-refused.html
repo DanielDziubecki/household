@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="untyped.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2026-12-29">wtorek, 29 grudnia 2026</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="#week">Kalendarz</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="card untyped" id="untyped" aria-labelledby="untyped-label">
+      <h2 class="card-title" id="untyped-label">Wybierz typ</h2>
+
+      <article class="untyped-item" aria-labelledby="item-1">
+        <div>
+          <p class="marks"><span class="type-none">Bez typu</span></p>
+          <h3 id="item-1">Szczepienie Mruczka</h3>
+          <p class="counts">Wydarzenia: 1. Płatności: 0.</p>
+          <p class="source"><a href="#untyped">Szczegóły<span class="vh">: Szczepienie Mruczka</span></a> <a href="source.svg">Pokaż źródło<span class="vh">: Szczepienie Mruczka</span></a> Dodano 28 grudnia, 17:40</p>
+        </div>
+        <div class="suggestion">
+          <p class="label">Propozycja nowego typu</p>
+          <p class="type-name">Opieka nad zwierzętami</p>
+          <p class="type-about">Leczenie, szczepienia i codzienna opieka nad zwierzętami w domu.</p>
+          <div class="choices">
+            <form class="accept" action="home-approved.html"><button class="button button-main" type="submit">Zaakceptuj typ<span class="vh">: Opieka nad zwierzętami</span></button></form>
+            <details name="type-1" open>
+              <summary>Popraw</summary>
+              <form class="fields" action="home-approved.html">
+                <p class="vh" role="alert">Nie dodano typu. Popraw zaznaczone pola.</p>
+                <div class="field">
+                  <label for="name-1">Nazwa typu</label>
+                  <input id="name-1" name="name" value="Zwierzęta domowe" autocomplete="off" aria-invalid="true" aria-describedby="name-1-wrong">
+                  <p class="wrong" id="name-1-wrong"><strong>Nie dodano typu</strong> Typ „Zwierzęta domowe” już istnieje. Zmień nazwę albo wybierz ten typ z listy.</p>
+                </div>
+                <div class="field">
+                  <label for="about-1">Krótki opis</label>
+                  <textarea id="about-1" name="description" rows="3" aria-invalid="true" aria-describedby="about-1-wrong"></textarea>
+                  <p class="wrong" id="about-1-wrong">Wpisz krótki opis. Pomaga rozpoznać ten typ w kolejnych dokumentach.</p>
+                </div>
+                <button class="button button-main" type="submit">Zapisz i przypisz typ</button>
+              </form>
+            </details>
+            <details name="type-1">
+              <summary>Wybierz istniejący typ</summary>
+              <form class="fields" action="home-approved.html">
+                <div class="field"><label for="pick-1">Istniejący typ</label>
+                <select id="pick-1" name="type"><option value="">Wybierz z listy</option><option>Zdrowie</option><option>Zwierzęta domowe</option></select></div>
+                <button class="button button-main" type="submit">Przypisz wybrany typ</button>
+              </form>
+            </details>
+          </div>
+        </div>
+      </article>
+
+      <article class="untyped-item" aria-labelledby="item-2">
+        <div>
+          <p class="marks"><span class="type-none">Bez typu</span></p>
+          <h3 id="item-2">Bez tytułu</h3>
+          <p class="counts">Wydarzenia: 0. Płatności: 1.</p>
+          <p class="source"><a href="#untyped">Szczegóły<span class="vh">: Bez tytułu</span></a> <a href="source.svg">Pokaż źródło<span class="vh">: Bez tytułu</span></a> Dodano 26 grudnia, 13:05</p>
+        </div>
+        <div class="suggestion">
+          <p class="label">Propozycja nowego typu</p>
+          <p class="type-name absent">Brak propozycji</p>
+          <p class="type-about">Model nie podał nazwy i opisu, których można użyć. Wpisz własny typ albo wybierz istniejący.</p>
+          <div class="choices">
+            <details name="type-2">
+              <summary>Wpisz typ</summary>
+              <form class="fields" action="home-approved.html">
+                <div class="field"><label for="name-2">Nazwa typu</label><input id="name-2" name="name" autocomplete="off"></div>
+                <div class="field"><label for="about-2">Krótki opis</label><textarea id="about-2" name="description" rows="3"></textarea></div>
+                <button class="button button-main" type="submit">Zapisz i przypisz typ</button>
+              </form>
+            </details>
+            <details name="type-2">
+              <summary>Wybierz istniejący typ</summary>
+              <form class="fields" action="home-approved.html">
+                <div class="field"><label for="pick-2">Istniejący typ</label>
+                <select id="pick-2" name="type"><option value="">Wybierz z listy</option><option>Rachunki i płatności</option><option>Zwierzęta domowe</option></select></div>
+                <button class="button button-main" type="submit">Przypisz wybrany typ</button>
+              </form>
+            </details>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="card week" id="week" aria-labelledby="week-label">
+      <div class="week-head">
+        <h2 class="card-title" id="week-label">Najbliższe 7 dni</h2>
+        <p class="range">29 grudnia – 4 stycznia</p>
+      </div>
+      <div class="lead">
+        <h3>Dentysta Oli, kontrola</h3>
+        <p class="when"><time datetime="2026-12-29T17:30">wtorek, 29 grudnia <span>17:30</span></time></p>
+        <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Dentysta Oli, kontrola</span></a> Dodano 3 grudnia, 19:42</p>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="untyped.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2026-12-29">wtorek, 29 grudnia 2026</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="#week">Kalendarz</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="notice" role="status">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
+      <div>
+        <h2>Przypisano typ: Zwierzęta domowe</h2>
+        <p>Kurs posłuszeństwa dla Figi</p>
+        <p>Nowy typ jest na liście i będzie używany przy kolejnych dokumentach.</p>
+        <a href="#week">Zobacz odczytane dane</a>
+      </div>
+    </div>
+
+    <section class="card week" id="week" aria-labelledby="week-label">
+      <div class="week-head">
+        <h2 class="card-title" id="week-label">Najbliższe 7 dni</h2>
+        <p class="range">29 grudnia – 4 stycznia</p>
+      </div>
+      <div class="lead">
+        <h3>Dentysta Oli, kontrola</h3>
+        <p class="when"><time datetime="2026-12-29T17:30">wtorek, 29 grudnia <span>17:30</span></time></p>
+        <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Dentysta Oli, kontrola</span></a> Dodano 3 grudnia, 19:42</p>
+      </div>
+      <ul>
+        <li class="row">
+          <p class="day">4 stycznia <span>2027</span></p>
+          <div>
+            <h3>Badania kontrolne Kuby</h3>
+            <p class="time"><time datetime="2027-01-04T08:15">poniedziałek, 08:15</time></p>
+            <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Badania kontrolne Kuby</span></a> Dodano 19 grudnia, 12:48</p>
+          </div>
+        </li>
+      </ul>
+    </section>
+  </main>
+</div>
+</body>
+</html>

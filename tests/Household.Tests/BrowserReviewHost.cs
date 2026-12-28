@@ -17,11 +17,11 @@ internal static class BrowserReviewHost
         _ => ConsoleRunner.Run(args),
     };
 
-    internal static IntakeHost Create(string connectionString, SourceStatus outcome, TimeProvider? clock = null)
+    internal static IntakeHost Create(string connectionString, SourceStatus outcome, TimeProvider? clock = null, bool untyped = false)
     {
         var host = new IntakeHost(connectionString, services =>
         {
-            services.AddSingleton<IEventExtractor>(new ReviewExtractor(outcome));
+            services.AddSingleton<IEventExtractor>(new ReviewExtractor(outcome, untyped));
             if (clock is not null)
             {
                 services.AddSingleton(clock);
@@ -35,7 +35,7 @@ internal static class BrowserReviewHost
     {
         var status = scenario switch
         {
-            "success" => SourceStatus.Succeeded,
+            "success" or "untyped" => SourceStatus.Succeeded,
             "missing-key" => SourceStatus.MissingKey,
             "no-route" => SourceStatus.NoEligibleRoute,
             "invalid" => SourceStatus.InvalidOutput,
@@ -44,7 +44,7 @@ internal static class BrowserReviewHost
         };
         if (status == SourceStatus.Pending)
         {
-            Console.Error.WriteLine("Use success, missing-key, no-route, invalid, or uncertain.");
+            Console.Error.WriteLine("Use success, untyped, missing-key, no-route, invalid, or uncertain.");
             return 2;
         }
 
@@ -55,7 +55,7 @@ internal static class BrowserReviewHost
         {
             await using var database = new PostgresFixture();
             await database.InitializeAsync();
-            await using var host = Create(database.ConnectionString, status);
+            await using var host = Create(database.ConnectionString, status, untyped: scenario == "untyped");
             using var client = host.CreateClient();
             Console.WriteLine($"Open {client.BaseAddress} for the '{scenario}' browser review. Press Ctrl+C to stop.");
             await Task.Delay(Timeout.InfiniteTimeSpan, stop.Token);
@@ -71,11 +71,15 @@ internal static class BrowserReviewHost
         return 0;
     }
 
-    private sealed class ReviewExtractor(SourceStatus outcome) : IEventExtractor
+    private sealed class ReviewExtractor(SourceStatus outcome, bool untyped) : IEventExtractor
     {
-        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, CancellationToken cancellationToken) =>
+        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, TypeCatalog catalog, CancellationToken cancellationToken) =>
             Task.FromResult<ExtractionResult>(outcome switch
             {
+                SourceStatus.Succeeded when untyped => new(outcome, new ExtractedItem(null, null, "Kurs posłuszeństwa dla Figi", null, [], [], [],
+                    [new("Pierwsze zajęcia z Figą", intakeDay.AddDays(11), new TimeOnly(10, 0), null)],
+                    [new("Wpłata za kurs", intakeDay.AddDays(3), null, 240, "PLN", null)],
+                    TypeSuggestion: new ItemType("Zwierzęta domowe", "Wizyty u weterynarza, szczepienia, szkolenia i wydatki na domowe zwierzęta."))),
                 SourceStatus.Succeeded => new(outcome, new ExtractedItem("Szkoła i przedszkole", null, "Wymyślone zebranie w szkole",
                     "Zebranie i wyjazd klasy. Wpłaty w dwóch ratach.", ["Ola Próbna"], [new("Data zebrania", intakeDay.AddDays(1), null, null)],
                     [new("Cały wyjazd", 1284, "PLN", null)],

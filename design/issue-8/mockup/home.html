@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="untyped.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2026-12-29">wtorek, 29 grudnia 2026</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="#intake">Dodaj</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="notice" role="status">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
+      <div>
+        <h2>Zapisano: Kurs posłuszeństwa dla Figi</h2>
+        <p>Typ: Bez typu. Wydarzenia: 1. Płatności: 1.</p>
+        <a href="#untyped">Zobacz odczytane dane</a>
+        <a href="#event-new">Przejdź do wydarzenia</a>
+      </div>
+    </div>
+
+    <section class="card untyped" id="untyped" aria-labelledby="untyped-label">
+      <h2 class="card-title" id="untyped-label">Wybierz typ</h2>
+      <article class="untyped-item" aria-labelledby="item-1">
+        <div>
+          <p class="marks"><span class="type-none">Bez typu</span> <span class="new">Nowe</span></p>
+          <h3 id="item-1">Kurs posłuszeństwa dla Figi</h3>
+          <p class="counts">Wydarzenia: 1. Płatności: 1.</p>
+          <p class="source"><a href="#untyped">Szczegóły<span class="vh">: Kurs posłuszeństwa dla Figi</span></a> <a href="source.svg">Pokaż źródło<span class="vh">: Kurs posłuszeństwa dla Figi</span></a> Dodano 29 grudnia, 8:14</p>
+        </div>
+        <div class="suggestion">
+          <p class="label">Propozycja nowego typu</p>
+          <p class="type-name">Zwierzęta domowe</p>
+          <p class="type-about">Wizyty u weterynarza, szczepienia, szkolenia i wydatki na domowe zwierzęta.</p>
+          <div class="choices">
+            <form class="accept" action="home-approved.html"><button class="button button-main" type="submit">Zaakceptuj typ<span class="vh">: Zwierzęta domowe</span></button></form>
+            <details name="type-1">
+              <summary>Popraw</summary>
+              <form class="fields" action="home-approved.html">
+                <div class="field"><label for="name-1">Nazwa typu</label><input id="name-1" name="name" value="Zwierzęta domowe" autocomplete="off"></div>
+                <div class="field"><label for="about-1">Krótki opis</label><textarea id="about-1" name="description" rows="3">Wizyty u weterynarza, szczepienia, szkolenia i wydatki na domowe zwierzęta.</textarea></div>
+                <button class="button button-main" type="submit">Zapisz i przypisz typ</button>
+              </form>
+            </details>
+            <details name="type-1">
+              <summary>Wybierz istniejący typ</summary>
+              <form class="fields" action="home-approved.html">
+                <div class="field"><label for="pick-1">Istniejący typ</label>
+                <select id="pick-1" name="type"><option value="">Wybierz z listy</option><option>Rachunki i płatności</option><option>Umowy</option><option>Ubezpieczenia</option><option>Gwarancje i zakupy</option><option>Zdrowie</option><option>Szkoła i przedszkole</option><option>Samochód</option><option>Dom i naprawy</option><option>Urzędy i podatki</option><option>Podróże</option><option>Zdjęcia i pamiątki</option></select></div>
+                <button class="button button-main" type="submit">Przypisz wybrany typ</button>
+              </form>
+            </details>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <div class="home">
+      <div class="events">
+        <section class="card week" aria-labelledby="week-label">
+          <div class="week-head">
+            <h2 class="card-title" id="week-label">Najbliższe 7 dni</h2>
+            <p class="range">29 grudnia – 4 stycznia</p>
+          </div>
+          <div class="lead">
+            <h3>Dentysta Oli, kontrola</h3>
+            <p class="when"><time datetime="2026-12-29T17:30">wtorek, 29 grudnia <span>17:30</span></time></p>
+            <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Dentysta Oli, kontrola</span></a> Dodano 3 grudnia, 19:42</p>
+          </div>
+          <ul>
+            <li class="row">
+              <p class="day">4 stycznia <span>2027</span></p>
+              <div>
+                <h3>Badania kontrolne Kuby</h3>
+                <p class="time"><time datetime="2027-01-04T08:15">poniedziałek, 08:15</time></p>
+                <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Badania kontrolne Kuby</span></a> Dodano 19 grudnia, 12:48</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <section class="card month" id="month" aria-labelledby="month-label">
+          <div class="month-head">
+            <h2 id="month-label">Styczeń <span>2027</span></h2>
+            <nav class="month-nav" aria-label="Zmiana miesiąca">
+              <a href="#month" aria-label="Poprzedni miesiąc: grudzień 2026"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></a>
+              <a href="#month" aria-label="Następny miesiąc: luty 2027"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></a>
+            </nav>
+          </div>
+          <table class="days">
+            <caption class="vh">Dni miesiąca, linki prowadzą do wydarzeń na liście poniżej</caption>
+            <thead><tr><th scope="col" aria-label="poniedziałek">pn</th><th scope="col" aria-label="wtorek">wt</th><th scope="col" aria-label="środa">śr</th><th scope="col" aria-label="czwartek">cz</th><th scope="col" aria-label="piątek">pt</th><th scope="col" aria-label="sobota">sb</th><th scope="col" aria-label="niedziela">nd</th></tr></thead>
+            <tbody>
+              <tr><td></td><td></td><td></td><td></td><td class="soon"><span>1</span></td><td class="soon"><span>2</span></td><td class="soon"><span>3</span></td></tr>
+              <tr><td class="soon"><a href="#day-2027-01-04" aria-label="4 stycznia, pokaż wydarzenia">4</a></td><td><span>5</span></td><td><span>6</span></td><td><span>7</span></td><td><span>8</span></td><td><a href="#day-2027-01-09" aria-label="9 stycznia, pokaż wydarzenia">9</a></td><td><span>10</span></td></tr>
+              <tr><td><span>11</span></td><td><span>12</span></td><td><span>13</span></td><td><span>14</span></td><td><span>15</span></td><td><span>16</span></td><td><span>17</span></td></tr>
+              <tr><td><span>18</span></td><td><span>19</span></td><td><span>20</span></td><td><span>21</span></td><td><span>22</span></td><td><span>23</span></td><td><span>24</span></td></tr>
+              <tr><td><span>25</span></td><td><span>26</span></td><td><span>27</span></td><td><span>28</span></td><td><span>29</span></td><td><span>30</span></td><td><span>31</span></td></tr>
+            </tbody>
+          </table>
+          <p class="key">Najbliższe 7 dni</p>
+          <ul>
+            <li class="row">
+              <p class="day" id="day-2027-01-04">4 stycznia</p>
+              <div>
+                <h3>Badania kontrolne Kuby</h3>
+                <p class="time"><time datetime="2027-01-04T08:15">poniedziałek, 08:15</time></p>
+                <p class="source"><a href="source.svg">Pokaż źródło<span class="vh">: Badania kontrolne Kuby</span></a> Dodano 19 grudnia, 12:48</p>
+              </div>
+            </li>
+            <li class="row" id="event-new">
+              <p class="day" id="day-2027-01-09">9 stycznia</p>
+              <div>
+                <span class="new">Nowe</span>
+                <h3>Pierwsze zajęcia z Figą</h3>
+                <p class="time"><time datetime="2027-01-09T10:00">sobota, 10:00</time></p>
+                <p class="source"><a href="#untyped">Szczegóły<span class="vh">: Pierwsze zajęcia z Figą</span></a> <a href="source.svg">Pokaż źródło<span class="vh">: Pierwsze zajęcia z Figą</span></a> Dodano 29 grudnia, 8:14</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <div class="side">
+        <section class="card intake" id="intake" aria-labelledby="intake-label">
+          <h2 class="card-title" id="intake-label">Dodaj notatkę lub dokument</h2>
+          <form>
+            <div class="box">
+              <label class="note-label" for="note">Wpisz notatkę</label>
+              <textarea class="note-input" id="note" name="note" rows="3" placeholder="Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie"></textarea>
+              <p class="or">albo</p>
+              <div class="file">
+                <input type="file" id="file" name="file" aria-labelledby="file-prompt" aria-describedby="file-name file-limit">
+                <div class="file-face">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 17.5v-6M9.5 14l2.5-2.5 2.5 2.5"/></svg>
+                  <p id="file-prompt">Upuść tu PDF, zdjęcie lub zrzut ekranu</p>
+                  <span class="file-pick" aria-hidden="true">Wybierz plik</span>
+                  <p class="file-name" id="file-name">Nie wybrano pliku</p>
+                  <p class="file-name" id="file-limit">Do 10 MiB na plik i 20 megapikseli na zdjęcie, aby nie przeciążać aplikacji.</p>
+                </div>
+              </div>
+            </div>
+            <button class="button button-main" type="submit">Dodaj do kalendarza</button>
+          </form>
+          <p class="privacy">Oryginał zostaje w bazie na tym komputerze. Do odczytania trafia przez OpenRouter tylko do dostawcy, który nie przechowuje danych.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

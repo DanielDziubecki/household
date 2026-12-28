@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Household.Web.Pages;
 
-public sealed class IndexModel(HouseholdDbContext database, SourceStore sources, IEventExtractor extractor, TimeProvider clock) : PageModel
+public sealed class IndexModel(HouseholdDbContext database, SourceStore sources, ItemTypeStore types, IEventExtractor extractor, TimeProvider clock) : PageModel
 {
     public static Problem MixedIntakeProblem { get; } = new("Wybierz plik albo notatkę",
         "Naraz można dodać tylko jedno z nich. Nic nie zostało zapisane ani wysłane. Notatka jest nadal w polu: dodaj ją teraz albo ją usuń i wybierz plik ponownie.",
@@ -19,9 +19,60 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
     public Problem? Notice { get; private set; }
     public string? NoteText { get; private set; }
     public SavedItemNotice? SavedItem { get; private set; }
+    public AssignedTypeNotice? AssignedType { get; private set; }
+    public UntypedItems? Untyped { get; private set; }
 
-    public Task OnGetAsync(Guid? submitted, bool tooLarge, string? month, CancellationToken cancellationToken) =>
-        LoadHomeAsync(cancellationToken, month, submitted, tooLarge);
+    public async Task OnGetAsync(Guid? submitted, bool tooLarge, string? month, Guid? assigned, bool added, CancellationToken cancellationToken)
+    {
+        if (assigned is { } id)
+        {
+            AssignedType = await database.Items.Where(item => item.SourceId == id && item.TypeName != null)
+                .Select(item => new AssignedTypeNotice(id, item.TypeName ?? "", item.Title ?? "Bez tytułu", added)).SingleOrDefaultAsync(cancellationToken);
+        }
+        await LoadHomeAsync(cancellationToken, month, submitted, tooLarge);
+    }
+
+    public async Task<IActionResult> OnPostAcceptAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var suggestion = await database.TypeSuggestions.AsNoTracking().SingleOrDefaultAsync(item => item.SourceId == id, cancellationToken);
+        var catalog = await types.LoadCatalogAsync(cancellationToken);
+        // A refused suggestion already shows its reason on the item, so there is nothing more to say about it.
+        return suggestion is not null && catalog.NameProblem(suggestion.Name, "") is null && TypeCatalog.DescriptionProblem(suggestion.Description) is null &&
+            await types.ApproveAsync(id, new(suggestion.Name, suggestion.Description), cancellationToken)
+            ? Assigned(id, added: true)
+            : await RefuseTypeAsync(new(id), cancellationToken);
+    }
+
+    public async Task<IActionResult> OnPostApproveAsync(Guid id, string? name, string? description, CancellationToken cancellationToken)
+    {
+        const string advice = "Zmień nazwę albo wybierz ten typ z listy.";
+        var refused = new RefusedType(id, name ?? "", description ?? "",
+            (await types.LoadCatalogAsync(cancellationToken)).NameProblem(name, advice), TypeCatalog.DescriptionProblem(description));
+        if (refused is { NameProblem: null, DescriptionProblem: null })
+        {
+            if (await types.ApproveAsync(id, new(refused.Name ?? "", refused.Description ?? ""), cancellationToken))
+            {
+                return Assigned(id, added: true);
+            }
+            // Another approval took the name between the check and the save.
+            refused = refused with { NameProblem = (await types.LoadCatalogAsync(cancellationToken)).NameProblem(name, advice) };
+        }
+        return await RefuseTypeAsync(refused, cancellationToken);
+    }
+
+    public async Task<IActionResult> OnPostPickAsync(Guid id, string? type, CancellationToken cancellationToken) =>
+        type is not null && (await types.LoadCatalogAsync(cancellationToken)).Contains(type) && await types.AssignAsync(id, type, cancellationToken)
+            ? Assigned(id, added: false)
+            : await RefuseTypeAsync(new(id, ChoiceProblem: "Tego typu nie ma na liście. Wybierz inny."), cancellationToken);
+
+    private RedirectToPageResult Assigned(Guid id, bool added) => RedirectToPage(new { assigned = id, added = added ? "true" : null });
+
+    private async Task<IActionResult> RefuseTypeAsync(RefusedType refused, CancellationToken cancellationToken)
+    {
+        await LoadHomeAsync(cancellationToken, refused: refused);
+        // An item that already has a type (a second click, an old tab) has nothing left to decide: show the type it has.
+        return Untyped?.Items.Any(item => item.SourceId == refused.SourceId) == true ? Page() : Assigned(refused.SourceId, added: false);
+    }
 
     public async Task<IActionResult> OnPostAsync(IFormFile? file, string? note, CancellationToken cancellationToken)
     {
@@ -78,11 +129,16 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
 
     private async Task<IActionResult> ExtractAsync(StoredSource source, byte[] bytes, string mediaType, CancellationToken cancellationToken)
     {
-        var result = await extractor.ExtractAsync(bytes, mediaType, HomeCalendar.WarsawDay(source.IntakeAt), cancellationToken);
+        var result = await extractor.ExtractAsync(bytes, mediaType, HomeCalendar.WarsawDay(source.IntakeAt),
+            await types.LoadCatalogAsync(cancellationToken), cancellationToken);
         source.Status = result.Status;
         if (result.Item is { } item)
         {
             database.Items.Add(ItemFacts.From(source.Id, item));
+            if (item.TypeSuggestion is { } suggestion)
+            {
+                database.TypeSuggestions.Add(new(source.Id, suggestion.Name, suggestion.Description));
+            }
             database.Events.AddRange(item.Events.Select(fact => new CalendarEvent(Guid.NewGuid(), source.Id,
                 fact.Label, fact.Date, fact.Time, fact.DateReason)));
             database.Payments.AddRange(item.Payments.Select(fact => new Payment(Guid.NewGuid(), source.Id,
@@ -92,8 +148,19 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
         return RedirectToPage(new { submitted = source.Id });
     }
 
-    private async Task LoadHomeAsync(CancellationToken cancellationToken, string? month = null, Guid? submitted = null, bool tooLarge = false)
+    private async Task LoadHomeAsync(CancellationToken cancellationToken, string? month = null, Guid? submitted = null, bool tooLarge = false, RefusedType? refused = null)
     {
+        var untyped = await (from item in database.Items
+                             join source in database.Sources on item.SourceId equals source.Id
+                             where item.TypeName == null && item.TypeRejection == null
+                             orderby source.IntakeAt descending, source.Id
+                             select new UntypedItem(item.SourceId, item.Title, source.IntakeAt, source.Note != null,
+                                 database.Events.Count(e => e.SourceId == item.SourceId && e.Date != null),
+                                 database.Payments.Count(p => p.SourceId == item.SourceId && p.Date != null && p.Amount != null),
+                                 database.TypeSuggestions.Where(suggestion => suggestion.SourceId == item.SourceId)
+                                     .Select(suggestion => new ItemType(suggestion.Name, suggestion.Description)).SingleOrDefault())).ToListAsync(cancellationToken);
+        Untyped = new(untyped, await types.LoadCatalogAsync(cancellationToken), submitted, refused);
+
         var today = HomeCalendar.WarsawDay(clock.GetUtcNow());
         var items = await (from item in database.Events
                            join source in database.Sources on item.SourceId equals source.Id
