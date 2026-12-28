@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arkusz projektu: powiadomienia OpenRouter</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="home.css">
+</head>
+<body>
+<!-- Design sheet, not an app page. In the app one notice shows at a time, with role="alert".
+     The small labels above the notices exist only here. -->
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Powiadomienia</h1>
+      <p class="today">Arkusz projektu, nie strona aplikacji</p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+
+  <main class="sheet">
+    <div class="case">
+      <p class="tag">Nowe: błąd 401</p>
+      <div class="notice problem">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 15.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0z M11.3 12.2l8.2-8.2M16 7.5l3 3M16.5 16l4 4M20.5 16l-4 4"/></svg>
+        <div>
+          <h2>OpenRouter odrzucił klucz</h2>
+          <p class="outcome">Nie dodano wydarzenia.</p>
+          <p>Sprawdź klucz OpenRouter w lokalnej konfiguracji.</p>
+          <a href="source.svg">Pokaż zapisany plik</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="case">
+      <p class="tag">Nowe: błąd 402</p>
+      <div class="notice problem">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z M3 10h18M6.5 14.5h4"/></svg>
+        <div>
+          <h2>Brakuje środków w OpenRouter</h2>
+          <p class="outcome">Nie dodano wydarzenia.</p>
+          <p>Doładuj saldo w OpenRouter.</p>
+          <a href="source.svg">Pokaż zapisany plik</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="case">
+      <p class="tag">Nowe: błąd 429</p>
+      <div class="notice problem">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 18a9 9 0 1 1 15 0 M12 13l4-4"/></svg>
+        <div>
+          <h2>Przekroczono limit zapytań do OpenRouter</h2>
+          <p class="outcome">Nie dodano wydarzenia.</p>
+          <p>Spróbuj później.</p>
+          <a href="source.svg">Pokaż zapisany plik</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="case">
+      <p class="tag">Nowe: przekroczony czas</p>
+      <div class="notice problem">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M12 7v5l3.5 2"/></svg>
+        <div>
+          <h2>Upłynął czas oczekiwania na odpowiedź OpenRouter</h2>
+          <p class="outcome">Nie dodano wydarzenia.</p>
+          <p>Spróbuj później.</p>
+          <a href="source.svg">Pokaż zapisany plik</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="case">
+      <p class="tag">Nowe: brak połączenia</p>
+      <div class="notice problem">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9.5a14 14 0 0 1 19 0 M6 13.2a9 9 0 0 1 12 0 M9.3 16.6a4.2 4.2 0 0 1 5.4 0 M12 20v.1 M4 3.5l16 17"/></svg>
+        <div>
+          <h2>Nie udało się połączyć z OpenRouter</h2>
+          <p class="outcome">Nie dodano wydarzenia.</p>
+          <p>Sprawdź połączenie z internetem i spróbuj później.</p>
+          <a href="source.svg">Pokaż zapisany plik</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Existing notice, for comparison with 401. Do not change it. -->
+    <div class="case">
+      <p class="tag">Bez zmian, do porównania: brak klucza</p>
+      <div class="notice problem">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 15.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0z M11.3 12.2l8.2-8.2M16 7.5l3 3"/></svg>
+        <div>
+          <h2>Brakuje klucza OpenRouter</h2>
+          <p class="outcome">Nie dodano wydarzenia.</p>
+          <p>Plik jest zapisany, ale bez klucza aplikacja nie może go odczytać. Dodaj klucz w lokalnej konfiguracji według README, uruchom aplikację ponownie i prześlij plik jeszcze raz.</p>
+          <a href="source.svg">Pokaż zapisany plik</a>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>
