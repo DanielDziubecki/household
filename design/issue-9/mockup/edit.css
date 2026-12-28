@@ -1,0 +1,97 @@
+/* New in #9: add to item.css. The edit form keeps the item page's cards and order. */
+
+/* Item page: the way into the form, beside the source link */
+.edit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: var(--space-touch);
+  padding: 0 var(--space-m);
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+  text-decoration: none;
+}
+.edit-link:hover { background: var(--color-ink); color: var(--color-white); }
+.edit-link .icon { width: var(--space-l); height: var(--space-l); }
+
+/* The form's heading sits at the top of the lead card, without a type pill above it */
+.edit .lead h1 { margin: 0 0 var(--space-xs); }
+.edit .lead .source { margin-bottom: var(--space-l); }
+
+/* Fields */
+.field { min-width: 0; }
+.field label { display: block; margin-bottom: var(--space-xs); font-weight: var(--font-weight-medium); }
+.field input, .field textarea, .field select {
+  display: block;
+  width: 100%;
+  min-height: calc(var(--space-touch) + var(--space-s));
+  padding: var(--space-s) var(--space-m);
+  border: 1px solid var(--color-ink-soft);
+  border-radius: calc(var(--radius-control) - var(--space-s));
+  background: var(--color-white);
+  color: var(--color-ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  scroll-margin-top: var(--space-xxl);
+}
+.field textarea { resize: vertical; }
+.field [aria-invalid="true"] { border: 2px solid var(--color-ink); }
+.lead .field + .field, .lead .type-rejected + .field { margin-top: var(--space-m); }
+.field .title-input { font-size: var(--font-size-title); line-height: var(--line-height-tight); }
+.hint { margin-top: var(--space-xs); color: var(--color-ink-soft); font-size: var(--font-size-small); }
+
+/* One entry: a legend, then its fields. Short values (time, currency) share one narrow column. */
+.entry { min-width: 0; margin-top: var(--space-l); border: 0; }
+.entry + .entry { padding-top: var(--space-l); border-top: 1px solid var(--color-tint); }
+.entry legend { float: left; width: 100%; padding: 0; font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
+.entry legend + * { clear: both; }
+.entry-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--space-date);
+  gap: var(--space-m);
+  padding-top: var(--space-s);
+}
+.entry-fields > .wide, .entry-fields > .wrong { grid-column: 1 / -1; }
+.item-events .entry legend, .item-payments .entry legend { font-size: var(--font-size-title); line-height: var(--line-height-tight); }
+
+/* Why the value is missing, read before the empty field */
+.doubt { padding-top: var(--space-s); overflow-wrap: anywhere; }
+.doubt .uncertain { margin: 0 var(--space-xs) 0 0; }
+
+/* A paid payment says what a change would undo */
+.paid { display: flex; gap: var(--space-s); padding-top: var(--space-s); }
+.paid .icon { width: var(--space-l); height: var(--space-l); }
+.paid strong { font-weight: var(--font-weight-semibold); }
+
+/* What is wrong with a field: text on yellow, right under it */
+.wrong {
+  padding: var(--space-s) var(--space-m);
+  border-radius: calc(var(--radius-control) - var(--space-s));
+  background: var(--color-attention);
+  overflow-wrap: anywhere;
+}
+.field .wrong { margin-top: var(--space-s); }
+
+/* Saving: one decision for the whole form */
+.save { display: grid; gap: var(--space-m); margin-top: var(--space-l); }
+.save-title { font-size: var(--font-size-title); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); }
+.save-text p + p { margin-top: var(--space-xs); color: var(--color-ink-soft); }
+.save-actions { display: grid; gap: var(--space-s); }
+.cancel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--space-touch);
+  padding: 0 var(--space-l);
+  border-radius: var(--radius-pill);
+  font-weight: var(--font-weight-medium);
+}
+
+@media (min-width: 60rem) {
+  .item-events .entry-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--space-date); }
+  .item-payments .entry-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--space-date); }
+  .item-payments .entry-fields > .due-field { grid-column: auto; }
+  .item-events .entry-fields > .date-field { grid-column: 1 / 3; }
+  .save { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: var(--space-l) var(--space-xl); }
+  .save-actions { grid-auto-flow: column; }
+}
