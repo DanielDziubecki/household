@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bez tytułu – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="draft.css">
+</head>
+<body>
+<div class="page reading">
+  <header class="top">
+    <div class="controls">
+      <a class="back" href="item-unread.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Dzisiaj</a>
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+  <main>
+    <section class="notice problem" aria-labelledby="notice-title">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>
+      <div>
+        <h2 id="notice-title">Nie udało się odczytać tego PDF-a</h2>
+        <p>Plik jest zapisany, ale nie ma z niego żadnych odczytanych danych.</p>
+      </div>
+    </section>
+    <div class="events">
+      <section class="card lead unread" aria-labelledby="item-title">
+        <p class="type type-none">Bez typu</p>
+        <h1 id="item-title">Bez tytułu</h1>
+        <p class="meta">Plik, dodano <time datetime="2026-12-27T20:10">27 grudnia, 20:10</time></p>
+        <a class="button button-main" href="source.svg">Pokaż źródło</a>
+        <a class="button button-quiet" href="edit-unread.html">Popraw dane</a>
+      </section>
+
+      <section class="card under item-events" aria-labelledby="events-label">
+        <h2 class="label" id="events-label">Wydarzenia</h2>
+        <ul>
+          <li class="row">
+            <p class="day">14 stycznia 2027</p>
+            <div>
+              <h3>Przegląd kotła gazowego, serwisant potrzebuje dostępu do łazienki i piwnicy</h3>
+              <p class="time"><time datetime="2027-01-14T09:00">czwartek, 09:00</time></p>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <section class="card under item-payments" aria-labelledby="payments-label">
+        <h2 class="label" id="payments-label">Płatności</h2>
+        <ul>
+          <li class="row">
+            <p class="day">20 stycznia 2027</p>
+            <div>
+              <h3>Przegląd kotła</h3>
+              <p class="time"><time datetime="2027-01-20">środa</time></p>
+            </div>
+            <p class="amount">280,00&nbsp;zł</p>
+            <div class="state">
+              <p class="not-paid"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>Nie zapłacono</p>
+            </div>
+          </li>
+          <li class="row">
+            <p class="day unknown">Nie ustalono</p>
+            <div>
+              <span class="uncertain">Niepewna data</span>
+              <span class="uncertain">Niepewna kwota</span>
+              <h3>Wymiana uszczelki</h3>
+              <p class="reason">Nie odczytano daty.</p>
+              <p class="reason">Nie odczytano kwoty lub waluty.</p>
+              <p class="effect">Płatność niepotwierdzona.</p>
+            </div>
+            <p class="amount unknown">Nie ustalono</p>
+            <div class="state">
+              <p class="not-paid"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>Nie zapłacono</p>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,65 @@
+/* New in #47: add to the end of item.css. Adding and removing rows in Popraw dane. */
+
+/* A row's first line: its number, "Nowe" on a draft, and one action at the right edge */
+.edit .item-events .entry legend, .edit .item-payments .entry legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-s);
+  width: auto;
+  max-width: calc(100% - var(--space-xxl) - var(--space-m));
+  min-height: var(--space-touch);
+}
+.new {
+  padding: 0 var(--space-s);
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1px var(--color-ink-soft);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-text);
+}
+.row-action, .add {
+  min-height: var(--space-touch);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+.row-action:hover, .add:hover { background: var(--color-ink); color: var(--color-white); }
+.row-action { padding: 0 var(--space-m); font-size: var(--font-size-small); }
+.edit .entry > .row-action { float: right; clear: none; }
+.entry > .row-action ~ * { clear: both; }
+
+/* A saved row marked for removal: the fields fold away, the name stays readable */
+.removed-name { padding-top: var(--space-xs); color: var(--color-ink-soft); overflow-wrap: anywhere; }
+.removed-name del { color: var(--color-ink); }
+
+/* Adding: always the last thing in its card, also when the list is empty */
+.add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  width: 100%;
+  min-height: calc(var(--space-touch) + var(--space-s));
+  margin-top: var(--space-l);
+  padding: 0 var(--space-l) 0 var(--space-m);
+}
+.add .icon { width: var(--space-l); height: var(--space-l); }
+.none + .add { margin-top: var(--space-m); }
+
+/* An unread item: one reading-width column, and a second, quieter button on its page */
+.edit .manual .source { margin-bottom: var(--space-s); }
+.button-quiet { background: var(--color-tint); }
+.button-quiet:hover { background: var(--color-ink); color: var(--color-white); }
+.unread .button + .button { margin-top: var(--space-s); }
+
+@media (min-width: 60rem) {
+  .add { display: inline-flex; width: auto; }
+  .reading .under { padding-top: calc(var(--space-peek) + var(--space-l)); }
+  .reading .save { padding-top: var(--space-l); padding-bottom: var(--space-l); }
+  .unread .button + .button { margin-top: var(--space-l); margin-left: var(--space-s); }
+}
