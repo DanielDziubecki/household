@@ -1,0 +1,103 @@
+/* New in #8: items without a type, above the calendar on Home. Loaded after calendar.css. */
+.untyped { margin-bottom: var(--space-l); }
+
+/* One item: what was saved, then the decision about its type */
+.untyped-item { display: grid; gap: var(--space-l); padding-top: var(--space-l); }
+.untyped-item + .untyped-item { margin-top: var(--space-l); border-top: 1px solid var(--color-tint); }
+.untyped-item > * { min-width: 0; }
+
+.marks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-s); }
+.marks .new { margin: 0; }
+.type-none {
+  padding: var(--space-xs) var(--space-m);
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1px var(--color-ink-soft);
+  font-weight: var(--font-weight-semibold);
+}
+.untyped-item h3 {
+  margin: var(--space-m) 0 var(--space-s);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+.counts { color: var(--color-ink-soft); }
+
+/* The suggestion: the type's name is the largest text in the section */
+.suggestion { padding: var(--space-l); border-radius: var(--radius-control); background: var(--color-tint); }
+.type-name {
+  margin: var(--space-xs) 0 var(--space-s);
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+.type-name.absent { color: var(--color-ink-soft); font-size: var(--font-size-title); }
+.type-about { overflow-wrap: anywhere; }
+
+/* Why something can't be added: always visible text on yellow */
+.wrong {
+  margin-top: var(--space-m);
+  padding: var(--space-s) var(--space-m);
+  border-radius: calc(var(--radius-control) - var(--space-s));
+  background: var(--color-attention);
+  overflow-wrap: anywhere;
+}
+.wrong strong { display: block; font-weight: var(--font-weight-semibold); }
+
+/* Three ways to decide. An opened one takes the whole row and replaces "Zaakceptuj typ". */
+.choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-s); margin-top: var(--space-l); }
+.choices .accept { width: 100%; }
+.choices:has(> details[open]) > .accept { display: none; }
+.choices details[open] { width: 100%; }
+.choices summary, .rest > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: var(--space-touch);
+  font-weight: var(--font-weight-medium);
+  list-style: none;
+  cursor: pointer;
+}
+.choices summary { padding: 0 var(--space-m); border-radius: var(--radius-pill); background: var(--color-white); }
+.choices summary:hover { background: var(--color-ink); color: var(--color-white); }
+.choices summary::-webkit-details-marker, .rest > summary::-webkit-details-marker { display: none; }
+.choices summary::after, .rest > summary::after {
+  content: "";
+  width: var(--space-s);
+  height: var(--space-s);
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-25%) rotate(45deg);
+}
+.choices [open] > summary::after, .rest[open] > summary::after { transform: translateY(25%) rotate(225deg); }
+
+/* Fields */
+.fields { padding: var(--space-m) 0 var(--space-s); }
+.fields label { display: block; margin-bottom: var(--space-xs); font-weight: var(--font-weight-medium); }
+.fields input, .fields textarea, .fields select {
+  display: block;
+  width: 100%;
+  min-height: calc(var(--space-touch) + var(--space-s));
+  padding: var(--space-s) var(--space-m);
+  border: 1px solid var(--color-ink-soft);
+  border-radius: calc(var(--radius-control) - var(--space-s));
+  background: var(--color-white);
+  color: var(--color-ink);
+  font: inherit;
+}
+.fields textarea { resize: vertical; }
+.fields [aria-invalid="true"] { border: 2px solid var(--color-ink); }
+.fields .wrong { margin-top: var(--space-s); }
+.fields .field + .field, .fields .button { margin-top: var(--space-m); }
+
+/* More than two: the rest wait behind one line, so the calendar stays close */
+.rest { margin-top: var(--space-l); border-top: 1px solid var(--color-tint); }
+.rest > summary { margin-top: var(--space-s); }
+
+@media (min-width: 60rem) {
+  .untyped { padding: var(--space-xl); }
+  .untyped-item { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: var(--space-xl); align-items: start; }
+  .choices .accept { width: auto; }
+  .choices .accept .button, .fields .button { width: auto; }
+}
