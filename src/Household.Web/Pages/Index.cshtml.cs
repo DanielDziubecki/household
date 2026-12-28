@@ -156,7 +156,7 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
             "Natywny odczyt nie mógł przetworzyć tego pliku PDF. Przyczyna nie jest znana. Spróbuj ponownie później albo zmień model lub dostawcę w lokalnej konfiguracji.",
             "M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1", id),
         SourceStatus.InvalidOutput => new("Model zwrócił błędną odpowiedź",
-            "W odpowiedzi brakowało wymaganych danych albo były w niej błędne wartości, więc została odrzucona. " +
+            "Odpowiedź była niepełna albo miała nieprawidłową strukturę, więc została odrzucona. " +
             (mediaType is null ? "Treść notatki jest nadal w polu: dodaj ją jeszcze raz." : "Prześlij plik jeszcze raz."),
             "M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1", id),
         SourceStatus.Uncertain => new("Nie ma pewności co do wydarzenia",

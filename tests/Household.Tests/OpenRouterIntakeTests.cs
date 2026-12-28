@@ -328,6 +328,11 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         Assert.Single(transport.Requests);
         Assert.Contains(notice, home, StringComparison.Ordinal);
         Assert.DoesNotContain("Zapisano:", home, StringComparison.Ordinal);
+        if (fixture != "scan.pdf")
+        {
+            AssertBlamesTheReplyStructure(home);
+        }
+        await AssertNoFactsAsync(host, ct);
         var id = await AssertLinkOpensOriginalAsync(client, home, fixture is null ? "Pokaż zapisaną notatkę" : "Pokaż zapisany plik", fixture, ct);
         Assert.Equal(SourceStatus.InvalidOutput, (await ReadSourceAsync(host, id, ct)).Status);
         AssertContainsNoEvent(await client.GetStringAsync(new Uri("/", UriKind.Relative), ct));
@@ -346,8 +351,8 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
     [InlineData("pdf-malformed", "Nie udało się odczytać tego PDF-a", SourceStatus.InvalidOutput, true)]
     [InlineData("pdf-restricted-unexplained", "Nie udało się odczytać tego PDF-a", SourceStatus.InvalidOutput, true)]
     [InlineData("malformed", "Model zwrócił błędną odpowiedź", SourceStatus.InvalidOutput, true)]
-    [InlineData("invalid-date", "Model zwrócił błędną odpowiedź", SourceStatus.InvalidOutput, true)]
-    [InlineData("invalid-time", "Model zwrócił błędną odpowiedź", SourceStatus.InvalidOutput, true)]
+    [InlineData("missing-field", "Model zwrócił błędną odpowiedź", SourceStatus.InvalidOutput, true)]
+    [InlineData("unknown-field", "Model zwrócił błędną odpowiedź", SourceStatus.InvalidOutput, true)]
     public async Task FailedExtractionExplainsOutcomeAndKeepsSourceWithoutSavingEvent(string scenario, string title, SourceStatus status, bool outbound)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -386,8 +391,12 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
                     Content = new StringContent("""{"error":{"code":400,"message":"Provider returned error"}}"""),
                 },
                 "malformed" or "pdf-malformed" => ModelResponse("{ " + ResponseMarker),
-                "invalid-date" => EventResponse("2026-02-31", "10:00"),
-                "invalid-time" => EventResponse("2026-02-28", "24:00"),
+                "missing-field" => ModelResponse(ItemWithEvent(ResponseMarker, "2026-02-28", "10:00").Replace("\"payments\":[]",
+                    """
+                    "payments":[{"label":"Składka","date":"2026-02-28","dateReason":null,"currency":"PLN","amountReason":null}]
+                    """, StringComparison.Ordinal)),
+                "unknown-field" => ModelResponse(ItemWithEvent(ResponseMarker, "2026-02-28", "10:00").Replace("\"summary\":null",
+                    "\"summary\":null,\"mood\":null", StringComparison.Ordinal)),
                 _ => throw new InvalidOperationException("Unexpected request for a keyless upload."),
             };
         });
@@ -410,6 +419,11 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
                 Assert.DoesNotContain(blame, alert, StringComparison.OrdinalIgnoreCase);
             }
         }
+        if (!isPdf && status == SourceStatus.InvalidOutput)
+        {
+            AssertBlamesTheReplyStructure(visible);
+        }
+        await AssertNoFactsAsync(host, ct);
         var id = HomeClient.SourceId(home);
         await AssertOriginalAsync(client, id, bytes, isPdf ? "application/pdf" : "image/png", ct);
         Assert.Equal(status, (await ReadSourceAsync(host, id, ct)).Status);
@@ -422,6 +436,44 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         {
             Assert.Empty(transport.Requests);
         }
+        AssertPrivate(logs, bytes, transport);
+    }
+
+    [Theory]
+    [InlineData("2026-02-31", "10:00", "Model podał nieprawidłową datę.", false)]
+    [InlineData("2026-02-28", "24:00", "Model podał nieprawidłową godzinę.", true)]
+    public async Task BadlyFormattedDateOrTimeIsUncertainAndKeepsTheRestOfTheReply(string date, string time, string reason, bool isInCalendar)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct);
+        var logs = new CaptureLogs();
+        using var transport = new RouterTransport(_ => EventResponse(date, time));
+        using var host = RouterHost(transport, new ControlledClock(new DateTimeOffset(2026, 2, 25, 10, 0, 0, TimeSpan.Zero)), logs);
+        using var client = host.CreateClient();
+
+        var home = WebUtility.HtmlDecode(HomeClient.WithoutIntakeTemplate(await HomeClient.UploadAsync(client, bytes, FilenameMarker, ct)));
+
+        Assert.Contains("Część danych jest niepewna", home, StringComparison.Ordinal);
+        Assert.DoesNotContain("Model zwrócił błędną odpowiedź", home, StringComparison.Ordinal);
+        Assert.DoesNotContain("2026-02-31", home, StringComparison.Ordinal);
+        Assert.DoesNotContain("24:00", home, StringComparison.Ordinal);
+        if (isInCalendar)
+        {
+            Assert.Matches("<time datetime=\"2026-02-28\">[^/]*bez podanej godziny", home);
+        }
+        else
+        {
+            AssertContainsNoEvent(home);
+        }
+        var link = Regex.Match(home, "href=\"(/items/[0-9a-f-]{36})\"", RegexOptions.None, TimeSpan.FromSeconds(1));
+        Assert.True(link.Success);
+        var detail = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(link.Groups[1].Value, UriKind.Relative), ct));
+        Assert.Contains(ResponseMarker, detail, StringComparison.Ordinal);
+        Assert.Contains(reason, detail, StringComparison.Ordinal);
+        var id = HomeClient.SourceId(detail);
+        await AssertOriginalAsync(client, id, bytes, "image/png", ct);
+        Assert.Equal(SourceStatus.Uncertain, (await ReadSourceAsync(host, id, ct)).Status);
+        Assert.Single(transport.Requests);
         AssertPrivate(logs, bytes, transport);
     }
 
@@ -558,6 +610,22 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
     {
         using var scope = host.Services.CreateScope();
         return Assert.IsType<StoredSource>(await scope.ServiceProvider.GetRequiredService<SourceStore>().FindAsync(id, ct));
+    }
+
+    private static void AssertBlamesTheReplyStructure(string home)
+    {
+        var text = WebUtility.HtmlDecode(home);
+        Assert.Contains("Odpowiedź była niepełna albo miała nieprawidłową strukturę, więc została odrzucona.", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("błędne wartości", text, StringComparison.Ordinal);
+    }
+
+    private static async Task AssertNoFactsAsync(IntakeHost host, CancellationToken ct)
+    {
+        using var scope = host.Services.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
+        Assert.False(await database.Items.AnyAsync(ct));
+        Assert.False(await database.Events.AnyAsync(ct));
+        Assert.False(await database.Payments.AnyAsync(ct));
     }
 
     private static void AssertContainsNoEvent(string home) => Assert.DoesNotContain("Pokaż źródło", WebUtility.HtmlDecode(home), StringComparison.Ordinal);

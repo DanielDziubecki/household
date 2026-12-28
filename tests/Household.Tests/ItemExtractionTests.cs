@@ -330,6 +330,236 @@ public sealed class ItemExtractionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task EventWithAnImpossibleDateIsUncertainWhileTheValidEventStaysInTheCalendar()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Reply("""
+            "events": [
+              { "label": "Przegląd kotła", "date": "2026-02-31", "time": "10:00", "dateReason": null },
+              { "label": "Wizyta kominiarza", "date": "2026-01-19", "time": "09:00", "dateReason": null }
+            ]
+            """));
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+
+        var (home, detail) = await SubmitUncertainAsync(client, ct);
+
+        Assert.Contains("<h3>Wizyta kominiarza</h3>", MonthSection(home), StringComparison.Ordinal);
+        Assert.DoesNotContain("Przegląd kotła", home, StringComparison.Ordinal);
+        Assert.Contains("Dom i naprawy", detail, StringComparison.Ordinal);
+        Assert.Contains("<h1 id=\"item-title\">Sprawy domowe</h1>", detail, StringComparison.Ordinal);
+        AssertContainsAll(Row(detail, "Przegląd kotła"), "Nie ustalono", "Niepewna data", "Model podał nieprawidłową datę.", "Nie dodano do kalendarza.");
+        var valid = Row(detail, "Wizyta kominiarza");
+        Assert.Contains("datetime=\"2026-01-19T09:00\"", valid, StringComparison.Ordinal);
+        Assert.DoesNotContain("class=\"reason\"", valid, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EventWithAnImpossibleTimeStaysInTheCalendarOnItsDateWithoutATime()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Reply("""
+            "events": [{ "label": "Wizyta kominiarza", "date": "2026-01-19", "time": "25:00", "dateReason": null }]
+            """));
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+
+        var (home, detail) = await SubmitUncertainAsync(client, ct);
+
+        var calendarRow = Row(MonthSection(home), "Wizyta kominiarza");
+        AssertContainsAll(calendarRow, "datetime=\"2026-01-19\"", "bez podanej godziny");
+        AssertContainsAll(Row(detail, "Wizyta kominiarza"), "datetime=\"2026-01-19\"", "Model podał nieprawidłową godzinę.");
+        AssertContainsNone(detail, "Niepewna data", "Nie dodano do kalendarza", "25:00");
+    }
+
+    [Fact]
+    public async Task EventsWithInvalidLabelsStayInTheCalendarUnderAPlaceholderName()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Reply($$"""
+            "events": [
+              { "label": "  ", "date": "2026-01-19", "time": null, "dateReason": null },
+              { "label": "{{new string('x', 301)}}", "date": "2026-01-20", "time": null, "dateReason": null },
+              { "label": "Wizyta\u0000lekarska", "date": "2026-01-21", "time": "08:00", "dateReason": null }
+            ]
+            """));
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+
+        var (home, detail) = await SubmitUncertainAsync(client, ct);
+
+        var calendar = Rows(MonthSection(home), "Wydarzenie bez nazwy");
+        var saved = Rows(detail, "Wydarzenie bez nazwy");
+        Assert.Equal(3, calendar.Length);
+        Assert.Equal(3, saved.Length);
+        string[] dates = ["2026-01-19", "2026-01-20", "2026-01-21T08:00"];
+        for (var index = 0; index < dates.Length; index++)
+        {
+            Assert.Contains($"datetime=\"{dates[index]}\"", calendar[index], StringComparison.Ordinal);
+            AssertContainsAll(saved[index], $"datetime=\"{dates[index]}\"", "Model podał nieprawidłową nazwę.");
+        }
+        AssertContainsNone(detail, "Niepewna data", "Nie dodano do kalendarza");
+    }
+
+    [Fact]
+    public async Task EveryReasonForOneEventStaysVisible()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Reply("""
+            "events": [
+              { "label": "", "date": "2026-02-31", "time": null, "dateReason": null },
+              { "label": "", "date": null, "time": null, "dateReason": "Data jest zamazana." },
+              { "label": "", "date": "2026-01-19", "time": "25:00", "dateReason": null }
+            ]
+            """));
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+
+        var (_, detail) = await SubmitUncertainAsync(client, ct);
+
+        var rows = Rows(detail, "Wydarzenie bez nazwy");
+        Assert.Equal(3, rows.Length);
+        foreach (var reasons in new[]
+        {
+            "Model podał nieprawidłową nazwę. Model podał nieprawidłową datę.",
+            "Model podał nieprawidłową nazwę. Data jest zamazana.",
+        })
+        {
+            var row = Assert.Single(rows, row => row.Contains(reasons, StringComparison.Ordinal));
+            AssertContainsAll(row, "Niepewna data", "Nie dodano do kalendarza.");
+        }
+        Assert.Single(rows, row => row.Contains("Model podał nieprawidłową nazwę. Model podał nieprawidłową godzinę.", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("150", "\"zł\"", "Model podał nieprawidłową walutę.")]
+    [InlineData("\"12,50 zł\"", "\"PLN\"", "Model podał nieprawidłową kwotę.")]
+    [InlineData("\"12,50\"", "\"PLN\"", "Model podał nieprawidłową kwotę.")]
+    [InlineData("\"1 200\"", "\"PLN\"", "Model podał nieprawidłową kwotę.")]
+    [InlineData("\"abc\"", "\"PLN\"", "Model podał nieprawidłową kwotę.")]
+    [InlineData("1e40", "\"PLN\"", "Model podał nieprawidłową kwotę.")]
+    [InlineData("\"abc\"", "\"zł\"", "Model podał nieprawidłową kwotę. Model podał nieprawidłową walutę.")]
+    [InlineData("null", "\"zł\"", "Model podał nieprawidłową walutę.")]
+    [InlineData("null", "\"PLN\"", "Nie odczytano kwoty lub waluty.")]
+    public async Task UnusableAmountOrCurrencyIsNeverRepairedAndKeepsTheLabelAndDate(string amount, string currency, string reason)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Reply($$"""
+            "payments": [{ "label": "Składka", "date": "2026-01-20", "dateReason": null, "amount": {{amount}}, "currency": {{currency}}, "amountReason": null }],
+            "amounts": [{ "label": "Koszt całkowity", "amount": {{amount}}, "currency": {{currency}}, "amountReason": null }]
+            """));
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+
+        var (_, detail) = await SubmitUncertainAsync(client, ct);
+
+        var row = Row(detail, "Składka");
+        AssertContainsAll(row, "datetime=\"2026-01-20\"", "Nie ustalono", "Niepewna kwota", $"<p class=\"reason\">{reason}</p>", "Płatność niepotwierdzona.");
+        Assert.DoesNotContain("Niepewna data", row, StringComparison.Ordinal);
+        AssertContainsAll(Section(detail, "amounts-label"), "Koszt całkowity", "Nie ustalono", "Niepewna kwota", $"<p class=\"reason\">{reason}</p>");
+        AssertContainsNone(detail, "12,50", "250,00", "150,00");
+        var payment = await ReadPaymentAsync(app, ct);
+        Assert.Null(payment.Amount);
+        Assert.Null(payment.Currency);
+        Assert.Equal(new DateOnly(2026, 1, 20), payment.Date);
+    }
+
+    [Fact]
+    public async Task AmountTextWrittenAsAPlainNumberIsConfirmed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Reply("""
+            "payments": [{ "label": "Składka", "date": "2026-01-20", "dateReason": null, "amount": "12.50", "currency": "PLN", "amountReason": null }]
+            """));
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+
+        var home = WebUtility.HtmlDecode(await HomeClient.SubmitAsync(client, "Wymyślona notatka", null, ct));
+
+        Assert.Contains("Zapisano: Sprawy domowe", home, StringComparison.Ordinal);
+        var row = Row(await ReadPageAsync(client, DetailPath(home), ct), "Składka");
+        Assert.Contains("12,50\u00a0zł", row, StringComparison.Ordinal);
+        Assert.DoesNotContain("class=\"reason\"", row, StringComparison.Ordinal);
+        Assert.Equal(12.50m, (await ReadPaymentAsync(app, ct)).Amount);
+    }
+
+    [Fact]
+    public async Task ReasonNextToAPresentValueDoesNotClaimTheValueIsMissing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Reply("""
+            "payments": [{ "label": "", "date": "2026-01-20", "dateReason": null, "amount": 150, "currency": "PLN", "amountReason": null }],
+            "amounts": [{ "label": "", "amount": 840, "currency": "PLN", "amountReason": null }],
+            "dates": [
+              { "label": "", "date": "2026-01-21", "time": null, "dateReason": null },
+              { "label": "Wystawienie", "date": "2026-01-22", "time": "25:00", "dateReason": null }
+            ]
+            """));
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+
+        var (_, detail) = await SubmitUncertainAsync(client, ct);
+
+        AssertContainsAll(Row(detail, "Płatność bez nazwy"), "datetime=\"2026-01-20\"", "150,00\u00a0zł", "Model podał nieprawidłową nazwę.");
+        AssertContainsAll(Section(detail, "amounts-label"), "Kwota bez nazwy", "840,00\u00a0zł", "Model podał nieprawidłową nazwę.");
+        AssertContainsAll(Section(detail, "dates-label"), "Data bez nazwy", "21 stycznia 2026", "Model podał nieprawidłową nazwę.",
+            "Wystawienie", "22 stycznia 2026", "Model podał nieprawidłową godzinę.");
+        AssertContainsNone(detail, "Niepewna data", "Niepewna kwota", "Płatność niepotwierdzona", "Nie ustalono");
+    }
+
+    [Fact]
+    public async Task InvalidPersonNameShowsAReasonAndKeepsTheOtherPeople()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Reply("""
+            "people": ["Marta Testowa", "Jan\u0000", "Tomasz Próbny"]
+            """));
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+
+        var (_, detail) = await SubmitUncertainAsync(client, ct);
+
+        var people = Regex.Matches(Section(detail, "people-label"), "<li>.*?</li>", RegexOptions.Singleline, TimeSpan.FromSeconds(1))
+            .Select(match => match.Value).ToArray();
+        Assert.Equal(3, people.Length);
+        Assert.Contains("Marta Testowa", people[0], StringComparison.Ordinal);
+        AssertContainsAll(people[1], "Nieustalona osoba", "Model podał nieprawidłowe imię lub nazwisko.");
+        Assert.Contains("Tomasz Próbny", people[2], StringComparison.Ordinal);
+        Assert.DoesNotContain("class=\"reason\"", people[0] + people[2], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task FactsSavedBeforePeopleHadReasonsStillOpen()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var sourceId = Guid.NewGuid();
+        using var app = CreateHost();
+        using var client = app.CreateClient();
+        await using (var connection = new NpgsqlConnection(_postgres.ConnectionString))
+        {
+            await connection.OpenAsync(ct);
+            using var seed = new NpgsqlCommand("""
+                INSERT INTO sources ("Id", "Note", "IntakeAt", "Status") VALUES (@id, 'Stara notatka', '2026-01-13 23:30:00+00', 'Succeeded');
+                INSERT INTO item_facts ("SourceId", "Title", "OtherFactsJson") VALUES (@id, 'Stara polisa', '{
+                  "People": ["Marta Testowa"],
+                  "Dates": [{ "Label": "Wystawienie", "Date": "2026-01-12", "Time": null, "DateReason": null }],
+                  "Amounts": [{ "Label": "Składka roczna", "Amount": 1284, "Currency": "PLN", "AmountReason": null }]
+                }');
+                """, connection);
+            seed.Parameters.AddWithValue("id", sourceId);
+            await seed.ExecuteNonQueryAsync(ct);
+        }
+
+        var detail = await ReadPageAsync(client, $"/items/{sourceId:D}", ct);
+
+        var people = Section(detail, "people-label");
+        Assert.Contains("Marta Testowa", people, StringComparison.Ordinal);
+        Assert.DoesNotContain("class=\"reason\"", people, StringComparison.Ordinal);
+        AssertContainsAll(Section(detail, "dates-label"), "Wystawienie", "12 stycznia 2026");
+        AssertContainsAll(Section(detail, "amounts-label"), "Składka roczna", "1\u00a0284,00\u00a0zł");
+    }
+
+    [Fact]
     public async Task UpgradingTheInitialDatabaseKeepsTheOriginalAndExistingCalendarIdentity()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -387,6 +617,47 @@ public sealed class ItemExtractionTests : IAsyncLifetime
         ["OpenRouter:ApiKey"] = string.Join('-', "invented", "test", "credential"),
     });
 
+    /// <summary>A complete reply whose lists are empty, except those given as JSON properties.</summary>
+    private static string Reply(string lists)
+    {
+        string[] names = ["people", "dates", "amounts", "events", "payments"];
+        var empty = names
+            .Where(name => !lists.Contains($"\"{name}\":", StringComparison.Ordinal)).Select(name => $"\"{name}\": [], ");
+        return $$"""
+            { "typeMatches": ["Dom i naprawy"], "isKeepsakePhoto": false, "title": "Sprawy domowe", "summary": null, {{string.Concat(empty)}}{{lists}} }
+            """;
+    }
+
+    /// <summary>Submits a note, checks the uncertain notice on Home and returns Home and the item page.</summary>
+    private static async Task<(string Home, string Detail)> SubmitUncertainAsync(HttpClient client, CancellationToken ct)
+    {
+        var home = WebUtility.HtmlDecode(HomeClient.WithoutIntakeTemplate(await HomeClient.SubmitAsync(client, "Wymyślona notatka", null, ct)));
+        Assert.Contains("Część danych jest niepewna", home, StringComparison.Ordinal);
+        Assert.DoesNotContain("Model zwrócił błędną odpowiedź", home, StringComparison.Ordinal);
+        return (home, await ReadPageAsync(client, DetailPath(home), ct));
+    }
+
+    private static async Task<Payment> ReadPaymentAsync(IntakeHost app, CancellationToken ct)
+    {
+        using var scope = app.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<HouseholdDbContext>().Payments.SingleAsync(ct);
+    }
+
+    private static string[] Rows(string html, string title) =>
+        Regex.Matches(html, "<li class=\"row[^\"]*\".*?</li>", RegexOptions.Singleline, TimeSpan.FromSeconds(1))
+            .Select(match => match.Value).Where(row => row.Contains($"<h3>{title}</h3>", StringComparison.Ordinal)).ToArray();
+
+    private static string Row(string html, string title) => Assert.Single(Rows(html, title));
+
+    private static string Section(string html, string labelId) => Assert.Single(Regex.Matches(html,
+        $"<section[^>]*aria-labelledby=\"{labelId}\"[^>]*>(.*?)</section>", RegexOptions.Singleline, TimeSpan.FromSeconds(1))).Groups[1].Value;
+
+    private static void AssertContainsAll(string html, params string[] phrases) =>
+        Assert.All(phrases, phrase => Assert.Contains(phrase, html, StringComparison.Ordinal));
+
+    private static void AssertContainsNone(string html, params string[] phrases) =>
+        Assert.All(phrases, phrase => Assert.DoesNotContain(phrase, html, StringComparison.Ordinal));
+
     private static string DetailPath(string home)
     {
         var match = Regex.Match(home, "href=\"(/items/[0-9a-f-]{36})\">Zobacz odczytane dane", RegexOptions.None, TimeSpan.FromSeconds(1));
@@ -397,8 +668,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
     private static async Task<string> ReadPageAsync(HttpClient client, string path, CancellationToken ct) =>
         WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(path, UriKind.Relative), ct));
 
-    private static string MonthSection(string home) => Assert.Single(Regex.Matches(home,
-        "<section[^>]*aria-labelledby=\"month-label\"[^>]*>(.*?)</section>", RegexOptions.Singleline, TimeSpan.FromSeconds(1))).Groups[1].Value;
+    private static string MonthSection(string home) => Section(home, "month-label");
 
     private static string[] RowIds(string detail, string kind, Guid sourceId) =>
         Regex.Matches(detail, $"id=\"{kind}-([0-9a-f-]{{36}})\" data-source=\"/sources/{sourceId:D}\"", RegexOptions.None, TimeSpan.FromSeconds(1))
