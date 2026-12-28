@@ -1,0 +1,16 @@
+@model Household.Web.Pages.EditField
+<div class="field @Model.Css">
+  <label for="@Model.Id">@Model.Label</label>
+  @if (Model.Rows > 0)
+  {
+      <textarea class="@(Model.Id == "title" ? "title-input" : null)" id="@Model.Id" name="@Model.Id" rows="@Model.Rows" aria-invalid="@(Model.Error is null ? null : "true")" aria-describedby="@Model.DescribedBy">@Model.Value</textarea>
+  }
+  else
+  {
+      <input id="@Model.Id" name="@Model.Id" value="@Model.Value" inputmode="@(Model.Money ? "decimal" : null)" autocapitalize="@(Model.Id.EndsWith("-currency", StringComparison.Ordinal) ? "characters" : null)" aria-invalid="@(Model.Error is null ? null : "true")" aria-describedby="@Model.DescribedBy">
+  }
+  @if (Model.Error is not null)
+  {
+      <p class="wrong" id="@(Model.Id)-wrong">@Model.Error</p>
+  }
+</div>

@@ -296,9 +296,14 @@ internal static class HomeBrowserCheck
             using var client = host.CreateClient();
             await CheckTypeDecisionsAsync(page, Assert.IsType<Uri>(client.BaseAddress).AbsoluteUri);
         }
+        await using (var host = BrowserReviewHost.Create(database.ConnectionString, SourceStatus.Succeeded, clock))
+        {
+            using var client = host.CreateClient();
+            await CheckCorrectionsAsync(page, Assert.IsType<Uri>(client.BaseAddress).AbsoluteUri);
+        }
         Assert.Empty(pageErrors);
         await context.CloseAsync();
-        Console.WriteLine("Passed: item layout at 375/1280 px, calendar navigation across the year boundary, payment rows by keyboard in both themes, original file and note readback, keyboard themes and Polish notices at 375 px; type decisions at 375/1280 px; Home and note at desktop width.");
+        Console.WriteLine("Passed: item layout at 375/1280 px, calendar navigation across the year boundary, payment rows by keyboard in both themes, original file and note readback, keyboard themes and Polish notices at 375 px; type decisions at 375/1280 px; keyboard corrections in both themes at 375 px; Home and note at desktop width.");
         return 0;
     }
 
@@ -341,6 +346,62 @@ internal static class HomeBrowserCheck
             await page.GotoAsync(home);
             await page.Locator("#file").SetInputFilesAsync(HomeClient.FixturePath("image.png"));
             await page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" }).ClickAsync();
+        }
+    }
+
+    private static async Task CheckCorrectionsAsync(IPage page, string home)
+    {
+        await page.GotoAsync(home);
+        await page.Locator("#file").SetInputFilesAsync(HomeClient.FixturePath("image.png"));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" }).ClickAsync();
+        await page.GetByRole(AriaRole.Status).GetByRole(AriaRole.Link, new() { Name = "Zobacz odczytane dane" }).ClickAsync();
+        var detail = page.Url;
+        var itemEvent = page.GetByRole(AriaRole.Region, new() { Name = "Wydarzenia" }).GetByRole(AriaRole.Listitem).Filter(new() { HasText = "Wymyślone zebranie w szkole" });
+        var eventId = Assert.IsType<string>(await itemEvent.GetAttributeAsync("id"));
+        var itemPayment = page.GetByRole(AriaRole.Region, new() { Name = "Płatności" }).GetByRole(AriaRole.Listitem).Filter(new() { HasText = "Zaliczka" });
+        var paymentId = Assert.IsType<string>(await itemPayment.GetAttributeAsync("id"))["payment-".Length..];
+        await Assertions.Expect(itemEvent.Locator("time")).ToHaveAttributeAsync("datetime", "2026-12-30T17:00");
+
+        foreach (var (theme, setting, time, typed) in new[] { ("Jasny", "light", "13:15", "643,00"), ("Ciemny", "dark", "12:15", "642,50") })
+        {
+            await page.GetByRole(AriaRole.Link, new() { Name = "Popraw dane" }).PressAsync("Enter");
+            var themeRadio = page.GetByRole(AriaRole.Radio, new() { Name = theme });
+            await themeRadio.PressAsync("Space");
+            await Assertions.Expect(themeRadio).ToBeCheckedAsync();
+            Assert.Equal(setting, await page.EvaluateAsync<string>("document.documentElement.dataset.theme ?? 'light'"));
+            var form = page.Locator("form.edit");
+            await Assertions.Expect(form.GetByRole(AriaRole.Group)).ToHaveCountAsync(6);
+            Assert.True(await form.EvaluateAsync<bool>("""
+                form => [...form.querySelectorAll('input:not([type=hidden]), textarea, select')].every(field =>
+                    field.tabIndex >= 0 && [...field.labels].some(label => label.getBoundingClientRect().height > 0 && label.textContent.trim()))
+                """));
+            await AssertNoOverflowAsync(page);
+
+            var firstEvent = form.GetByRole(AriaRole.Group, new() { Name = "Wydarzenie 1" });
+            await TypeAsync(firstEvent.GetByLabel("Data", new() { Exact = true }), "31.12.2026");
+            await page.Keyboard.PressAsync("Tab");
+            await Assertions.Expect(firstEvent.GetByLabel("Godzina")).ToBeFocusedAsync();
+            await TypeAsync(firstEvent.GetByLabel("Godzina"), time);
+            await TypeAsync(form.GetByRole(AriaRole.Group, new() { Name = "Płatność 1" }).GetByLabel("Kwota"), typed);
+            await form.GetByRole(AriaRole.Button, new() { Name = "Zapisz poprawki" }).PressAsync("Enter");
+            await Assertions.Expect(page).ToHaveURLAsync(detail);
+            await Assertions.Expect(itemEvent.Locator("time")).ToHaveAttributeAsync("datetime", $"2026-12-31T{time}");
+            await Assertions.Expect(itemPayment.GetByText(typed + " zł")).ToHaveCountAsync(1);
+        }
+
+        await page.GetByRole(AriaRole.Link, new() { Name = "Dzisiaj" }).PressAsync("Enter");
+        var moved = page.Locator("#" + eventId);
+        await Assertions.Expect(moved).ToHaveCountAsync(1);
+        await Assertions.Expect(moved.Locator("time")).ToHaveAttributeAsync("datetime", "2026-12-31T12:15");
+        await Assertions.Expect(page.Locator("#week-" + eventId).Locator("time")).ToHaveAttributeAsync("datetime", "2026-12-31T12:15");
+        var updated = page.Locator("#payments .pay").Filter(new() { Has = page.Locator($"input[name=id][value='{paymentId}']") });
+        await Assertions.Expect(updated).ToHaveCountAsync(1);
+        await Assertions.Expect(updated.GetByText("642,50 zł")).ToHaveCountAsync(1);
+
+        async Task TypeAsync(ILocator field, string text)
+        {
+            await field.PressAsync("Control+a");
+            await page.Keyboard.InsertTextAsync(text);
         }
     }
 

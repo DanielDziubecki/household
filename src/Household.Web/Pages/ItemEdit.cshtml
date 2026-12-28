@@ -1,0 +1,245 @@
+@page "/items/{id:guid}/edit"
+@model Household.Web.Pages.ItemEditModel
+@using Household.Web.Pages
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@{
+    var selectedType = Model.Value("type");
+    var typeField = Model.Field("type", "Typ", Model.Item?.TypeRejection is null ? null : "type-rejected");
+}
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Popraw dane: @(Model.Item?.Title ?? "Bez tytułu") – Household</title>
+<script>
+  try {
+    if (localStorage.getItem('household-theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+  } catch { /* The default remains usable when browser storage is disabled. */ }
+</script>
+<link rel="stylesheet" href="~/tokens.css">
+<link rel="stylesheet" href="~/theme.css">
+<link rel="stylesheet" href="~/home.css">
+<link rel="stylesheet" href="~/item.css">
+<script src="~/home.js" defer></script>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div class="controls">
+      <a class="back" href="@Model.DetailLink"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Szczegóły</a>
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+  <main>
+    @if (Model.FormError is not null || Model.Errors.Count > 0)
+    {
+        <section class="notice problem" aria-labelledby="notice-title">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.1"/></svg>
+          <div>
+            <h2 id="notice-title">Nie zapisano poprawek</h2>
+            <p>@(Model.FormError ?? "Popraw wskazane pola i zapisz jeszcze raz. To, co wpisano, zostało w formularzu.")</p>
+            @if (Model.Errors.Count > 0)
+            {
+                <ul>
+                  @foreach (var (key, error) in Model.Errors)
+                  {
+                      <li><a href="#@key">@error.Label</a></li>
+                  }
+                </ul>
+            }
+          </div>
+        </section>
+    }
+    <form class="edit" method="post" autocomplete="off">
+      <div class="home">
+        <div class="events">
+          <section class="card lead" aria-labelledby="edit-title">
+            <h1 id="edit-title">Popraw dane</h1>
+            <p class="source"><a href="@Model.SourceLink" target="_blank" rel="noopener">Pokaż źródło w nowej karcie</a> Dodano @Model.IntakeLabel</p>
+            @if (Model.Item?.TypeRejection is { } rejection)
+            {
+                <p class="type-rejected" id="type-rejected"><strong>Typ odrzucony</strong> @rejection</p>
+            }
+            <div class="field">
+              <label for="type">Typ</label>
+              <select id="type" name="type" aria-invalid="@(typeField.Error is null ? null : "true")" aria-describedby="@typeField.DescribedBy">
+                @if (Model.Item?.TypeRejection is not null)
+                {
+                    <option value="@ItemEditModel.KeepRejected" selected="@(selectedType == ItemEditModel.KeepRejected)">Zostaw jako odrzucony</option>
+                }
+                <option value="" selected="@(selectedType.Length == 0)">Bez typu</option>
+                @foreach (var type in Model.Catalog.Types)
+                {
+                    <option value="@type.Name" selected="@(selectedType == type.Name)">@type.Name</option>
+                }
+                @if (selectedType.Length > 0 && !Model.Catalog.Contains(selectedType) &&
+                    (Model.Item?.TypeRejection is null || selectedType != ItemEditModel.KeepRejected))
+                {
+                    <option value="@selectedType" selected>@selectedType</option>
+                }
+              </select>
+              @if (typeField.Error is not null)
+              {
+                  <p class="wrong" id="type-wrong">@typeField.Error</p>
+              }
+            </div>
+            <partial name="_EditField" model='Model.Field("title", "Tytuł", rows: 2)' />
+            <partial name="_EditField" model='Model.Field("summary", "Podsumowanie", rows: 4)' />
+          </section>
+
+          <section class="card under item-events" aria-labelledby="events-label">
+            <h2 class="label" id="events-label">Wydarzenia</h2>
+            @if (Model.Events.Count == 0)
+            {
+                <p class="none">Nie znaleziono wydarzeń.</p>
+            }
+            else
+            {
+                <p class="hint" id="events-hint">Datę wpisz jak 19.01.2027, a godzinę jak 10:30. Godzina może zostać pusta.</p>
+            }
+            @foreach (var (index, entry) in Model.Events.Index())
+            {
+                var key = ItemEditModel.Entry("event", index);
+                var dateHint = entry.DateReason is null ? "events-hint" : $"events-hint {key}-doubt";
+                <fieldset class="entry">
+                  <legend>Wydarzenie @(index + 1)</legend>
+                  <input type="hidden" name="@(key)-id" value="@Model.Value(key + "-id")">
+                  @if (entry.DateReason is { } reason)
+                  {
+                      <p class="doubt" id="@(key)-doubt"><span class="uncertain">Niepewna data</span> @reason</p>
+                  }
+                  <div class="entry-fields">
+                    <partial name="_EditField" model='Model.Field(key + "-name", "Nazwa", css: "wide")' />
+                    <partial name="_EditField" model='Model.Field(key + "-date", "Data", dateHint, "date-field")' />
+                    <partial name="_EditField" model='Model.Field(key + "-time", "Godzina", "events-hint")' />
+                  </div>
+                </fieldset>
+            }
+          </section>
+
+          <section class="card under item-payments" aria-labelledby="payments-label">
+            <h2 class="label" id="payments-label">Płatności</h2>
+            @if (Model.Payments.Count == 0)
+            {
+                <p class="none">Nie znaleziono płatności.</p>
+            }
+            else
+            {
+                <p class="hint" id="payments-hint">Grosze wpisz po przecinku lub kropce, a walutę trzema wielkimi literami, na przykład PLN.</p>
+            }
+            @foreach (var (index, payment) in Model.Payments.Index())
+            {
+                var key = ItemEditModel.Entry("payment", index);
+                var paid = payment.IsPaid ? $" {key}-paid" : "";
+                var dateHint = paid.TrimStart() + (payment.DateReason is null ? "" : $" {key}-date-doubt");
+                var amountHint = "payments-hint" + paid + (payment.AmountReason is null ? "" : $" {key}-amount-doubt");
+                <fieldset class="entry">
+                  <legend>Płatność @(index + 1)</legend>
+                  <input type="hidden" name="@(key)-id" value="@Model.Value(key + "-id")">
+                  @if (payment.IsPaid)
+                  {
+                      <p class="paid" id="@(key)-paid"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4L18 8"/></svg><span><strong>Zapłacone.</strong> Zmiana terminu, kwoty lub waluty cofnie to oznaczenie.</span></p>
+                  }
+                  @if (payment.DateReason is { } dateReason)
+                  {
+                      <p class="doubt" id="@(key)-date-doubt"><span class="uncertain">Niepewna data</span> @dateReason</p>
+                  }
+                  @if (payment.AmountReason is { } amountReason)
+                  {
+                      <p class="doubt" id="@(key)-amount-doubt"><span class="uncertain">Niepewna kwota</span> @amountReason</p>
+                  }
+                  <div class="entry-fields">
+                    <partial name="_EditField" model='Model.Field(key + "-name", "Nazwa", css: "wide")' />
+                    <partial name="_EditField" model='Model.Field(key + "-date", "Termin", dateHint.Length == 0 ? null : dateHint, "wide due-field")' />
+                    <partial name="_EditField" model='Model.Field(key + "-amount", "Kwota", amountHint, money: true)' />
+                    <partial name="_EditField" model='Model.Field(key + "-currency", "Waluta", amountHint)' />
+                  </div>
+                </fieldset>
+            }
+          </section>
+        </div>
+
+        <div class="side">
+          <section class="card facts" aria-labelledby="facts-label">
+            <h2 class="card-title" id="facts-label">Odczytane dane</h2>
+            <section>
+              <partial name="_EditField" model='Model.Field("people", "Osoby", "people-hint", rows: 3)' />
+              <p class="hint" id="people-hint">Każda osoba w osobnym wierszu.</p>
+            </section>
+            <section aria-labelledby="dates-label">
+              <h3 class="label" id="dates-label">Daty</h3>
+              @if (Model.Facts.Dates.Count == 0)
+              {
+                  <p class="none">Nie znaleziono dat.</p>
+              }
+              else
+              {
+                  <p class="hint" id="dates-hint">Zmiana tutaj nie przesuwa wydarzeń ani płatności.</p>
+              }
+              @foreach (var (index, fact) in Model.Facts.Dates.Index())
+              {
+                  var key = ItemEditModel.Entry("date", index);
+                  <fieldset class="entry">
+                    <legend>@fact.Label</legend>
+                    @if (fact.DateReason is { } reason)
+                    {
+                        <p class="doubt" id="@(key)-doubt"><span class="uncertain">Niepewna data</span> @reason</p>
+                    }
+                    <div class="entry-fields">
+                      <partial name="_EditField" model='Model.Field(key, "Data", fact.DateReason is null ? "dates-hint" : $"dates-hint {key}-doubt")' />
+                      <partial name="_EditField" model='Model.Field(key + "-time", "Godzina")' />
+                    </div>
+                  </fieldset>
+              }
+            </section>
+            <section aria-labelledby="amounts-label">
+              <h3 class="label" id="amounts-label">Kwoty</h3>
+              @if (Model.Facts.Amounts.Count == 0)
+              {
+                  <p class="none">Nie znaleziono kwot.</p>
+              }
+              else
+              {
+                  <p class="hint" id="amounts-hint">Zmiana tutaj nie zmienia kwot do zapłaty.</p>
+              }
+              @foreach (var (index, fact) in Model.Facts.Amounts.Index())
+              {
+                  var key = ItemEditModel.Entry("amount", index);
+                  var hint = fact.AmountReason is null ? "amounts-hint" : $"amounts-hint {key}-doubt";
+                  <fieldset class="entry">
+                    <legend>@fact.Label</legend>
+                    @if (fact.AmountReason is { } reason)
+                    {
+                        <p class="doubt" id="@(key)-doubt"><span class="uncertain">Niepewna kwota</span> @reason</p>
+                    }
+                    <div class="entry-fields">
+                      <partial name="_EditField" model='Model.Field(key, "Kwota", hint, money: true)' />
+                      <partial name="_EditField" model='Model.Field(key + "-currency", "Waluta", hint)' />
+                    </div>
+                  </fieldset>
+              }
+            </section>
+          </section>
+        </div>
+      </div>
+
+      <div class="card save">
+        <div class="save-text">
+          <p class="save-title">Wszystko się zgadza?</p>
+          <p>Kalendarz i płatności zmienią się razem z danymi. Oryginał zostaje bez zmian.</p>
+        </div>
+        <div class="save-actions">
+          <button class="button button-main" type="submit">Zapisz poprawki</button>
+          <a class="cancel" href="@Model.DetailLink">Anuluj</a>
+        </div>
+      </div>
+    </form>
+  </main>
+</div>
+</body>
+</html>
