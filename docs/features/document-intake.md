@@ -15,4 +15,5 @@ Home accepts one PDF, image or typed note, keeps the original, and shows one sou
 
 ## Keep in mind
 - Save the original first and anchor relative dates to the saved instant in Europe/Warsaw. An event and its success status are saved together.
+- PdfPig's lenient mode turns a missing page object into a blank page, so a page count or a loaded page alone does not prove a PDF is readable.
 - PDFs use OpenRouter's native engine. Never relax either routing flag and never log source bytes, model payloads, or credentials.
