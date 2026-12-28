@@ -81,12 +81,66 @@ internal static class HomeBrowserCheck
                 Assert.Equal(bytes, await original.BodyAsync());
                 await page.GoBackAsync();
             }
+
+            var note = page.GetByLabel("Wpisz notatkę");
+            var submit = page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" });
+            await submit.ClickAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Nie ma czego dodać");
+            const string text = "Przegląd roweru: 14 lutego, 17:00\nZabrać <b>kartę</b>.";
+            await note.FillAsync(text);
+            var oversizedUpload = Directory.CreateTempSubdirectory();
+            try
+            {
+                var path = Path.Combine(oversizedUpload.FullName, "oversized.pdf");
+                await using (var file = File.Create(path))
+                {
+                    file.SetLength(30_000_001);
+                }
+                await page.Locator("#file").SetInputFilesAsync(path);
+                await submit.ClickAsync();
+                await Assertions.Expect(page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Wybierz plik albo notatkę");
+                await Assertions.Expect(note).ToHaveValueAsync(text);
+                await Assertions.Expect(page.GetByLabel("Upuść tu PDF, zdjęcie lub zrzut ekranu")).ToHaveValueAsync("");
+                await Assertions.Expect(weekSource).ToHaveCountAsync(1);
+                await Assertions.Expect(monthSource).ToHaveCountAsync(1);
+                await AssertNoOverflowAsync(page);
+            }
+            finally
+            {
+                oversizedUpload.Delete(recursive: true);
+            }
+
+            await page.Locator("#file").SetInputFilesAsync(HomeClient.FixturePath("event-screenshot.jpg"));
+            await submit.ClickAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Wybierz plik albo notatkę");
+            await Assertions.Expect(note).ToHaveValueAsync(text);
+            await AssertNoOverflowAsync(page);
+            await submit.ClickAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Status)).ToContainTextAsync("Dodano do kalendarza");
+            await Assertions.Expect(note).ToHaveValueAsync("");
+            var newSource = page.Locator("#event-new").GetByRole(AriaRole.Link, new() { Name = "Pokaż źródło" });
+            var noteHref = Assert.IsType<string>(await newSource.GetAttributeAsync("href"));
+            Assert.StartsWith("/notes/", noteHref, StringComparison.Ordinal);
+            await Assertions.Expect(month.Locator($"a[href='{noteHref}']")).ToHaveCountAsync(1);
+            await newSource.ClickAsync();
+            await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Treść notatki" })).ToBeVisibleAsync();
+            // The browser serializes textarea line endings as CRLF in multipart submissions.
+            Assert.Equal(text.Replace("\n", "\r\n", StringComparison.Ordinal), await page.Locator(".note-text").TextContentAsync());
+            await Assertions.Expect(page.Locator(".note-text")).ToHaveCSSAsync("white-space", "pre-wrap");
+            await Assertions.Expect(root).ToHaveAttributeAsync("data-theme", "dark");
+            await AssertNoOverflowAsync(page);
+            await page.SetViewportSizeAsync(1280, 900);
+            await AssertNoOverflowAsync(page);
+            await page.GetByRole(AriaRole.Link, new() { Name = "Wróć do kalendarza" }).ClickAsync();
+            await Assertions.Expect(note).ToBeVisibleAsync();
+            await AssertNoOverflowAsync(page);
+            await page.SetViewportSizeAsync(375, 800);
         }
 
         foreach (var (outcome, fixture, heading, retained) in new[]
         {
             (SourceStatus.MissingKey, "image.png", "Brakuje klucza OpenRouter", true),
-            (SourceStatus.NoEligibleRoute, "scan.pdf", "Żaden dostawca nie spełnia wymagań", true),
+            (SourceStatus.NoEligibleRoute, "event-document.pdf", "Natywny odczyt PDF jest niedostępny", true),
             (SourceStatus.InvalidOutput, "image.png", "Model zwrócił błędną odpowiedź", true),
             (SourceStatus.Uncertain, "image.png", "Nie ma pewności co do wydarzenia", true),
             (SourceStatus.Succeeded, "protected.pdf", "Nie można odczytać pliku", false),
@@ -104,12 +158,12 @@ internal static class HomeBrowserCheck
             await Assertions.Expect(alert.GetByRole(AriaRole.Heading)).ToHaveTextAsync(heading);
             await Assertions.Expect(alert).ToContainTextAsync("Nie dodano wydarzenia.");
             await Assertions.Expect(alert.GetByRole(AriaRole.Link, new() { Name = "Pokaż zapisany plik" })).ToHaveCountAsync(retained ? 1 : 0);
-            await Assertions.Expect(page.Locator("#month").GetByRole(AriaRole.Heading, new() { Name = "Wymyślone zebranie w szkole" })).ToHaveCountAsync(1);
+            await Assertions.Expect(page.Locator("#month").GetByRole(AriaRole.Heading, new() { Name = "Wymyślone zebranie w szkole" })).ToHaveCountAsync(2);
             await Assertions.Expect(page.GetByRole(AriaRole.Status)).ToHaveCountAsync(0);
             await AssertNoOverflowAsync(page);
         }
         await context.CloseAsync();
-        Console.WriteLine("Passed: 375 px keyboard themes, year-boundary calendar navigation, both source links, and five Polish notices.");
+        Console.WriteLine("Passed: calendar navigation across the year boundary, original file and note readback, keyboard themes and Polish notices at 375 px; Home and note at desktop width.");
         return 0;
     }
 

@@ -1,0 +1,29 @@
+@model Household.Web.Pages.Problem
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+<div class="notice problem" role="alert">
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@Model.Path"/></svg>
+  <div>
+    <h2>@Model.Title</h2>
+    <p class="outcome">Nie dodano wydarzenia.</p>
+    <p>@Model.Body</p>
+    @if (Model.Detail is not null)
+    {
+        <p>@Model.Detail</p>
+    }
+    @if (Model.SourceId is { } sourceId)
+    {
+        @if (Model.IsNote)
+        {
+            <a asp-page="/Note" asp-route-id="@sourceId">Pokaż zapisaną notatkę</a>
+        }
+        else
+        {
+            <a href="/sources/@sourceId">Pokaż zapisany plik</a>
+        }
+    }
+    else if (Model.ReturnToForm)
+    {
+        <a href="#intake">Wróć do formularza</a>
+    }
+  </div>
+</div>

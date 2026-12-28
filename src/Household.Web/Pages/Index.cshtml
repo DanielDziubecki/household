@@ -1,6 +1,7 @@
 @page
 @model Household.Web.Pages.IndexModel
 @using Household.Web.Calendar
+@using Household.Web.Pages
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 <!doctype html>
 <html lang="pl">
@@ -32,7 +33,7 @@
         <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
         <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
       </fieldset>
-      <a class="jump" href="#intake">Dodaj dokument</a>
+      <a class="jump" href="#intake">Dodaj</a>
     </div>
   </header>
   <main>
@@ -49,37 +50,31 @@
     }
     else if (Model.Notice is { } notice)
     {
-        <div class="notice problem" role="alert">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@notice.Path"/></svg>
-          <div>
-            <h2>@notice.Title</h2>
-            <p class="outcome">Nie dodano wydarzenia.</p>
-            <p>@notice.Body</p>
-            @if (notice.Detail is not null)
-            {
-                <p>@notice.Detail</p>
-            }
-            @if (notice.SourceId is { } sourceId)
-            {
-                <a href="/sources/@sourceId">Pokaż zapisany plik</a>
-            }
-          </div>
-        </div>
+        <partial name="_IntakeProblem" model="notice" />
     }
+    <template id="mixed-intake-problem">
+      <partial name="_IntakeProblem" model="IndexModel.MixedIntakeProblem" />
+    </template>
     <div class="home">
       <partial name="_HomeCalendar" model="Model.Calendar" />
       <div class="side">
         <section class="card intake" id="intake" aria-labelledby="intake-label">
-          <h2 class="card-title" id="intake-label">Dodaj dokument</h2>
+          <h2 class="card-title" id="intake-label">Dodaj notatkę lub dokument</h2>
           <form method="post" enctype="multipart/form-data" asp-page="/Index" data-max-bytes="@Household.Web.Extraction.DocumentFormat.MaxBytes">
-            <div class="file">
-              <input type="file" id="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" aria-labelledby="file-prompt" aria-describedby="file-name file-limit">
-              <div class="file-face">
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 17.5v-6M9.5 14l2.5-2.5 2.5 2.5"/></svg>
-                <p id="file-prompt">Upuść tu PDF lub zdjęcie albo wybierz plik z dysku</p>
-                <span class="file-pick" aria-hidden="true">Wybierz plik</span>
-                <p class="file-name" id="file-name">Nie wybrano pliku</p>
-                <p class="file-name" id="file-limit">Do 10 MiB na plik i 20 megapikseli na zdjęcie, aby nie przeciążać aplikacji.</p>
+            <div class="box">
+              <label class="note-label" for="note">Wpisz notatkę</label>
+              <textarea class="note-input" id="note" name="note" rows="3" placeholder="Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie">
+@Model.NoteText</textarea>
+              <p class="or">albo</p>
+              <div class="file">
+                <input type="file" id="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" aria-labelledby="file-prompt" aria-describedby="file-name file-limit">
+                <div class="file-face">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 17.5v-6M9.5 14l2.5-2.5 2.5 2.5"/></svg>
+                  <p id="file-prompt">Upuść tu PDF, zdjęcie lub zrzut ekranu</p>
+                  <span class="file-pick" aria-hidden="true">Wybierz plik</span>
+                  <p class="file-name" id="file-name">Nie wybrano pliku</p>
+                  <p class="file-name" id="file-limit">Do 10 MiB na plik i 20 megapikseli na zdjęcie, aby nie przeciążać aplikacji.</p>
+                </div>
               </div>
             </div>
             <button class="button button-main" type="submit">Dodaj do kalendarza</button>
