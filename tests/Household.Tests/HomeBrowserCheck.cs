@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Household.Web.Data;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Xunit;
 
@@ -295,6 +296,11 @@ internal static class HomeBrowserCheck
         {
             using var client = host.CreateClient();
             await CheckTypeDecisionsAsync(page, Assert.IsType<Uri>(client.BaseAddress).AbsoluteUri);
+            using var scope = host.Services.CreateScope();
+            var store = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
+            store.Sources.Add(new StoredSource { Id = Guid.NewGuid(), Note = "Nieukończony odczyt", IntakeAt = clock.GetUtcNow() });
+            await store.SaveChangesAsync();
+            await CheckSavedItemsAsync(page);
         }
         await using (var host = BrowserReviewHost.Create(database.ConnectionString, SourceStatus.Succeeded, clock))
         {
@@ -303,7 +309,7 @@ internal static class HomeBrowserCheck
         }
         Assert.Empty(pageErrors);
         await context.CloseAsync();
-        Console.WriteLine("Passed: item layout at 375/1280 px, calendar navigation across the year boundary, payment rows by keyboard in both themes, original file and note readback, keyboard themes and Polish notices at 375 px; type decisions at 375/1280 px; keyboard corrections in both themes at 375 px; Home and note at desktop width.");
+        Console.WriteLine("Passed: item layout at 375/1280 px, calendar navigation across the year boundary, payment rows by keyboard in both themes, original file and note readback, keyboard themes and Polish notices at 375 px; type decisions at 375/1280 px; keyboard corrections in both themes at 375 px; Home and note at desktop width; saved item search, filters, source links and both themes at 375 px.");
         return 0;
     }
 
@@ -403,6 +409,76 @@ internal static class HomeBrowserCheck
             await field.PressAsync("Control+a");
             await page.Keyboard.InsertTextAsync(text);
         }
+    }
+
+    private static async Task CheckSavedItemsAsync(IPage page)
+    {
+        var root = page.Locator("html");
+        var light = page.GetByRole(AriaRole.Radio, new() { Name = "Jasny" });
+        var dark = page.GetByRole(AriaRole.Radio, new() { Name = "Ciemny" });
+        await dark.PressAsync("Space");
+        var saved = page.GetByRole(AriaRole.Link, new() { Name = "Zapisane" });
+        var nav = page.GetByRole(AriaRole.Navigation, new() { Name = "Na tej stronie" });
+        Assert.Equal((await BoxAsync(dark)).Y, (await BoxAsync(saved)).Y);
+        Assert.True((await BoxAsync(nav)).Y > (await BoxAsync(saved)).Y);
+        await AssertNoOverflowAsync(page);
+        await saved.ClickAsync();
+        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveTextAsync("Zapisane");
+        await Assertions.Expect(dark).ToBeCheckedAsync();
+        await Assertions.Expect(root).ToHaveAttributeAsync("data-theme", "dark");
+        var entries = page.GetByRole(AriaRole.Listitem);
+        var archiveCount = await entries.CountAsync();
+        Assert.True(archiveCount > 1);
+        const string longTitle = "Wycieczka klasy 4b do Torunia, zgoda rodzica i harmonogram wpłat";
+        await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = longTitle })).ToBeVisibleAsync();
+        foreach (var status in new[]
+        {
+            "Brakuje klucza OpenRouter", "Natywny odczyt PDF jest niedostępny", "Model zwrócił błędną odpowiedź",
+            "Część danych jest niepewna", "Odczyt nie został dokończony",
+        })
+        {
+            await Assertions.Expect(page.GetByText(status, new() { Exact = true })).ToBeVisibleAsync();
+        }
+        await AssertNoOverflowAsync(page);
+
+        var search = page.GetByRole(AriaRole.Searchbox);
+        var type = page.GetByRole(AriaRole.Combobox, new() { Name = "Typ" });
+        await search.FillAsync("torunia");
+        await type.SelectOptionAsync("Szkoła i przedszkole");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Szukaj" }).ClickAsync();
+        await Assertions.Expect(entries).ToHaveCountAsync(1);
+        await Assertions.Expect(search).ToHaveValueAsync("torunia");
+        await Assertions.Expect(type).ToHaveValueAsync("Szkoła i przedszkole");
+        await AssertNoOverflowAsync(page);
+        await page.GetByRole(AriaRole.Link, new() { Name = longTitle }).ClickAsync();
+        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveTextAsync(longTitle);
+        var original = page.GetByRole(AriaRole.Link, new() { Name = "Pokaż źródło" });
+        var originalResponse = await page.RunAndWaitForResponseAsync(() => original.ClickAsync(), response => response.Url.Contains("/sources/", StringComparison.Ordinal));
+        Assert.True(originalResponse.Ok);
+        await page.GoBackAsync();
+        await page.GoBackAsync();
+        await Assertions.Expect(search).ToHaveValueAsync("torunia");
+        await Assertions.Expect(type).ToHaveValueAsync("Szkoła i przedszkole");
+        await light.PressAsync("Space");
+        await page.ReloadAsync();
+        await Assertions.Expect(light).ToBeCheckedAsync();
+        await Assertions.Expect(root).Not.ToHaveAttributeAsync("data-theme", "dark");
+        await AssertNoOverflowAsync(page);
+        await page.GetByRole(AriaRole.Link, new() { Name = "Wyczyść", Exact = true }).ClickAsync();
+        await Assertions.Expect(entries).ToHaveCountAsync(archiveCount);
+        await Assertions.Expect(search).ToHaveValueAsync("");
+        await Assertions.Expect(type).ToHaveValueAsync("");
+        await AssertNoOverflowAsync(page);
+
+        await page.SetViewportSizeAsync(1280, 900);
+        await AssertNoOverflowAsync(page);
+        await page.SetViewportSizeAsync(375, 800);
+        var unread = entries.Filter(new() { HasText = "Natywny odczyt PDF jest niedostępny" });
+        await unread.ClickAsync();
+        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Natywny odczyt PDF jest niedostępny" })).ToBeVisibleAsync();
+        await Assertions.Expect(original).ToBeVisibleAsync();
+        await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "Popraw dane" })).ToHaveCountAsync(0);
+        await AssertNoOverflowAsync(page);
     }
 
     // The computed values of --color-ink-soft, --font-size-small and --font-weight-medium.

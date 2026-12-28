@@ -219,3 +219,16 @@
   .save { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: var(--space-l) var(--space-xl); }
   .save-actions { grid-auto-flow: column; }
 }
+
+/* The original is the main action when extraction left no facts. */
+.unread .meta { color: var(--color-ink-soft); }
+.unread .button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: var(--space-l);
+  text-decoration: none;
+}
+@media (min-width: 60rem) {
+  .unread .button { display: inline-flex; width: auto; padding: 0 var(--space-xl); }
+}

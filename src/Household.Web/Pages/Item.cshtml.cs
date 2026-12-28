@@ -16,34 +16,43 @@ public sealed class ItemModel(HouseholdDbContext database, TimeProvider clock) :
     public OtherFacts Facts { get; private set; } = new([], [], []);
     public IReadOnlyList<CalendarEvent> Events { get; private set; } = [];
     public IReadOnlyList<Payment> Payments { get; private set; } = [];
-    public bool IsUncertain { get; private set; }
+    public ReadingStatus? Status { get; private set; }
     public bool IsNote { get; private set; }
     public string Title => Item?.Title ?? "Bez tytułu";
     public string SourceLink { get; private set; } = "";
-    public string IntakeLabel { get; private set; } = "";
+    public DateTimeOffset IntakeAt { get; private set; }
+    public string IntakeLabel => HomeCalendar.IntakeLabel(IntakeAt);
 
     public async Task<IActionResult> OnGetAsync(Guid id, CancellationToken cancellationToken)
     {
-        var saved = await (from facts in database.Items
-                           join source in database.Sources on facts.SourceId equals source.Id
-                           where facts.SourceId == id
-                           select new { Facts = facts, source.IntakeAt, source.Status, IsNote = source.Note != null }).SingleOrDefaultAsync(cancellationToken);
+        var saved = await (from source in database.Sources.AsNoTracking()
+                           where source.Id == id
+                           join item in database.Items on source.Id equals item.SourceId into items
+                           from item in items.DefaultIfEmpty()
+                           select new { Facts = item, source.IntakeAt, source.Status, source.MediaType, IsNote = source.Note != null })
+            .SingleOrDefaultAsync(cancellationToken);
         if (saved is null)
         {
             return NotFound();
         }
 
         Item = saved.Facts;
-        IsUncertain = saved.Status == SourceStatus.Uncertain;
-        Facts = saved.Facts.ReadOtherFacts();
+        Status = ReadingStatus.ForSavedSource(saved.Status, saved.MediaType, Item is not null);
         IsNote = saved.IsNote;
         SourceLink = IsNote ? $"/notes/{id:D}" : $"/sources/{id:D}";
-        IntakeLabel = HomeCalendar.IntakeLabel(saved.IntakeAt);
+        IntakeAt = saved.IntakeAt;
         _year = HomeCalendar.WarsawDay(clock.GetUtcNow()).Year;
-        Events = await database.Events.Where(row => row.SourceId == id).OrderBy(row => row.Date).ThenBy(row => row.Time)
-            .ThenBy(row => row.Id).ToListAsync(cancellationToken);
-        Payments = await database.Payments.Where(row => row.SourceId == id).OrderBy(row => row.Date).ThenBy(row => row.Id)
-            .ToListAsync(cancellationToken);
+        if (Item is not null || saved.Status == SourceStatus.Succeeded)
+        {
+            Events = await database.Events.Where(row => row.SourceId == id).OrderBy(row => row.Date).ThenBy(row => row.Time)
+                .ThenBy(row => row.Id).ToListAsync(cancellationToken);
+        }
+        if (Item is not null)
+        {
+            Facts = Item.ReadOtherFacts();
+            Payments = await database.Payments.Where(row => row.SourceId == id).OrderBy(row => row.Date).ThenBy(row => row.Id)
+                .ToListAsync(cancellationToken);
+        }
         return Page();
     }
 
