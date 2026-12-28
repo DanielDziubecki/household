@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="pl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Popraw dane: Wycieczka klasy 4b do Torunia – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="edit.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div class="controls">
+      <a class="back" href="item.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Szczegóły</a>
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light"><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark" checked><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+  <main>
+    <section class="notice problem" aria-labelledby="notice-title">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8v.1"/></svg>
+      <div>
+        <h2 id="notice-title">Część danych jest niepewna</h2>
+        <p>Wpisz wartość, którą znasz, a uwaga przy niej zniknie. Puste pole pozostanie niepewne.</p>
+      </div>
+    </section>
+    <form class="edit" action="item.html" autocomplete="off">
+      <div class="home">
+        <div class="events">
+          <section class="card lead" aria-labelledby="edit-title">
+            <h1 id="edit-title">Popraw dane</h1>
+            <p class="source"><a href="source.svg" target="_blank" rel="noopener">Pokaż źródło w nowej karcie</a> Dodano 28 grudnia, 18:37</p>
+            <div class="field">
+              <label for="type">Typ</label>
+              <select id="type" name="type">
+                <option value="">Bez typu</option>
+                <option selected>Szkoła i przedszkole</option>
+                <option>Zwierzęta domowe</option>
+              </select>
+            </div>
+            <div class="field"><label for="title">Tytuł</label><textarea class="title-input" id="title" name="title" rows="2">Wycieczka klasy 4b do Torunia, zgoda rodzica i harmonogram wpłat</textarea></div>
+            <div class="field"><label for="summary">Podsumowanie</label><textarea id="summary" name="summary" rows="4">Dwudniowy wyjazd klasy z noclegiem. Zgodę trzeba oddać na zebraniu, a koszt wpłacić w częściach.</textarea></div>
+          </section>
+
+          <section class="card under item-events" aria-labelledby="events-label">
+            <h2 class="label" id="events-label">Wydarzenia</h2>
+            <p class="hint" id="events-hint">Datę wpisz jak 19.01.2027, a godzinę jak 10:30. Godzina może zostać pusta.</p>
+            <fieldset class="entry">
+              <legend>Wydarzenie 1</legend>
+              <div class="entry-fields">
+                <div class="field wide"><label for="event-1-name">Nazwa</label><input id="event-1-name" value="Zebranie przed wycieczką"></div>
+                <div class="field date-field"><label for="event-1-date">Data</label><input id="event-1-date" value="28.01.2027" aria-describedby="events-hint"></div>
+                <div class="field"><label for="event-1-time">Godzina</label><input id="event-1-time" value="17:30" aria-describedby="events-hint"></div>
+              </div>
+            </fieldset>
+            <fieldset class="entry">
+              <legend>Wydarzenie 2</legend>
+              <p class="doubt" id="event-2-doubt"><span class="uncertain">Niepewna data</span> Pieczątka zasłania dzień, widać tylko „marca 2027”.</p>
+              <div class="entry-fields">
+                <div class="field wide"><label for="event-2-name">Nazwa</label><input id="event-2-name" value="Wyjazd do Torunia"></div>
+                <div class="field date-field"><label for="event-2-date">Data</label><input id="event-2-date" value="" aria-describedby="event-2-doubt events-hint"></div>
+                <div class="field"><label for="event-2-time">Godzina</label><input id="event-2-time" value="" aria-describedby="events-hint"></div>
+              </div>
+            </fieldset>
+          </section>
+
+          <section class="card under item-payments" aria-labelledby="payments-label">
+            <h2 class="label" id="payments-label">Płatności</h2>
+            <p class="hint" id="payments-hint">Grosze wpisz po przecinku lub kropce, a walutę trzema wielkimi literami, na przykład PLN.</p>
+            <fieldset class="entry">
+              <legend>Płatność 1</legend>
+              <p class="doubt" id="payment-1-doubt"><span class="uncertain">Niepewna kwota</span> Pierwsza cyfra jest rozmazana: 340 zł albo 840 zł.</p>
+              <div class="entry-fields">
+                <div class="field wide"><label for="payment-1-name">Nazwa</label><input id="payment-1-name" value="Dopłata do wycieczki"></div>
+                <div class="field wide due-field"><label for="payment-1-date">Termin</label><input id="payment-1-date" value="26.02.2027"></div>
+                <div class="field"><label for="payment-1-amount">Kwota</label><input id="payment-1-amount" inputmode="decimal" value="" aria-describedby="payment-1-doubt payments-hint"></div>
+                <div class="field"><label for="payment-1-currency">Waluta</label><input id="payment-1-currency" autocapitalize="characters" value="" aria-describedby="payment-1-doubt payments-hint"></div>
+              </div>
+            </fieldset>
+            <fieldset class="entry">
+              <legend>Płatność 2</legend>
+              <p class="doubt" id="payment-2-doubt"><span class="uncertain">Niepewna data</span> W dokumencie są dwa różne terminy: 5 i 12 lutego.</p>
+              <div class="entry-fields">
+                <div class="field wide"><label for="payment-2-name">Nazwa</label><input id="payment-2-name" value="Ubezpieczenie uczestnika"></div>
+                <div class="field wide due-field"><label for="payment-2-date">Termin</label><input id="payment-2-date" value="" aria-describedby="payment-2-doubt"></div>
+                <div class="field"><label for="payment-2-amount">Kwota</label><input id="payment-2-amount" inputmode="decimal" value="18,00" aria-describedby="payments-hint"></div>
+                <div class="field"><label for="payment-2-currency">Waluta</label><input id="payment-2-currency" autocapitalize="characters" value="PLN" aria-describedby="payments-hint"></div>
+              </div>
+            </fieldset>
+          </section>
+        </div>
+
+        <div class="side">
+          <section class="card facts" aria-labelledby="facts-label">
+            <h2 class="card-title" id="facts-label">Odczytane dane</h2>
+            <section>
+              <div class="field"><label for="people">Osoby</label><textarea id="people" name="people" rows="3" aria-describedby="people-hint">Kuba Zieliński
+Joanna Wrzos</textarea></div>
+              <p class="hint" id="people-hint">Każda osoba w osobnym wierszu.</p>
+            </section>
+            <section aria-labelledby="dates-label">
+              <h3 class="label" id="dates-label">Daty</h3>
+              <p class="hint" id="dates-hint">Zmiana tutaj nie przesuwa wydarzeń ani płatności.</p>
+              <fieldset class="entry">
+                <legend>zebranie i oddanie zgody</legend>
+                <div class="entry-fields">
+                  <div class="field"><label for="date-1">Data</label><input id="date-1" value="28.01.2027" aria-describedby="dates-hint"></div>
+                  <div class="field"><label for="date-1-time">Godzina</label><input id="date-1-time" value="17:30"></div>
+                </div>
+              </fieldset>
+              <fieldset class="entry">
+                <legend>wyjazd do Torunia</legend>
+                <p class="doubt" id="date-2-doubt"><span class="uncertain">Niepewna data</span> Pieczątka zasłania dzień, widać tylko „marca 2027”.</p>
+                <div class="entry-fields">
+                  <div class="field"><label for="date-2">Data</label><input id="date-2" value="" aria-describedby="date-2-doubt dates-hint"></div>
+                  <div class="field"><label for="date-2-time">Godzina</label><input id="date-2-time" value=""></div>
+                </div>
+              </fieldset>
+            </section>
+            <section aria-labelledby="amounts-label">
+              <h3 class="label" id="amounts-label">Kwoty</h3>
+              <p class="hint" id="amounts-hint">Zmiana tutaj nie zmienia kwot do zapłaty.</p>
+              <fieldset class="entry">
+                <legend>ubezpieczenie uczestnika</legend>
+                <div class="entry-fields">
+                  <div class="field"><label for="amount-1">Kwota</label><input id="amount-1" inputmode="decimal" value="18,00" aria-describedby="amounts-hint"></div>
+                  <div class="field"><label for="amount-1-currency">Waluta</label><input id="amount-1-currency" autocapitalize="characters" value="PLN"></div>
+                </div>
+              </fieldset>
+            </section>
+          </section>
+        </div>
+      </div>
+
+      <div class="card save">
+        <div class="save-text">
+          <p class="save-title">Wszystko się zgadza?</p>
+          <p>Kalendarz i płatności zmienią się razem z danymi. Oryginał zostaje bez zmian.</p>
+        </div>
+        <div class="save-actions">
+          <button class="button button-main" type="submit">Zapisz poprawki</button>
+          <a class="cancel" href="item.html">Anuluj</a>
+        </div>
+      </div>
+    </form>
+  </main>
+</div>
+</body>
+</html>

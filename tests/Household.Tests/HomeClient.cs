@@ -48,6 +48,50 @@ internal static partial class HomeClient
         return await response.Content.ReadAsStringAsync(cancellationToken);
     }
 
+    public static async Task MarkPaidAsync(HttpClient client, string row, CancellationToken cancellationToken)
+    {
+        var form = Assert.Single(TypeForm().Matches(row));
+        var token = RequestToken().Match(form.Value).Groups[1].Value;
+        Assert.NotEmpty(token);
+        var id = Assert.Single(EditInputs().Matches(form.Value), match => match.Groups[1].Value == "id").Groups[2].Value;
+        using var content = new FormUrlEncodedContent([new("id", id), new("__RequestVerificationToken", token)]);
+        using var response = await client.PostAsync(new Uri(WebUtility.HtmlDecode(form.Groups[1].Value), UriKind.Relative), content, cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
+    /// <summary>Submits the edit page as rendered, replacing only the fields the user changes.</summary>
+    public static async Task<HttpResponseMessage> PostCorrectionAsync(HttpClient client, string path, string edit,
+        Dictionary<string, string> changes, CancellationToken cancellationToken)
+    {
+        edit = Assert.Single(EditForm().Matches(edit)).Value;
+        var fields = EditInputs().Matches(edit).ToDictionary(match => match.Groups[1].Value, match => WebUtility.HtmlDecode(match.Groups[2].Value));
+        foreach (Match textarea in EditTextareas().Matches(edit))
+        {
+            fields.Add(textarea.Groups[1].Value, WebUtility.HtmlDecode(textarea.Groups[2].Value));
+        }
+        fields.Add("type", WebUtility.HtmlDecode(Assert.Single(SelectedType().Matches(edit)).Groups[1].Value));
+        Assert.NotEmpty(fields["__RequestVerificationToken"]);
+        foreach (var (key, value) in changes)
+        {
+            Assert.Contains(key, fields.Keys);
+            fields[key] = value;
+        }
+        using var content = new FormUrlEncodedContent(fields);
+        return await client.PostAsync(new Uri(path, UriKind.Relative), content, cancellationToken);
+    }
+
+    [GeneratedRegex("<form class=\"edit\".*?</form>", RegexOptions.Singleline)]
+    private static partial Regex EditForm();
+
+    [GeneratedRegex("<input[^>]* name=\"([^\"]+)\"[^>]* value=\"([^\"]*)\"")]
+    private static partial Regex EditInputs();
+
+    [GeneratedRegex("<textarea[^>]* name=\"([^\"]+)\"[^>]*>(.*?)</textarea>", RegexOptions.Singleline)]
+    private static partial Regex EditTextareas();
+
+    [GeneratedRegex("<option value=\"([^\"]*)\" selected(?:=\"selected\")?>")]
+    private static partial Regex SelectedType();
+
     public static Guid SourceId(string html) => Guid.Parse(SourceLink().Match(html).Groups[1].Value);
 
     /// <summary>

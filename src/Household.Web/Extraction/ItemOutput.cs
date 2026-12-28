@@ -6,12 +6,27 @@ namespace Household.Web.Extraction;
 
 internal static partial class ItemOutput
 {
+    public const string MissingDate = "Nie odczytano daty.";
+    public const string MissingAmount = "Nie odczytano kwoty lub waluty.";
+
+    public static bool CanBeKeepsake(bool isImage, int events, int payments) => isImage && events == 0 && payments == 0;
+
+    public static bool TryDate(string value, string format, out DateOnly date) =>
+        DateOnly.TryParseExact(value, format, CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
+
+    public static bool TryTime(string value, out TimeOnly time) =>
+        TimeOnly.TryParseExact(value, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
+
+    public static bool IsCurrency(string currency) => currency.Length == 3 && currency.All(char.IsAsciiLetterUpper);
+
+    public static string? Label(string? value) => Text(value) is { Length: <= 300 } label && !label.Any(char.IsControl) ? label : null;
+
     public static ExtractedItem Read(string json, bool isPhotoCandidate, TypeCatalog catalog, JsonSerializerOptions options)
     {
         var item = JsonSerializer.Deserialize<ModelItem>(json, options) ?? throw Invalid();
         var (type, rejection) = Classify(item.TypeMatches, catalog);
         if (type == BuiltInItemTypes.Keepsake && (!isPhotoCandidate || item.IsKeepsakePhoto.ValueKind != JsonValueKind.True ||
-            item.Events.Length > 0 || item.Payments.Length > 0))
+            !CanBeKeepsake(isPhotoCandidate, item.Events.Length, item.Payments.Length)))
         {
             type = null;
         }
@@ -98,9 +113,9 @@ internal static partial class ItemOutput
         }
         if (value is null)
         {
-            return (null, "Nie odczytano daty.");
+            return (null, MissingDate);
         }
-        return DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+        return TryDate(value, "yyyy-MM-dd", out var date)
             ? (date, null) : (null, "Model podał nieprawidłową datę.");
     }
 
@@ -110,7 +125,7 @@ internal static partial class ItemOutput
         {
             return (null, null);
         }
-        return TimeOnly.TryParseExact(value, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time)
+        return TryTime(value, out var time)
             ? (time, null) : (null, "Model podał nieprawidłową godzinę.");
     }
 
@@ -122,13 +137,13 @@ internal static partial class ItemOutput
         }
         var amount = Number(value);
         var amountReason = amount is null && value.ValueKind != JsonValueKind.Null ? "Model podał nieprawidłową kwotę." : null;
-        var currencyReason = currency is null || (currency.Length == 3 && currency.All(char.IsAsciiLetterUpper))
+        var currencyReason = currency is null || IsCurrency(currency)
             ? null : "Model podał nieprawidłową walutę.";
         if (Join(amountReason, currencyReason) is { } invalid)
         {
             return (null, null, invalid);
         }
-        return amount is null || currency is null ? (null, null, "Nie odczytano kwoty lub waluty.") : (amount, currency, null);
+        return amount is null || currency is null ? (null, null, MissingAmount) : (amount, currency, null);
     }
 
     /// <summary>Reads a JSON number, also inside a string. Anything else, such as "12,50", is not guessed.</summary>
@@ -141,11 +156,11 @@ internal static partial class ItemOutput
     }
 
     private static (string Value, string? Reason) ReadLabel(string? value, string placeholder, string reason = "Model podał nieprawidłową nazwę.") =>
-        Text(value) is { Length: <= 300 } label && !label.Any(char.IsControl) ? (label, null) : (placeholder, reason);
+        Label(value) is { } label ? (label, null) : (placeholder, reason);
 
     private static string? Join(params string?[] reasons) => Text(string.Join(' ', reasons.Where(reason => reason is not null)));
 
-    private static string? Text(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    public static string? Text(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static FormatException Invalid() => new("Invalid extracted facts.");
 
