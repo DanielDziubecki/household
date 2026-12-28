@@ -108,6 +108,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
         using var request = JsonDocument.Parse(Assert.Single(provider.Requests));
         var messages = request.RootElement.GetProperty("messages");
         var prompt = messages[0].GetProperty("content").GetString();
+        Assert.DoesNotContain("\r", prompt, StringComparison.Ordinal);
         Assert.Contains("Today in Warsaw is Wednesday 2026-01-14.", prompt, StringComparison.Ordinal);
         Assert.Contains("Friday 2026-01-16", prompt, StringComparison.Ordinal);
         Assert.Equal($"data:image/png;base64,{Convert.ToBase64String(bytes)}",
