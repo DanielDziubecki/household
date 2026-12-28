@@ -1,0 +1,92 @@
+/* New in #48: the delete link, its confirmation and the missing item.
+   Add these rules to wwwroot/item.css. */
+
+/* Item detail: the last line of the lead card, apart from the everyday actions */
+.remove {
+  margin-top: var(--space-l);
+  padding-top: var(--space-s);
+  border-top: 1px solid var(--color-tint);
+}
+.remove a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: var(--space-touch);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+}
+.remove a:hover { text-decoration-thickness: 3px; }
+.remove .icon { width: var(--space-l); height: var(--space-l); }
+.lead:has(.remove) { padding-bottom: var(--space-m); }
+
+/* Confirmation and missing item: one sheet, one large sentence */
+.confirm h1, .missing h1 {
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+}
+
+/* The item itself, laid on the sheet like a slip of paper */
+.target {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-m);
+  margin-top: var(--space-l);
+  padding: var(--space-m);
+  border-radius: var(--radius-control);
+  background: var(--color-tint);
+}
+.target .name {
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+.target .meta { margin-top: var(--space-xs); color: var(--color-ink-soft); font-size: var(--font-size-small); }
+
+.warning {
+  margin-top: var(--space-s);
+  padding: var(--space-m);
+  border-radius: var(--radius-control);
+  background: var(--color-attention);
+}
+.warning strong {
+  display: block;
+  margin-bottom: var(--space-xs);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+}
+.stays { margin-top: var(--space-m); color: var(--color-ink-soft); }
+
+.decide { display: grid; gap: var(--space-m); margin-top: var(--space-l); }
+.decide .button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  text-decoration: none;
+}
+.decide .button .icon { width: var(--space-l); height: var(--space-l); }
+.decide .button-quiet { background: none; box-shadow: inset 0 0 0 2px var(--color-ink); color: var(--color-ink); }
+.decide .button-quiet:hover { background: var(--color-tint); }
+
+/* Missing item: the app's own file icon, now only a dashed outline */
+.missing .gone {
+  display: block;
+  width: var(--space-xxl);
+  height: var(--space-xxl);
+  margin: 0 0 var(--space-l) calc(var(--space-s) * -1);
+  color: var(--color-ink-soft);
+  stroke-width: 1.25;
+  stroke-dasharray: 2.2 2.6;
+}
+.missing p { margin-top: var(--space-m); }
+
+@media (min-width: 60rem) {
+  .confirm h1, .missing h1 { font-size: var(--font-size-hero); }
+  .target, .warning { padding: var(--space-l); }
+  .target { margin-top: var(--space-xl); }
+  .decide { grid-template-columns: auto auto; justify-content: start; margin-top: var(--space-xl); }
+  .decide .button { width: auto; padding: 0 var(--space-xl); }
+}
