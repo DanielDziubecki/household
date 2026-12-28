@@ -39,7 +39,9 @@ public sealed class HomeCalendar
     public bool MonthOverlapsWeek => Month <= WeekEnd && Month.AddDays(DaysInMonth - 1) >= Today;
     public bool InWeek(DateOnly date) => date >= Today && date <= WeekEnd;
     public string DateLabel(EventView item) => item.Date.ToString(item.Date.Year == Today.Year ? "dddd, d MMMM" : "dddd, d MMMM yyyy", Polish);
-    public string? NewAnchor(EventView item, bool isMonth) => item == JustAdded && isMonth != InWeek(item.Date) ? NewEventAnchor : null;
+    public bool IsNew(EventView item) => item.SourceId == JustAdded?.SourceId;
+    public string RowAnchor(EventView item, bool isMonth) => item == JustAdded && isMonth != InWeek(item.Date)
+        ? NewEventAnchor : $"{(isMonth ? "event" : "week-event")}-{item.Id:D}";
 
     public static string MonthName(DateOnly month) => Polish.DateTimeFormat.GetMonthName(month.Month);
     public static string MonthQuery(DateOnly month) => month.ToString("yyyy-MM", CultureInfo.InvariantCulture);
@@ -48,12 +50,14 @@ public sealed class HomeCalendar
     public static string Weekday(EventView item) => item.Date.ToString("dddd", Polish);
     public static string TimeLabel(EventView item) => item.Time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "bez podanej godziny";
     public static string DateTimeAttribute(EventView item) => IsoDate(item.Date) + (item.Time is null ? "" : "T" + TimeLabel(item));
-    public static string IntakeLabel(EventView item) => TimeZoneInfo.ConvertTime(item.IntakeAt, Warsaw).ToString("d MMMM, H:mm", Polish);
+    public static string IntakeLabel(DateTimeOffset intakeAt) => TimeZoneInfo.ConvertTime(intakeAt, Warsaw).ToString("d MMMM, H:mm", Polish);
 
     public static DateOnly WarsawDay(DateTimeOffset instant) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, Warsaw).DateTime);
 }
 
 public sealed record EventView(Guid SourceId, string Title, DateOnly Date, TimeOnly? Time, DateTimeOffset IntakeAt, bool IsNote)
 {
+    public Guid Id { get; init; }
+    public bool HasDetails { get; init; }
     public string SourceLink => IsNote ? $"/notes/{SourceId:D}" : $"/sources/{SourceId:D}";
 }

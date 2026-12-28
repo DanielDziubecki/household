@@ -40,7 +40,7 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         await using var host = CreateHost(SourceStatus.Succeeded);
         using var client = host.CreateClient();
         var home = await HomeClient.SubmitAsync(client, Note, null, ct);
-        Assert.Contains("Dodano do kalendarza", home, StringComparison.Ordinal);
+        Assert.Contains("Zapisano: Wymyślony termin", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
         Assert.DoesNotContain("Przegląd roweru:", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
 
         var calendar = await client.GetStringAsync(new Uri("/?month=2027-02", UriKind.Relative), ct);
@@ -70,7 +70,7 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         using var client = host.CreateClient();
         var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath(fixture), ct);
         var home = await HomeClient.SubmitAsync(client, note, (bytes, fixture), ct);
-        Assert.Contains("Dodano do kalendarza", home, StringComparison.Ordinal);
+        Assert.Contains("Zapisano: Wymyślony termin", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
         var calendar = await client.GetStringAsync(new Uri("/?month=2027-02", UriKind.Relative), ct);
         Assert.Contains("<h3>Wymyślony termin</h3>", WebUtility.HtmlDecode(calendar), StringComparison.Ordinal);
         var link = HomeClient.SourceId(calendar);
@@ -169,7 +169,8 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
     {
         public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, CancellationToken cancellationToken) =>
             Task.FromResult(outcome == SourceStatus.Succeeded
-                ? new ExtractionResult(outcome, new ExtractedEvent("Wymyślony termin", new DateOnly(2027, 2, 14), new TimeOnly(17, 0)))
+                ? new ExtractionResult(outcome, new ExtractedItem(null, null, "Wymyślony termin", null, [], [], [],
+                    [new("Wymyślony termin", new DateOnly(2027, 2, 14), new TimeOnly(17, 0), null)], []))
                 : new ExtractionResult(outcome));
     }
 }

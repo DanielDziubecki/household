@@ -37,7 +37,38 @@
     </div>
   </header>
   <main>
-    @if (Model.Calendar.JustAdded is { } added)
+    @if (Model.SavedItem is { } saved)
+    {
+        <div class="@(saved.IsUncertain ? "notice problem" : "notice")" role="@(saved.IsUncertain ? "alert" : "status")">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="@(saved.IsUncertain ? "M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8v.1" : "m8 12.5 2.7 2.7L16 9.5")"/></svg>
+          <div>
+            @if (saved.IsUncertain)
+            {
+                <h2>Część danych jest niepewna</h2>
+                @if (saved.EventCount == 0)
+                {
+                    <p class="outcome">Nie dodano wydarzenia.</p>
+                }
+                <p>Powody są podane w odczytanych danych.</p>
+                @if (Model.NoteText is not null)
+                {
+                    <p>Treść notatki jest nadal w polu: popraw ją i dodaj jeszcze raz.</p>
+                }
+            }
+            else
+            {
+                <h2>Zapisano: @(saved.Item.Title ?? "Bez tytułu")</h2>
+            }
+            <p>Typ: @saved.TypeLabel. Wydarzenia: @saved.EventCount. Płatności: @saved.PaymentCount.</p>
+            <a href="/items/@saved.Item.SourceId">Zobacz odczytane dane</a>
+            @if (Model.Calendar.JustAdded is not null)
+            {
+                <a href="#@HomeCalendar.NewEventAnchor">Przejdź do wydarzenia</a>
+            }
+          </div>
+        </div>
+    }
+    else if (Model.Calendar.JustAdded is { } added)
     {
         <div class="notice" role="status">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>

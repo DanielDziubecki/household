@@ -82,7 +82,7 @@ public sealed class HomeCalendarTests : IAsyncLifetime
     public async Task BothViewsOpenTheSameSavedOriginalForAnOverlappingEvent()
     {
         var ct = TestContext.Current.CancellationToken;
-        using var host = CreateHost(December29InWarsaw, new ExtractedEvent("Kontrola pieca", new DateOnly(2026, 12, 29), new TimeOnly(17, 0)));
+        using var host = CreateHost(December29InWarsaw, new InventedEvent("Kontrola pieca", new DateOnly(2026, 12, 29), new TimeOnly(17, 0)));
         using var client = host.CreateClient();
         var png = await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct);
         var submitted = await HomeClient.UploadAsync(client, png, "inspection.png", ct);
@@ -135,7 +135,7 @@ public sealed class HomeCalendarTests : IAsyncLifetime
 
     private static DateTimeOffset December29InWarsaw => new(2026, 12, 28, 23, 30, 0, TimeSpan.Zero);
 
-    private IntakeHost CreateHost(DateTimeOffset now, params ExtractedEvent[] events) => new(_postgres.ConnectionString, services =>
+    private IntakeHost CreateHost(DateTimeOffset now, params InventedEvent[] events) => new(_postgres.ConnectionString, services =>
     {
         services.AddSingleton<TimeProvider>(new FixedClock(now));
         services.AddSingleton<IEventExtractor>(new InventedExtractor(events));
@@ -155,11 +155,17 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         public override DateTimeOffset GetUtcNow() => now;
     }
 
-    private sealed class InventedExtractor(IEnumerable<ExtractedEvent> events) : IEventExtractor
-    {
-        private readonly Queue<ExtractedEvent> _events = new(events);
+    private sealed record InventedEvent(string Title, DateOnly Date, TimeOnly? Time);
 
-        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, CancellationToken cancellationToken) =>
-            Task.FromResult(new ExtractionResult(SourceStatus.Succeeded, _events.Dequeue()));
+    private sealed class InventedExtractor(IEnumerable<InventedEvent> events) : IEventExtractor
+    {
+        private readonly Queue<InventedEvent> _events = new(events);
+
+        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, CancellationToken cancellationToken)
+        {
+            var item = _events.Dequeue();
+            return Task.FromResult(new ExtractionResult(SourceStatus.Succeeded, new ExtractedItem(null, null, item.Title, null,
+                [], [], [], [new(item.Title, item.Date, item.Time, null)], [])));
+        }
     }
 }

@@ -17,6 +17,7 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
     public HomeCalendar Calendar { get; private set; } = new(default, null, [], null);
     public Problem? Notice { get; private set; }
     public string? NoteText { get; private set; }
+    public SavedItemNotice? SavedItem { get; private set; }
 
     public Task OnGetAsync(Guid? submitted, bool tooLarge, string? month, CancellationToken cancellationToken) =>
         LoadEventsAsync(cancellationToken, month, submitted, tooLarge);
@@ -71,9 +72,13 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
     {
         var result = await extractor.ExtractAsync(bytes, mediaType, HomeCalendar.WarsawDay(source.IntakeAt), cancellationToken);
         source.Status = result.Status;
-        if (result is { Status: SourceStatus.Succeeded, Event: { } item })
+        if (result.Item is { } item)
         {
-            database.Events.Add(new CalendarEvent(source.Id, item.Title, item.Date, item.Time));
+            database.Items.Add(ItemFacts.From(source.Id, item));
+            database.Events.AddRange(item.Events.Select(fact => new CalendarEvent(Guid.NewGuid(), source.Id,
+                fact.Label, fact.Date, fact.Time, fact.DateReason)));
+            database.Payments.AddRange(item.Payments.Select(fact => new Payment(Guid.NewGuid(), source.Id,
+                fact.Label, fact.Date, fact.DateReason, fact.Amount, fact.Currency, fact.AmountReason)));
         }
         await database.SaveChangesAsync(cancellationToken);
         return RedirectToPage(new { submitted = source.Id });
@@ -84,8 +89,13 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
         var today = HomeCalendar.WarsawDay(clock.GetUtcNow());
         var items = await (from item in database.Events
                            join source in database.Sources on item.SourceId equals source.Id
-                           orderby item.Date, item.Time, source.IntakeAt
-                           select new EventView(item.SourceId, item.Title, item.Date, item.Time, source.IntakeAt, source.Note != null)).ToListAsync(cancellationToken);
+                           where item.Date.HasValue
+                           orderby item.Date, item.Time, source.IntakeAt, item.Id
+                           select new EventView(item.SourceId, item.Title, item.Date.GetValueOrDefault(), item.Time, source.IntakeAt, source.Note != null)
+                           {
+                               Id = item.Id,
+                               HasDetails = database.Items.Any(facts => facts.SourceId == item.SourceId),
+                           }).ToListAsync(cancellationToken);
 
         EventView? justAdded = null;
         if (tooLarge)
@@ -96,11 +106,24 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
         {
             var source = await database.Sources.Where(item => item.Id == id)
                 .Select(item => new { item.Status, item.MediaType, item.Note }).SingleOrDefaultAsync(cancellationToken);
-            if (source is { Status: SourceStatus.Succeeded })
+            if (source is { Status: SourceStatus.Succeeded or SourceStatus.Uncertain })
             {
-                justAdded = items.FirstOrDefault(item => item.SourceId == id);
+                SavedItem = await database.Items.Where(item => item.SourceId == id)
+                    .Select(item => new SavedItemNotice(item, source.Status == SourceStatus.Uncertain,
+                        database.Events.Count(e => e.SourceId == id && e.Date != null),
+                        database.Payments.Count(p => p.SourceId == id && p.Date != null && p.Amount != null)))
+                    .SingleOrDefaultAsync(cancellationToken);
+                if (source.Status == SourceStatus.Succeeded || SavedItem is not null)
+                {
+                    justAdded = items.FirstOrDefault(item => item.SourceId == id);
+                }
             }
-            else if (source is not null)
+            if (SavedItem is { IsUncertain: true, EventCount: 0, PaymentCount: 0 })
+            {
+                // Nothing confirmed was added, so a note can be completed and sent again without duplicates.
+                NoteText = source?.Note;
+            }
+            else if (SavedItem is null && source is not null && source.Status != SourceStatus.Succeeded)
             {
                 NoteText = source.Note;
                 if (ForExtraction(source.Status, id, source.MediaType) is { } problem)
@@ -161,3 +184,8 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
 }
 
 public sealed record Problem(string Title, string Body, string Path, Guid? SourceId = null, string? Detail = null, bool ReturnToForm = false, bool IsNote = false);
+
+public sealed record SavedItemNotice(ItemFacts Item, bool IsUncertain, int EventCount, int PaymentCount)
+{
+    public string TypeLabel => Item.TypeRejection is not null ? "Typ odrzucony" : Item.TypeName ?? "Bez typu";
+}

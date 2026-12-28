@@ -74,8 +74,18 @@ internal static class BrowserReviewHost
     private sealed class ReviewExtractor(SourceStatus outcome) : IEventExtractor
     {
         public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, CancellationToken cancellationToken) =>
-            Task.FromResult(outcome == SourceStatus.Succeeded
-                ? new ExtractionResult(outcome, new ExtractedEvent("Wymyślone zebranie w szkole", intakeDay.AddDays(1), new TimeOnly(17, 0)))
-                : new ExtractionResult(outcome));
+            Task.FromResult<ExtractionResult>(outcome switch
+            {
+                SourceStatus.Succeeded => new(outcome, new ExtractedItem("Szkoła i przedszkole", null, "Wymyślone zebranie w szkole",
+                    "Zebranie i wyjazd klasy. Wpłaty w dwóch ratach.", ["Ola Próbna"], [new("Data zebrania", intakeDay.AddDays(1), null, null)],
+                    [new("Cały wyjazd", 1284, "PLN", null)],
+                    [new("Wymyślone zebranie w szkole", intakeDay.AddDays(1), new TimeOnly(17, 0), null), new("Wyjazd klasy", intakeDay.AddDays(9), null, null)],
+                    [new("Zaliczka", intakeDay.AddDays(2), null, 642, "PLN", null), new("Dopłata", intakeDay.AddDays(4), null, 642, "PLN", null)])),
+                SourceStatus.Uncertain => new(outcome, new ExtractedItem("Szkoła i przedszkole", null,
+                    "Wycieczka klasy 4b do Torunia, zgoda rodzica i harmonogram wpłat", null, [], [], [],
+                    [new("Wyjazd do Torunia", null, null, "Pieczątka zasłania dzień.")],
+                    [new("Dopłata do wycieczki", intakeDay.AddDays(5), null, null, null, "Pierwsza cyfra jest rozmazana.")])),
+                _ => new(outcome),
+            });
     }
 }
