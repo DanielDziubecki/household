@@ -17,10 +17,16 @@ internal static class BrowserReviewHost
         _ => ConsoleRunner.Run(args),
     };
 
-    internal static IntakeHost Create(string connectionString, SourceStatus outcome)
+    internal static IntakeHost Create(string connectionString, SourceStatus outcome, TimeProvider? clock = null)
     {
         var host = new IntakeHost(connectionString, services =>
-            services.AddSingleton<IEventExtractor>(new ReviewExtractor(outcome)));
+        {
+            services.AddSingleton<IEventExtractor>(new ReviewExtractor(outcome));
+            if (clock is not null)
+            {
+                services.AddSingleton(clock);
+            }
+        });
         host.UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
         return host;
     }

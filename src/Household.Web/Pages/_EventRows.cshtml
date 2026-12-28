@@ -1,18 +1,22 @@
-@using Household.Web.Pages
-@model (IReadOnlyList<EventView> Items, int Year, Guid? NewId)
+@using Household.Web.Calendar
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@model (IEnumerable<EventView> Items, HomeCalendar Calendar, bool IsMonth)
+@{ DateOnly? previousDay = null; }
 @foreach (var item in Model.Items)
 {
-    var isNew = item.SourceId == Model.NewId;
-    <li class="row" id="@(isNew ? "event-new" : null)">
-      <p class="day">@IndexModel.EventDay(item) @if (item.Date.Year != Model.Year) { <span>@item.Date.Year</span> }</p>
+    var dayAnchor = Model.IsMonth && item.Date != previousDay ? $"day-{HomeCalendar.IsoDate(item.Date)}" : null;
+    var isPast = Model.IsMonth && item.Date < Model.Calendar.Today;
+    previousDay = item.Date;
+    <li class="@(isPast ? "row gone" : "row")" id="@Model.Calendar.NewAnchor(item, Model.IsMonth)">
+      <p class="day" id="@dayAnchor">@HomeCalendar.DayLabel(item.Date) @if (!Model.IsMonth && item.Date.Year != Model.Calendar.Today.Year) { <span>@item.Date.Year</span> }</p>
       <div>
-        @if (isNew)
+        @if (item == Model.Calendar.JustAdded)
         {
             <span class="new">Nowe</span>
         }
         <h3>@item.Title</h3>
-        <p class="time"><time datetime="@IndexModel.DateTimeAttribute(item)">@IndexModel.Weekday(item), @IndexModel.TimeLabel(item)</time></p>
-        <p class="source"><a href="/sources/@item.SourceId">Pokaż źródło<span class="vh">: @item.Title</span></a> Dodano @IndexModel.IntakeLabel(item)</p>
+        <p class="time"><time datetime="@HomeCalendar.DateTimeAttribute(item)">@HomeCalendar.Weekday(item), @HomeCalendar.TimeLabel(item)</time></p>
+        <partial name="_EventSource" model="item" />
       </div>
     </li>
 }

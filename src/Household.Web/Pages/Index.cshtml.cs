@@ -1,4 +1,4 @@
-using System.Globalization;
+using Household.Web.Calendar;
 using Household.Web.Data;
 using Household.Web.Extraction;
 using Microsoft.AspNetCore.Mvc;
@@ -9,40 +9,11 @@ namespace Household.Web.Pages;
 
 public sealed class IndexModel(HouseholdDbContext database, SourceStore sources, IEventExtractor extractor, TimeProvider clock) : PageModel
 {
-    private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
-    private static readonly TimeZoneInfo Warsaw = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
-
-    public DateOnly Today { get; private set; }
-    public EventView? Nearest { get; private set; }
-    public IReadOnlyList<EventView> Upcoming { get; private set; } = [];
-    public IReadOnlyList<EventView> Past { get; private set; } = [];
-    public EventView? JustAdded { get; private set; }
+    public HomeCalendar Calendar { get; private set; } = new(default, null, [], null);
     public Problem? Notice { get; private set; }
 
-    public async Task OnGetAsync(Guid? submitted, bool tooLarge, CancellationToken cancellationToken)
-    {
-        await LoadEventsAsync(cancellationToken);
-        if (tooLarge)
-        {
-            Notice = Unreadable("Plik przekracza 10 MiB.");
-            return;
-        }
-        if (submitted is not { } id)
-        {
-            return;
-        }
-
-        var status = await database.Sources.Where(item => item.Id == id)
-            .Select(item => (SourceStatus?)item.Status).SingleOrDefaultAsync(cancellationToken);
-        if (status == SourceStatus.Succeeded)
-        {
-            JustAdded = AllEvents().FirstOrDefault(item => item.SourceId == id);
-        }
-        else if (status.HasValue)
-        {
-            Notice = ForExtraction(status.Value, id);
-        }
-    }
+    public Task OnGetAsync(Guid? submitted, bool tooLarge, string? month, CancellationToken cancellationToken) =>
+        LoadEventsAsync(cancellationToken, month, submitted, tooLarge);
 
     public async Task<IActionResult> OnPostAsync(IFormFile? file, CancellationToken cancellationToken)
     {
@@ -66,7 +37,7 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
         }
 
         var source = await sources.SaveAsync(bytes, mediaType, null, intake, cancellationToken);
-        var result = await extractor.ExtractAsync(bytes, mediaType, WarsawDay(source.IntakeAt), cancellationToken);
+        var result = await extractor.ExtractAsync(bytes, mediaType, HomeCalendar.WarsawDay(source.IntakeAt), cancellationToken);
         source.Status = result.Status;
         if (result is { Status: SourceStatus.Succeeded, Event: { } item })
         {
@@ -76,31 +47,34 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
         return RedirectToPage(new { submitted = source.Id });
     }
 
-    public string TodayLabel => Today.ToString("dddd, d MMMM yyyy", Polish);
-    public static string IsoDate(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    public static string EventDay(EventView item) => item.Date.ToString("d MMMM", Polish);
-    public static string Weekday(EventView item) => item.Date.ToString("dddd", Polish);
-    public static string TimeLabel(EventView item) => item.Time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "bez podanej godziny";
-    public string DateLabel(EventView item) => item.Date.ToString(item.Date.Year == Today.Year ? "dddd, d MMMM" : "dddd, d MMMM yyyy", Polish);
-    public static string DateTimeAttribute(EventView item) => IsoDate(item.Date) + (item.Time is null ? "" : "T" + TimeLabel(item));
-    public static string IntakeLabel(EventView item) => TimeZoneInfo.ConvertTime(item.IntakeAt, Warsaw).ToString("d MMMM, H:mm", Polish);
-
-    private static DateOnly WarsawDay(DateTimeOffset instant) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, Warsaw).DateTime);
-
-    private async Task LoadEventsAsync(CancellationToken cancellationToken)
+    private async Task LoadEventsAsync(CancellationToken cancellationToken, string? month = null, Guid? submitted = null, bool tooLarge = false)
     {
-        Today = WarsawDay(clock.GetUtcNow());
+        var today = HomeCalendar.WarsawDay(clock.GetUtcNow());
         var items = await (from item in database.Events
                            join source in database.Sources on item.SourceId equals source.Id
                            orderby item.Date, item.Time, source.IntakeAt
                            select new EventView(item.SourceId, item.Title, item.Date, item.Time, source.IntakeAt)).ToListAsync(cancellationToken);
-        var upcoming = items.Where(item => item.Date >= Today).ToArray();
-        Nearest = upcoming.FirstOrDefault();
-        Upcoming = upcoming.Skip(1).ToArray();
-        Past = items.Where(item => item.Date < Today).Reverse().ToArray();
-    }
 
-    private IEnumerable<EventView> AllEvents() => Nearest is { } nearest ? Upcoming.Prepend(nearest).Concat(Past) : Past;
+        EventView? justAdded = null;
+        if (tooLarge)
+        {
+            Notice = Unreadable("Plik przekracza 10 MiB.");
+        }
+        else if (submitted is { } id)
+        {
+            var status = await database.Sources.Where(item => item.Id == id)
+                .Select(item => (SourceStatus?)item.Status).SingleOrDefaultAsync(cancellationToken);
+            if (status == SourceStatus.Succeeded)
+            {
+                justAdded = items.FirstOrDefault(item => item.SourceId == id);
+            }
+            else if (status.HasValue)
+            {
+                Notice = ForExtraction(status.Value, id);
+            }
+        }
+        Calendar = new HomeCalendar(today, month, items, justAdded);
+    }
 
     private static Problem Unreadable(string? detail) => new("Nie można odczytać pliku",
         "Plik jest uszkodzony, zabezpieczony hasłem albo ma nieobsługiwany format. Obsługujemy PDF, PNG, JPG i WebP. Nie został zapisany ani nigdzie wysłany. Wybierz inny plik.",
@@ -125,4 +99,3 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
 }
 
 public sealed record Problem(string Title, string Body, string Path, Guid? SourceId = null, string? Detail = null);
-public sealed record EventView(Guid SourceId, string Title, DateOnly Date, TimeOnly? Time, DateTimeOffset IntakeAt);
