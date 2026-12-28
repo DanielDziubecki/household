@@ -70,26 +70,110 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task UpcomingStartsAtTheWarsawDayAndPayingTheLastRowShowsTheEmptyState()
+    public async Task DatedUnpaidBillsStayInDueOrderAndChangeLabelsAtWarsawMidnight()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new FixedClock { UtcNow = new(2026, 1, 13, 22, 30, 0, TimeSpan.Zero) };
+        using var app = CreateHostWithClock(clock,
+            new("Gaz", new DateOnly(2026, 1, 16), null, 80, "PLN", null),
+            new("Wtorkowa składka", new DateOnly(2026, 1, 13), null, 50, "PLN", null),
+            new("Woda", new DateOnly(2026, 1, 12), null, 110, "PLN", null),
+            new("Czynsz", new DateOnly(2025, 12, 31), null, 750, "PLN", null),
+            new("Środowa składka", new DateOnly(2026, 1, 14), null, 70, "PLN", null),
+            new("Internet", new DateOnly(2026, 1, 15), null, 60, "PLN", null));
+        using var client = app.CreateClient();
+        await HomeClient.SubmitAsync(client, "Wymyślone opłaty", null, ct);
+
+        var before = PaymentRows(await ReadHomeAsync(client, ct));
+        Assert.Collection(before,
+            row => AssertDue(row, "Czynsz", "2025-12-31", "31 grudnia 2025", "po terminie"),
+            row => AssertDue(row, "Woda", "2026-01-12", "12 stycznia", "po terminie"),
+            row => AssertDue(row, "Wtorkowa składka", "2026-01-13", "13 stycznia", "dzisiaj"),
+            row => AssertDue(row, "Środowa składka", "2026-01-14", "14 stycznia", "środa"),
+            row => AssertDue(row, "Internet", "2026-01-15", "15 stycznia", "czwartek"),
+            row => AssertDue(row, "Gaz", "2026-01-16", "16 stycznia", "piątek"));
+        Assert.StartsWith("/notes/", SourceLink(before[2]), StringComparison.Ordinal);
+
+        clock.UtcNow = JustAfterWarsawMidnight;
+        var after = PaymentRows(await ReadHomeAsync(client, ct));
+        Assert.Collection(after,
+            row => AssertDue(row, "Czynsz", "2025-12-31", "31 grudnia 2025", "po terminie"),
+            row => AssertDue(row, "Woda", "2026-01-12", "12 stycznia", "po terminie"),
+            row => AssertDue(row, "Wtorkowa składka", "2026-01-13", "13 stycznia", "po terminie"),
+            row => AssertDue(row, "Środowa składka", "2026-01-14", "14 stycznia", "dzisiaj"),
+            row => AssertDue(row, "Internet", "2026-01-15", "15 stycznia", "czwartek"),
+            row => AssertDue(row, "Gaz", "2026-01-16", "16 stycznia", "piątek"));
+        Assert.Equal(before.Select(PaymentId), after.Select(PaymentId));
+    }
+
+    [Fact]
+    public async Task MarkingAnOverdueBillPaidLeavesOnlyTheDatedUnpaidBillWithUnknownAmount()
     {
         var ct = TestContext.Current.CancellationToken;
         using var app = CreateHost(
-            new("Wczorajsza opłata", new DateOnly(2026, 1, 13), null, 50, "PLN", null),
-            new("Dzisiejsza opłata", new DateOnly(2026, 1, 14), null, 70, "PLN", null));
+            new("Składka szkolna", new DateOnly(2026, 1, 13), null, 50, "PLN", null),
+            new("Rozliczenie wody", new DateOnly(2026, 1, 16), null, null, null, "Kwota jest zasłonięta."),
+            new("Opłata bez terminu", null, "Nie podano dnia.", 20, "PLN", null),
+            new("Zaliczka", new DateOnly(2026, 1, 14), null, 40, "PLN", null));
         using var client = app.CreateClient();
-        await HomeClient.SubmitAsync(client, "Dwie wymyślone opłaty", null, ct);
+        await HomeClient.SubmitAsync(client, "Wymyślone opłaty", null, ct);
+        var initial = PaymentRows(await ReadHomeAsync(client, ct));
+        await MarkPaidAsync(client, Assert.Single(initial, row => row.Contains("<h3>Zaliczka</h3>", StringComparison.Ordinal)), ct);
 
-        var row = Assert.Single(PaymentRows(await ReadHomeAsync(client, ct)));
-        Assert.Contains("<h3>Dzisiejsza opłata</h3>", row, StringComparison.Ordinal);
-        Assert.Contains("dzisiaj", row, StringComparison.Ordinal);
-        Assert.StartsWith("/notes/", SourceLink(row), StringComparison.Ordinal);
+        var rows = PaymentRows(await ReadHomeAsync(client, ct));
+        Assert.Collection(rows,
+            row => AssertDue(row, "Składka szkolna", "2026-01-13", "13 stycznia", "po terminie"),
+            row => Assert.Contains("<h3>Rozliczenie wody</h3>", row, StringComparison.Ordinal));
 
-        await MarkPaidAsync(client, row, ct);
+        var redirectedHome = await MarkPaidAsync(client, rows[0], ct);
+        var afterReload = await ReadHomeAsync(client, ct);
+        foreach (var home in new[] { redirectedHome, afterReload })
+        {
+            var remaining = Assert.Single(PaymentRows(home));
+            Assert.Contains("<h3>Rozliczenie wody</h3>", remaining, StringComparison.Ordinal);
+            Assert.Contains("Nie ustalono", remaining, StringComparison.Ordinal);
+            Assert.Contains("Niepewna kwota", remaining, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, false, 1)] // Overdue only
+    [InlineData(true, true, 2)] // Mixed
+    [InlineData(false, true, 1)] // Upcoming only
+    [InlineData(false, false, 0)] // Empty
+    public async Task PaymentCardUsesTheSameTitleAndExplainsEmptyStateOnlyWhenThereAreNoRows(bool overdue, bool future, int expectedRows)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var payments = new List<ExtractedPayment> { new("Opłata bez terminu", null, "Nie podano dnia.", 20, "PLN", null) };
+        if (overdue)
+        {
+            payments.Add(new("Składka szkolna", new DateOnly(2026, 1, 13), null, 50, "PLN", null));
+        }
+        if (future)
+        {
+            payments.Add(new("Rozliczenie wody", new DateOnly(2026, 1, 16), null, 70, "PLN", null));
+        }
+        using var app = CreateHost([.. payments]);
+        using var client = app.CreateClient();
+        await HomeClient.SubmitAsync(client, "Wymyślone opłaty", null, ct);
 
         var card = PaymentCard(await ReadHomeAsync(client, ct));
-        Assert.Contains("Nie ma nadchodzących płatności.", card, StringComparison.Ordinal);
-        Assert.DoesNotContain("<li", card, StringComparison.Ordinal);
-        Assert.DoesNotContain("<button", card, StringComparison.Ordinal);
+        Assert.Matches("<h2[^>]*>Do zapłaty</h2>\\s*<p>Według terminu</p>", card);
+        Assert.Equal(expectedRows, Row().Count(card));
+        const string message = "Nie ma niezapłaconych płatności z terminem.";
+        const string hint = "Płatność z terminem, odczytana z dokumentu lub notatki, pojawi się tutaj.";
+        if (expectedRows == 0)
+        {
+            Assert.Contains(message, card, StringComparison.Ordinal);
+            Assert.Contains(hint, card, StringComparison.Ordinal);
+            Assert.DoesNotContain("<button", card, StringComparison.Ordinal);
+            Assert.DoesNotContain("<a ", card, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.DoesNotContain(message, card, StringComparison.Ordinal);
+            Assert.DoesNotContain(hint, card, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -152,9 +236,11 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
         Assert.Equal(("payments", "IsPaid"), (down.Table, down.Name));
     }
 
-    private IntakeHost CreateHost(params ExtractedPayment[] payments) => new(_postgres.ConnectionString, services =>
+    private IntakeHost CreateHost(params ExtractedPayment[] payments) => CreateHostWithClock(new FixedClock(), payments);
+
+    private IntakeHost CreateHostWithClock(TimeProvider clock, params ExtractedPayment[] payments) => new(_postgres.ConnectionString, services =>
     {
-        services.AddSingleton<TimeProvider>(new FixedClock());
+        services.AddSingleton(clock);
         services.AddSingleton<IEventExtractor>(new InventedPayments(payments));
     });
 
@@ -162,7 +248,7 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
         WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/", UriKind.Relative), ct));
 
     /// <summary>Submits the row's own form: its action and every hidden field it renders.</summary>
-    private static async Task MarkPaidAsync(HttpClient client, string row, CancellationToken ct)
+    private static async Task<string> MarkPaidAsync(HttpClient client, string row, CancellationToken ct)
     {
         var action = FormAction().Match(row);
         Assert.True(action.Success, "The payment row should have a POST form.");
@@ -179,14 +265,20 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
         response.EnsureSuccessStatusCode();
         Assert.Equal(HttpMethod.Get, response.RequestMessage?.Method);
         Assert.Equal("/", response.RequestMessage?.RequestUri?.PathAndQuery);
+        return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct));
     }
 
     private static string PaymentCard(string home)
     {
         var card = Card().Match(home);
-        Assert.True(card.Success, "Home should show the upcoming payments card.");
-        Assert.Contains("Nadchodzące płatności", card.Value, StringComparison.Ordinal);
+        Assert.True(card.Success, "Home should show the payments card.");
         return card.Value;
+    }
+
+    private static void AssertDue(string row, string title, string date, string displayDate, string label)
+    {
+        Assert.Contains($"<h3>{title}</h3>", row, StringComparison.Ordinal);
+        Assert.Matches($"<time datetime=\"{date}\">{displayDate}</time>\\s*<span[^>]*>{label}</span>\\s*</p>", row);
     }
 
     private static string[] PaymentRows(string home) => Row().Matches(PaymentCard(home)).Select(row => row.Value).ToArray();
@@ -229,7 +321,8 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
 
     private sealed class FixedClock : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => JustAfterWarsawMidnight;
+        public DateTimeOffset UtcNow { get; set; } = JustAfterWarsawMidnight;
+        public override DateTimeOffset GetUtcNow() => UtcNow;
     }
 
     private sealed class InventedPayments(ExtractedPayment[] payments) : IEventExtractor

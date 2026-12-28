@@ -1,7 +1,7 @@
 # Document intake, calendar and payments on Home
 
 ## Role
-Home accepts one PDF, image or typed note, keeps the original, and shows confirmed source-linked calendar events and unpaid upcoming payments, or a Polish explanation. Item detail shows the extracted type and facts, including payments and uncertainty reasons.
+Home accepts one PDF, image or typed note, keeps the original, and shows confirmed source-linked calendar events and dated unpaid payments (including overdue ones) in due-date order, or a Polish explanation. Item detail shows the extracted type and facts, including payments and uncertainty reasons.
 
 ## How to get there
 - `src/Household.Web/Pages/Index.cshtml(.cs)`: intake, notices, and the ordered calendar event/source read. `Note.cshtml(.cs)` shows saved notes without interpreting markup.

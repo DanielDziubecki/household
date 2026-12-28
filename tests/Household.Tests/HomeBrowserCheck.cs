@@ -114,18 +114,39 @@ internal static class HomeBrowserCheck
             await Assertions.Expect(page.Locator(":target")).ToHaveIdAsync("day-2026-12-30");
             await AssertNoOverflowAsync(page);
 
-            var paymentsCard = page.GetByRole(AriaRole.Region, new() { Name = "Nadchodzące płatności" });
+            var paymentsCard = page.GetByRole(AriaRole.Region, new() { Name = "Do zapłaty" });
             var paymentRows = paymentsCard.GetByRole(AriaRole.Listitem);
+            var intakeCard = page.GetByRole(AriaRole.Region, new() { Name = "Dodaj notatkę lub dokument" });
             await Assertions.Expect(paymentRows).ToHaveCountAsync(2);
+            await Assertions.Expect(paymentsCard.GetByText("Według terminu", new() { Exact = true })).ToBeVisibleAsync();
             foreach (var theme in new[] { light, dark })
             {
                 await theme.FocusAsync();
                 await page.Keyboard.PressAsync("Space");
                 await Assertions.Expect(theme).ToBeCheckedAsync();
-                foreach (var (index, title, due) in new[] { (0, "Zaliczka", "31 grudnia"), (1, "Dopłata", "2 stycznia 2027") })
+                var homePayments = await BoxAsync(paymentsCard);
+                var monthBox = await BoxAsync(month);
+                Assert.True(homePayments.Y >= monthBox.Y + monthBox.Height);
+                Assert.True((await BoxAsync(intakeCard)).Y >= homePayments.Y + homePayments.Height);
+                var firstAmount = paymentRows.First.GetByText("642,00 zł");
+                var secondAmount = paymentRows.Last.GetByText("642,00 zł");
+                Assert.True(await firstAmount.EvaluateAsync<double>("el => parseFloat(getComputedStyle(el).fontSize)")
+                    > await secondAmount.EvaluateAsync<double>("el => parseFloat(getComputedStyle(el).fontSize)"));
+                foreach (var (index, title, due, status) in new[]
+                {
+                    (0, "Zaliczka", "28 grudnia", "po terminie"),
+                    (1, "Dopłata", "2 stycznia 2027", "sobota"),
+                })
                 {
                     var row = paymentRows.Nth(index);
-                    await Assertions.Expect(row).ToContainTextAsync(due);
+                    await Assertions.Expect(row.GetByText(due, new() { Exact = true })).ToBeVisibleAsync();
+                    var dueLabel = row.GetByText(status, new() { Exact = true });
+                    await Assertions.Expect(dueLabel).ToBeVisibleAsync();
+                    if (index == 0)
+                    {
+                        await Assertions.Expect(dueLabel).ToHaveCSSAsync("background-color", "rgb(255, 216, 77)");
+                        await Assertions.Expect(dueLabel).ToHaveCSSAsync("white-space", "nowrap");
+                    }
                     await Assertions.Expect(row.GetByRole(AriaRole.Heading)).ToHaveTextAsync(title);
                     await Assertions.Expect(row.GetByText("642,00 zł")).ToBeVisibleAsync();
                     var source = row.GetByRole(AriaRole.Link, new() { Name = "Pokaż źródło" });
@@ -139,6 +160,13 @@ internal static class HomeBrowserCheck
                 }
                 await AssertNoOverflowAsync(page);
             }
+            await page.SetViewportSizeAsync(1280, 900);
+            var desktopPayments = await BoxAsync(paymentsCard);
+            var desktopWeek = await BoxAsync(week);
+            Assert.True(desktopPayments.X >= desktopWeek.X + desktopWeek.Width);
+            Assert.Equal(desktopWeek.Y, desktopPayments.Y);
+            await AssertNoOverflowAsync(page);
+            await page.SetViewportSizeAsync(375, 800);
             await light.FocusAsync();
             await page.Keyboard.PressAsync("Space");
             await paymentRows.Filter(new() { HasText = "Zaliczka" }).GetByRole(AriaRole.Button).PressAsync("Enter");

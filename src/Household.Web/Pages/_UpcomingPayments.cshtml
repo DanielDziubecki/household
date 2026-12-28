@@ -4,12 +4,12 @@
 @model UpcomingPayments
 <section class="card payments" id="payments" aria-labelledby="payments-label">
   <div class="payments-head">
-    <h2 class="card-title" id="payments-label">Nadchodzące płatności</h2>
-    <p>od dzisiaj</p>
+    <h2 class="card-title" id="payments-label">Do zapłaty</h2>
+    <p>Według terminu</p>
   </div>
   @if (Model.Items.Count == 0)
   {
-      <p class="payments-none">Nie ma nadchodzących płatności.</p>
+      <p class="payments-none">Nie ma niezapłaconych płatności z terminem.</p>
       <p class="payments-hint">Płatność z terminem, odczytana z dokumentu lub notatki, pojawi się tutaj.</p>
   }
   else
@@ -18,9 +18,15 @@
         @foreach (var item in Model.Items)
         {
             var payment = item.Payment;
+            var (dueClass, dueLabel) = item.Due.CompareTo(Model.Today) switch
+            {
+                < 0 => ("late", "po terminie"),
+                0 => ("now", "dzisiaj"),
+                _ => (null, ItemModel.Weekday(item.Due)),
+            };
             <li class="pay">
               <div class="pay-head">
-                <p class="due"><time datetime="@HomeCalendar.IsoDate(item.Due)">@HomeCalendar.DayLabel(item.Due)@(item.Due.Year == Model.Today.Year ? null : $" {item.Due.Year}")</time> <span class="@(item.Due == Model.Today ? "now" : null)">@(item.Due == Model.Today ? "dzisiaj" : ItemModel.Weekday(item.Due))</span></p>
+                <p class="due"><time datetime="@HomeCalendar.IsoDate(item.Due)">@HomeCalendar.DayLabel(item.Due)@(item.Due.Year == Model.Today.Year ? null : $" {item.Due.Year}")</time> <span class="@dueClass">@dueLabel</span></p>
                 <p class="@(payment.Amount.HasValue ? "sum" : "sum unknown")">@(payment.Amount is { } amount ? ItemModel.Amount(amount, payment.Currency) : "Nie ustalono")</p>
               </div>
               <h3>@payment.Title</h3>
