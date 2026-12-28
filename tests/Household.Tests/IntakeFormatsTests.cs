@@ -1,0 +1,152 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Household.Web.Data;
+using Household.Web.Extraction;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Household.Tests;
+
+public sealed class IntakeFormatsTests : IAsyncLifetime
+{
+    private const string Note = "  Przegląd roweru: 14 lutego 2027, 17:00\nZabrać <b>kartę</b> i https://example.test.  ";
+    private readonly PostgresFixture _postgres = new();
+
+    public ValueTask InitializeAsync() => _postgres.InitializeAsync();
+    public ValueTask DisposeAsync() => _postgres.DisposeAsync();
+
+    [Fact]
+    public async Task SubmittingANoteShowsAnEventLinkedToTheOriginalLiteralNote()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = CreateHost(SourceStatus.Succeeded);
+        using var client = host.CreateClient();
+        var home = await HomeClient.SubmitAsync(client, Note, null, ct);
+        Assert.Contains("Dodano do kalendarza", home, StringComparison.Ordinal);
+        Assert.DoesNotContain("Przegląd roweru:", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
+
+        var calendar = await client.GetStringAsync(new Uri("/?month=2027-02", UriKind.Relative), ct);
+        Assert.Contains("<h3>Wymyślony termin</h3>", WebUtility.HtmlDecode(calendar), StringComparison.Ordinal);
+        var link = Assert.Single(Regex.Matches(calendar, "href=\"(/notes/[^\"]+)\"", RegexOptions.None, TimeSpan.FromSeconds(1))
+            .Select(match => match.Groups[1].Value).Distinct());
+        var source = await client.GetStringAsync(new Uri(link, UriKind.Relative), ct);
+        var body = Regex.Match(source, "<p class=\"note-text\">([^<]*)</p>", RegexOptions.None, TimeSpan.FromSeconds(1));
+        Assert.True(body.Success, "Expected the note card to contain text and no child markup.");
+        Assert.Equal(Note, WebUtility.HtmlDecode(body.Groups[1].Value));
+        Assert.DoesNotContain("<b>", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("href=\"https://example.test", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Wymyślony termin", WebUtility.HtmlDecode(source), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("event-document.pdf", "application/pdf", null)]
+    [InlineData("event-photo.jpg", "image/jpeg", null)]
+    [InlineData("event-screenshot.png", "image/png", null)]
+    [InlineData("event-screenshot.jpg", "image/jpeg", " \t ")]
+    public async Task SubmittingAFileShowsAnEventLinkedToTheOriginalBytes(string fixture, string mediaType, string? note)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = CreateHost(SourceStatus.Succeeded);
+        using var client = host.CreateClient();
+        var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath(fixture), ct);
+        var home = await HomeClient.SubmitAsync(client, note, (bytes, fixture), ct);
+        Assert.Contains("Dodano do kalendarza", home, StringComparison.Ordinal);
+        var calendar = await client.GetStringAsync(new Uri("/?month=2027-02", UriKind.Relative), ct);
+        Assert.Contains("<h3>Wymyślony termin</h3>", WebUtility.HtmlDecode(calendar), StringComparison.Ordinal);
+        var link = HomeClient.SourceId(calendar);
+        using var original = await client.GetAsync(new Uri($"/sources/{link:D}", UriKind.Relative), ct);
+        original.EnsureSuccessStatusCode();
+        Assert.Equal(mediaType, original.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(bytes, await original.Content.ReadAsByteArrayAsync(ct));
+    }
+
+    [Theory]
+    [InlineData("unsupported.heic", null, "ma nieobsługiwany format")]
+    [InlineData("protected.pdf", null, "zabezpieczony hasłem")]
+    [InlineData(null, " \t \n", "Nie ma czego dodać")]
+    [InlineData("image.png", Note, "Wybierz plik albo notatkę")]
+    public async Task InvalidSubmissionExplainsWhyWithoutAddingAnEvent(string? fixture, string? note, string explanation)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = CreateHost(SourceStatus.Succeeded);
+        using var client = host.CreateClient();
+        var upload = fixture is null ? ((byte[], string)?)null : (await File.ReadAllBytesAsync(HomeClient.FixturePath(fixture), ct), fixture);
+        var home = await HomeClient.SubmitAsync(client, note, upload, ct);
+        Assert.Contains("role=\"alert\"", home, StringComparison.Ordinal);
+        Assert.Contains(explanation, WebUtility.HtmlDecode(home), StringComparison.Ordinal);
+        Assert.Contains("Nie dodano wydarzenia.", home, StringComparison.Ordinal);
+        Assert.DoesNotContain("Pokaż zapisany", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
+        if (note == Note)
+        {
+            AssertNoteRetained(home);
+        }
+        await AssertEmptyCalendarAsync(client, ct);
+    }
+
+    [Fact]
+    public async Task KeylessPdfReviewShowsNativeUnavailabilityWithoutAddingAnEvent()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = BrowserReviewHost.Create(_postgres.ConnectionString, SourceStatus.NoEligibleRoute);
+        using var client = host.CreateClient();
+        var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath("event-document.pdf"), ct);
+        var home = WebUtility.HtmlDecode(await HomeClient.UploadAsync(client, bytes, "event-document.pdf", ct));
+        Assert.Contains("role=\"alert\"", home, StringComparison.Ordinal);
+        Assert.Contains("Natywny odczyt PDF jest niedostępny", home, StringComparison.Ordinal);
+        Assert.Contains("Pokaż zapisany plik", home, StringComparison.Ordinal);
+        await AssertEmptyCalendarAsync(client, ct);
+    }
+
+    [Theory]
+    [InlineData("event-document.pdf")]
+    [InlineData("event-photo.jpg")]
+    [InlineData("event-screenshot.png")]
+    [InlineData("event-screenshot.jpg")]
+    [InlineData("image.webp")]
+    [InlineData(null)]
+    public async Task RejectedExtractionKeepsTheSourceButDoesNotAddAnEvent(string? fixture)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = CreateHost(SourceStatus.InvalidOutput);
+        using var client = host.CreateClient();
+        var home = fixture is null
+            ? await HomeClient.SubmitAsync(client, Note, null, ct)
+            : await HomeClient.UploadAsync(client, await File.ReadAllBytesAsync(HomeClient.FixturePath(fixture), ct), fixture, ct);
+        Assert.Contains("role=\"alert\"", home, StringComparison.Ordinal);
+        var notice = WebUtility.HtmlDecode(home);
+        Assert.Contains("Model zwrócił błędną odpowiedź", notice, StringComparison.Ordinal);
+        Assert.Contains(fixture is null ? "Pokaż zapisaną notatkę" : "Pokaż zapisany plik", notice, StringComparison.Ordinal);
+        if (fixture is null)
+        {
+            Assert.Contains("Treść notatki jest nadal w polu", notice, StringComparison.Ordinal);
+            Assert.Contains("href=\"/notes/", notice, StringComparison.Ordinal);
+            AssertNoteRetained(home);
+        }
+        await AssertEmptyCalendarAsync(client, ct);
+    }
+
+    private static void AssertNoteRetained(string home)
+    {
+        var field = Regex.Match(home, "<textarea[^>]*>\\r?\\n([^<]*)</textarea>", RegexOptions.None, TimeSpan.FromSeconds(1));
+        Assert.True(field.Success, "Expected the note field to contain text and no child markup.");
+        Assert.Equal(Note, WebUtility.HtmlDecode(field.Groups[1].Value));
+    }
+
+    private static async Task AssertEmptyCalendarAsync(HttpClient client, CancellationToken ct)
+    {
+        var calendar = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/", UriKind.Relative), ct));
+        Assert.Contains("Nic jeszcze nie zapisano.", calendar, StringComparison.Ordinal);
+        Assert.DoesNotContain("Pokaż źródło", calendar, StringComparison.Ordinal);
+    }
+
+    private IntakeHost CreateHost(SourceStatus outcome) => new(_postgres.ConnectionString, services =>
+        services.AddSingleton<IEventExtractor>(new InventedExtractor(outcome)));
+
+    private sealed class InventedExtractor(SourceStatus outcome) : IEventExtractor
+    {
+        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, CancellationToken cancellationToken) =>
+            Task.FromResult(outcome == SourceStatus.Succeeded
+                ? new ExtractionResult(outcome, new ExtractedEvent("Wymyślony termin", new DateOnly(2027, 2, 14), new TimeOnly(17, 0)))
+                : new ExtractionResult(outcome));
+    }
+}

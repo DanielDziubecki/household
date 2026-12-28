@@ -17,22 +17,38 @@ theme.addEventListener('change', (event) => {
 });
 
 const input = document.getElementById('file');
-const fileName = document.getElementById('file-name');
-const form = input.form;
+if (input) {
+  const fileName = document.getElementById('file-name');
+  const note = document.getElementById('note');
+  const form = input.form;
 
-function showFileName() {
-  const file = input.files[0];
-  fileName.textContent = file?.name ?? 'Nie wybrano pliku';
-  fileName.parentElement.classList.toggle('chosen', !!file);
-}
+  function showFileName() {
+    const file = input.files[0];
+    fileName.textContent = file?.name ?? 'Nie wybrano pliku';
+    fileName.parentElement.classList.toggle('chosen', !!file);
+  }
 
-showFileName();
-input.addEventListener('change', showFileName);
-form.addEventListener('submit', (event) => {
-  if (input.files[0]?.size > Number(form.dataset.maxBytes)) {
+  showFileName();
+  input.addEventListener('change', showFileName);
+  form.addEventListener('submit', (event) => {
+    if (!(input.files[0]?.size > Number(form.dataset.maxBytes))) return;
+
     event.preventDefault();
+    if (note.value.trim()) {
+      // Reject locally before Kestrel can refuse the body. Keep the note, as on a server rejection.
+      const template = document.getElementById('mixed-intake-problem');
+      const alert = template.content.firstElementChild.cloneNode(true);
+      template.parentElement.querySelector('.notice')?.remove();
+      template.after(alert);
+      input.value = '';
+      showFileName();
+      alert.tabIndex = -1;
+      alert.focus();
+      return;
+    }
+
     const tooLarge = new URL(form.action);
     tooLarge.searchParams.set('tooLarge', 'true');
     window.location.assign(tooLarge);
-  }
-});
+  });
+}
