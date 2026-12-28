@@ -1,0 +1,85 @@
+/* NEW in #53: feedback for actions that update part of the page.
+   Load it after the page's own CSS, on Home and on the item page. */
+
+/* 1. In progress. The pressed control turns black at once and keeps its size and focus.
+      The ring and the short label appear only when the answer takes over 200 ms, so fast
+      actions never flicker. */
+.month-nav a, .pay-button, .undo-button, .undo { position: relative; }
+
+:is(.month-nav a, .pay-button, .undo-button, .undo)[aria-busy="true"] {
+  background: var(--color-ink);
+  color: var(--color-white);
+  cursor: progress;
+}
+/* Opacity, not visibility: the control keeps its accessible name. */
+[aria-busy="true"] > .icon, [aria-busy="true"] > span { animation: busy-out 1ms linear 200ms both; }
+
+:is(.month-nav a, .pay-button, .undo-button, .undo)[aria-busy="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: var(--space-l);
+  height: var(--space-l);
+  margin: auto;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-pill);
+  animation: busy-in 1ms linear 200ms both, busy-turn 800ms linear 200ms infinite;
+}
+/* In a button the ring is smaller and sits before the label. */
+:is(.pay-button, .undo-button, .undo)[aria-busy="true"]::before {
+  right: auto;
+  left: calc(50% - var(--space-xl));
+  width: var(--space-m);
+  height: var(--space-m);
+}
+.pay-button[aria-busy="true"]::before { left: calc(50% - var(--space-xl) - var(--space-s)); }
+
+:is(.pay-button, .undo-button, .undo)[aria-busy="true"]::after {
+  content: attr(data-busy);
+  content: attr(data-busy) / "";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-left: var(--space-l);
+  animation: busy-in 1ms linear 200ms both;
+}
+
+@keyframes busy-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes busy-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes busy-turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  :is(.month-nav a, .pay-button, .undo-button, .undo)[aria-busy="true"]::before {
+    animation: busy-in 1ms linear 200ms both;
+  }
+}
+
+/* 2. Failed. Always directly below the control that failed, so the control never moves. */
+.action-problem {
+  display: flex;
+  gap: var(--space-s);
+  padding: var(--space-m);
+  border-radius: var(--radius-control);
+  background: var(--color-attention);
+  font-size: var(--font-size-small);
+}
+.action-problem .icon { width: var(--space-l); height: var(--space-l); }
+.action-problem > div { min-width: 0; overflow-wrap: anywhere; }
+.action-problem strong {
+  display: block;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+.month > .action-problem { margin-bottom: var(--space-m); }
+.pay > .action-problem { margin-top: var(--space-m); }
+.paid > .action-problem { grid-column: 1 / -1; }
+.state > .action-problem { flex: 1 0 100%; }
+
+/* 3. Done. Where focus goes when the pressed control is gone. */
+.month-head h2:focus-visible { border-radius: var(--space-xs); }
+.item-payments .row:focus-visible { border-radius: var(--space-xs); outline-offset: var(--space-s); }
+
+/* MOCKUP ONLY: draws the browser's focus ring in a still picture. Don't copy. */
+.show-focus { outline: 3px solid var(--color-ink); outline-offset: 3px; }
+.row.show-focus { border-radius: var(--space-xs); outline-offset: var(--space-s); }
