@@ -133,19 +133,166 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         Assert.Contains("Pranie dywanu", Section(back, "month-label"), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task AddedSourceWithPastAndFutureEventsOpensTheFutureOneUnlessAMonthIsRequested()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var host = CreateHostWithSources(December29InWarsaw,
+        new InventedEvent[]
+        {
+            new("Zebranie jesienne", new DateOnly(2026, 11, 10), null),
+            new("Zebranie zimowe", new DateOnly(2027, 1, 15), null),
+        });
+        using var client = host.CreateClient();
+
+        var added = await AddSourceAsync(client, ct);
+
+        AssertMonth(added, "styczeń", 2027);
+        Assert.Contains("<a href=\"#event-new\">Przejdź do wydarzenia</a>", added, StringComparison.Ordinal);
+        Assert.Contains("Zebranie zimowe", LinkedEvent(added, "month-label"), StringComparison.Ordinal);
+
+        var requested = await OpenHomeAsync(client, $"/?submitted={HomeClient.SourceId(added):D}&month=2026-11", ct);
+        AssertMonth(requested, "listopad", 2026);
+        Assert.Contains("class=\"new\">Nowe<", EventRow(requested, "month-label", "Zebranie jesienne"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EventEarlierTodayInWarsawCountsAsUpcomingJustAfterMidnight()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var host = CreateHostWithSources(December29InWarsaw,
+        new InventedEvent[]
+        {
+            new("Wczorajszy dyzur", new DateOnly(2026, 12, 28), null),
+            new("Nocny dyzur", new DateOnly(2026, 12, 29), new TimeOnly(0, 10)),
+            new("Jutrzejszy dyzur", new DateOnly(2026, 12, 30), null),
+        });
+        using var client = host.CreateClient();
+
+        var added = await AddSourceAsync(client, ct);
+
+        Assert.Contains("Nocny dyzur", LinkedEvent(added, "week-label"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AddedSourceWithSeveralUpcomingEventsOpensTheEarliestOfThem()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var host = CreateHostWithSources(December29InWarsaw,
+        new InventedEvent[]
+        {
+            new("Wizyta marcowa", new DateOnly(2027, 3, 3), null),
+            new("Wizyta lutowa", new DateOnly(2027, 2, 2), null),
+            new("Wizyta listopadowa", new DateOnly(2026, 11, 10), null),
+            new("Wizyta kwietniowa", new DateOnly(2027, 4, 4), null),
+        });
+        using var client = host.CreateClient();
+
+        var added = await AddSourceAsync(client, ct);
+
+        AssertMonth(added, "luty", 2027);
+        Assert.Contains("Wizyta lutowa", LinkedEvent(added, "month-label"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AddedSourceWithOnlyPastEventsOpensTheEarliestOfThem()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var host = CreateHostWithSources(December29InWarsaw,
+        new InventedEvent[]
+        {
+            new("Kurs listopadowy", new DateOnly(2026, 11, 10), null),
+            new("Kurs wrzesniowy", new DateOnly(2026, 9, 8), null),
+            new("Kurs grudniowy", new DateOnly(2026, 12, 28), null),
+        });
+        using var client = host.CreateClient();
+
+        var added = await AddSourceAsync(client, ct);
+
+        AssertMonth(added, "wrzesień", 2026);
+        Assert.Contains("Kurs wrzesniowy", LinkedEvent(added, "month-label"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EarlierUpcomingEventOfAnotherSourceIsNotChosenOverTheAddedSourcesOwn()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var host = CreateHostWithSources(December29InWarsaw,
+            [new("Obcy przeglad", new DateOnly(2026, 12, 30), null)],
+            [
+                new("Wlasny miniony", new DateOnly(2026, 11, 10), null),
+                new("Wlasny przyszly", new DateOnly(2027, 1, 15), null),
+            ]);
+        using var client = host.CreateClient();
+        await AddSourceAsync(client, ct);
+
+        var added = await AddSourceAsync(client, ct);
+
+        AssertMonth(added, "styczeń", 2027);
+        Assert.Contains("Wlasny przyszly", LinkedEvent(added, "month-label"), StringComparison.Ordinal);
+        var week = Section(added, "week-label");
+        Assert.Contains("Obcy przeglad", week, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nowe", week, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UpcomingEventOfAnotherSourceIsNotChosenWhenTheAddedSourceHasOnlyPastEvents()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var host = CreateHostWithSources(December29InWarsaw,
+            [new("Obcy przeglad", new DateOnly(2026, 12, 30), null)],
+            [
+                new("Wlasny pozniejszy", new DateOnly(2026, 11, 10), null),
+                new("Wlasny najwczesniejszy", new DateOnly(2026, 10, 6), null),
+            ]);
+        using var client = host.CreateClient();
+        await AddSourceAsync(client, ct);
+
+        var added = await AddSourceAsync(client, ct);
+
+        AssertMonth(added, "październik", 2026);
+        Assert.Contains("Wlasny najwczesniejszy", LinkedEvent(added, "month-label"), StringComparison.Ordinal);
+        var week = Section(added, "week-label");
+        Assert.Contains("Obcy przeglad", week, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nowe", week, StringComparison.Ordinal);
+    }
+
     private static DateTimeOffset December29InWarsaw => new(2026, 12, 28, 23, 30, 0, TimeSpan.Zero);
 
-    private IntakeHost CreateHost(DateTimeOffset now, params InventedEvent[] events) => new(_postgres.ConnectionString, services =>
+    private IntakeHost CreateHost(DateTimeOffset now, params InventedEvent[] events) =>
+        CreateHostWithSources(now, [.. events.Select(item => new[] { item })]);
+
+    private IntakeHost CreateHostWithSources(DateTimeOffset now, params InventedEvent[][] sources) => new(_postgres.ConnectionString, services =>
     {
         services.AddSingleton<TimeProvider>(new FixedClock(now));
-        services.AddSingleton<IEventExtractor>(new InventedExtractor(events));
+        services.AddSingleton<IEventExtractor>(new InventedExtractor(sources));
     });
+
+    private static async Task<string> AddSourceAsync(HttpClient client, CancellationToken ct)
+    {
+        var png = await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct);
+        return WebUtility.HtmlDecode(await HomeClient.UploadAsync(client, png, "document.png", ct));
+    }
 
     private static async Task<string> OpenHomeAsync(HttpClient client, string path, CancellationToken ct) =>
         WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(path, UriKind.Relative), ct));
 
     private static string Section(string html, string label) => Assert.Single(Regex.Matches(html,
         $"<section[^>]*aria-labelledby=\"{label}\"[^>]*>(.*?)</section>", RegexOptions.Singleline, TimeSpan.FromSeconds(1))).Groups[1].Value;
+
+    private static void AssertMonth(string html, string month, int year) =>
+        Assert.Contains($"id=\"month-label\">{month} <span>{year}</span>", html, StringComparison.Ordinal);
+
+    /// <summary>The only element on the page that "Przejdź do wydarzenia" can lead to; it must be in the given section.</summary>
+    private static string LinkedEvent(string html, string label)
+    {
+        Assert.Single(Regex.Matches(html, "id=\"event-new\"", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        return Assert.Single(Regex.Matches(Section(html, label),
+            "<(?:li|div)[^>]* id=\"event-new\">(.*?)</div>", RegexOptions.Singleline, TimeSpan.FromSeconds(1))).Groups[1].Value;
+    }
+
+    private static string EventRow(string html, string label, string title) => Assert.Single(Regex.Matches(Section(html, label),
+        "<li [^>]*>.*?</li>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)), row => row.Value.Contains(title, StringComparison.Ordinal)).Value;
 
     private static string MonthLink(string html, string label) => Assert.Single(Regex.Matches(html,
         $"<a href=\"([^\"]+)\" aria-label=\"{label}\"", RegexOptions.None, TimeSpan.FromSeconds(1))).Groups[1].Value.Split('#')[0];
@@ -157,15 +304,15 @@ public sealed class HomeCalendarTests : IAsyncLifetime
 
     private sealed record InventedEvent(string Title, DateOnly Date, TimeOnly? Time);
 
-    private sealed class InventedExtractor(IEnumerable<InventedEvent> events) : IEventExtractor
+    private sealed class InventedExtractor(IEnumerable<InventedEvent[]> sources) : IEventExtractor
     {
-        private readonly Queue<InventedEvent> _events = new(events);
+        private readonly Queue<InventedEvent[]> _sources = new(sources);
 
         public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, CancellationToken cancellationToken)
         {
-            var item = _events.Dequeue();
-            return Task.FromResult(new ExtractionResult(SourceStatus.Succeeded, new ExtractedItem(null, null, item.Title, null,
-                [], [], [], [new(item.Title, item.Date, item.Time, null)], [])));
+            var events = _sources.Dequeue();
+            return Task.FromResult(new ExtractionResult(SourceStatus.Succeeded, new ExtractedItem(null, null, events[0].Title, null,
+                [], [], [], [.. events.Select(item => new ExtractedDate(item.Title, item.Date, item.Time, null))], [])));
         }
     }
 }
