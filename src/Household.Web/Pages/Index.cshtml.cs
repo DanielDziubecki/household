@@ -11,6 +11,9 @@ namespace Household.Web.Pages;
 public sealed class IndexModel(HouseholdDbContext database, SourceStore sources, ItemTypeStore types, IEventExtractor extractor, TimeProvider clock) : PageModel
 {
     private const string JustPaidKey = "JustPaidPayment";
+    private const string RegionHeader = "X-Household-Region";
+
+    private bool IsPaymentRegionRequest => Request.Headers[RegionHeader] == "payments";
 
     public static Problem MixedIntakeProblem { get; } = new("Wybierz plik albo notatkę",
         "Naraz można dodać tylko jedno z nich. Nic nie zostało zapisane ani wysłane. Notatka jest nadal w polu: dodaj ją teraz albo ją usuń i wybierz plik ponownie.",
@@ -30,6 +33,12 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
         {
             AssignedType = await database.Items.Where(item => item.SourceId == id && item.TypeName != null)
                 .Select(item => new AssignedTypeNotice(id, item.TypeName ?? "", item.Title ?? "Bez tytułu", added)).SingleOrDefaultAsync(cancellationToken);
+        }
+        if (Request.Headers.ContainsKey(RegionHeader))
+        {
+            // A background read must not consume a native paid confirmation or rewrite its cookie.
+            await LoadHomeAsync(cancellationToken, month, submitted, tooLarge);
+            return;
         }
         await LoadHomeAsync(cancellationToken, month, submitted, tooLarge,
             justPaid: TempData[JustPaidKey] is Guid justPaid ? justPaid : null);
@@ -120,6 +129,15 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
     {
         var changed = await database.Payments.Where(payment => payment.Id == id && !payment.IsPaid)
             .ExecuteUpdateAsync(update => update.SetProperty(payment => payment.IsPaid, true), cancellationToken);
+        if (IsPaymentRegionRequest)
+        {
+            if (changed == 0)
+            {
+                return NotFound();
+            }
+            await LoadHomeAsync(cancellationToken, justPaid: id);
+            return Page();
+        }
         if (changed > 0)
         {
             TempData[JustPaidKey] = id;
@@ -129,8 +147,17 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
 
     public async Task<IActionResult> OnPostUndoPaidAsync(Guid id, CancellationToken cancellationToken)
     {
-        await database.Payments.Where(payment => payment.Id == id && payment.IsPaid)
+        var changed = await database.Payments.Where(payment => payment.Id == id && payment.IsPaid)
             .ExecuteUpdateAsync(update => update.SetProperty(payment => payment.IsPaid, false), cancellationToken);
+        if (IsPaymentRegionRequest)
+        {
+            if (changed == 0)
+            {
+                return NotFound();
+            }
+            await LoadHomeAsync(cancellationToken);
+            return Page();
+        }
         return LocalRedirect("/#payments");
     }
 
@@ -196,7 +223,7 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
                                      where !payment.IsPaid && payment.Date.HasValue
                                      orderby payment.Date, source.IntakeAt, payment.Id
                                      select new UpcomingPayment(payment, payment.Date.GetValueOrDefault(), source.Note != null))
-            .ToListAsync(cancellationToken), paid);
+            .ToListAsync(cancellationToken), paid, AnnounceConfirmation: !IsPaymentRegionRequest);
 
         EventView? justAdded = null;
         if (tooLarge)
@@ -287,7 +314,7 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
 
 public sealed record Problem(string Title, string Body, string Path, Guid? SourceId = null, string? Detail = null, bool ReturnToForm = false, bool IsNote = false);
 
-public sealed record UpcomingPayments(DateOnly Today, IReadOnlyList<UpcomingPayment> Items, PaidConfirmation? JustPaid = null);
+public sealed record UpcomingPayments(DateOnly Today, IReadOnlyList<UpcomingPayment> Items, PaidConfirmation? JustPaid = null, bool AnnounceConfirmation = true);
 
 public sealed record PaidConfirmation(Guid Id, string Title, DateOnly? Due);
 

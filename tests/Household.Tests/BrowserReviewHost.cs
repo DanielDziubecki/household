@@ -17,11 +17,11 @@ internal static class BrowserReviewHost
         _ => ConsoleRunner.Run(args),
     };
 
-    internal static IntakeHost Create(string connectionString, SourceStatus outcome, TimeProvider? clock = null, bool untyped = false)
+    internal static IntakeHost Create(string connectionString, SourceStatus outcome, TimeProvider? clock = null, bool untyped = false, IEventExtractor? extractor = null)
     {
         var host = new IntakeHost(connectionString, services =>
         {
-            services.AddSingleton<IEventExtractor>(new ReviewExtractor(outcome, untyped));
+            services.AddSingleton<IEventExtractor>(extractor ?? new ReviewExtractor(outcome, untyped));
             if (clock is not null)
             {
                 services.AddSingleton(clock);
@@ -69,6 +69,28 @@ internal static class BrowserReviewHost
             Console.CancelKeyPress -= onCancel;
         }
         return 0;
+    }
+
+    internal sealed class RegionExtractor : IEventExtractor
+    {
+        public const string FirstNote = "Zaplanuj przegląd komina";
+        public const string DelayedNote = "Zapisz nowy rachunek";
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, TypeCatalog catalog, CancellationToken cancellationToken)
+        {
+            if (System.Text.Encoding.UTF8.GetString(bytes) == DelayedNote)
+            {
+                Started.TrySetResult();
+                await Release.Task.WaitAsync(cancellationToken);
+                return new(SourceStatus.Succeeded, new ExtractedItem("Rachunki i płatności", null, "Nowy rachunek", null,
+                    [], [], [], [], [new("Nowy rachunek", intakeDay.AddDays(5), null, 60, "PLN", null)]));
+            }
+            return new(SourceStatus.Succeeded, new ExtractedItem("Dom i naprawy", null, "Przegląd komina", null,
+                [], [], [], [new("Przegląd komina", intakeDay.AddDays(45), null, null)],
+                [new("Zaliczka za komin", intakeDay.AddDays(2), null, 100, "PLN", null)]));
+        }
     }
 
     private sealed class ReviewExtractor(SourceStatus outcome, bool untyped) : IEventExtractor

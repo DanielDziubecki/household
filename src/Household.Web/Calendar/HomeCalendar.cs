@@ -44,6 +44,7 @@ public sealed class HomeCalendar
         ? NewEventAnchor : $"{(isMonth ? "event" : "week-event")}-{item.Id:D}";
 
     public static string MonthName(DateOnly month) => Polish.DateTimeFormat.GetMonthName(month.Month);
+    public static string MonthLabel(DateOnly month) => $"{MonthName(month)} {month.Year}";
     public static string MonthQuery(DateOnly month) => month.ToString("yyyy-MM", CultureInfo.InvariantCulture);
     public static string DayLabel(DateOnly date) => date.ToString("d MMMM", Polish);
     public static string IsoDate(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

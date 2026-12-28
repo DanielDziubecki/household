@@ -45,7 +45,7 @@ internal static class HomeBrowserCheck
             await Assertions.Expect(page.Locator("#file-name")).ToHaveTextAsync(longName);
             await AssertNoOverflowAsync(page);
             await page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" }).ClickAsync();
-            var saved = page.GetByRole(AriaRole.Status);
+            var saved = page.Locator(".notice[role=status]");
             await Assertions.Expect(saved).ToContainTextAsync("Zapisano: Wymyślone zebranie w szkole");
             var details = page.GetByRole(AriaRole.Link, new() { Name = "Szczegóły" });
             await Assertions.Expect(details).ToHaveCountAsync(2);
@@ -99,8 +99,24 @@ internal static class HomeBrowserCheck
             await Assertions.Expect(month.GetByRole(AriaRole.Heading, new() { Name = "grudzień 2026" })).ToBeVisibleAsync();
             var next = month.GetByRole(AriaRole.Link, new() { Name = "Następny miesiąc: styczeń 2027" });
             Assert.True((await next.BoundingBoxAsync()) is { Width: >= 44, Height: >= 44 });
-            await next.ClickAsync();
+            var draft = page.GetByLabel("Wpisz notatkę");
+            await draft.FillAsync("Niedokończona notatka");
+            await page.EvaluateAsync("""
+                () => window.homeBeforeMonth = ['.week', '#payments', '.notice', '#note']
+                    .map(selector => document.querySelector(selector))
+                """);
+            await next.FocusAsync();
+            var monthScroll = await ScrollAsync(page);
+            await WithHeldResponseAsync(page, "**/?month=2027-01", next,
+                "Wczytuję: styczeń 2027…", "Wyświetlono: styczeń 2027.");
             await Assertions.Expect(month.GetByRole(AriaRole.Heading, new() { Name = "styczeń 2027" })).ToBeVisibleAsync();
+            await Assertions.Expect(month.GetByRole(AriaRole.Link, new() { Name = "Następny miesiąc: luty 2027" })).ToBeFocusedAsync();
+            await AssertScrollAsync(page, monthScroll);
+            Assert.True(await page.EvaluateAsync<bool>("""
+                () => window.homeBeforeMonth?.every((node, i) => node ===
+                    document.querySelector(['.week', '#payments', '.notice', '#note'][i]))
+                """));
+            await Assertions.Expect(draft).ToHaveValueAsync("Niedokończona notatka");
             await Assertions.Expect(week.GetByRole(AriaRole.Heading, new() { Name = "Wymyślone zebranie w szkole" })).ToBeVisibleAsync();
             await Assertions.Expect(month.GetByRole(AriaRole.Heading, new() { Name = "Wyjazd klasy" })).ToBeVisibleAsync();
             await Assertions.Expect(week.GetByRole(AriaRole.Heading, new() { Name = "Wyjazd klasy" })).ToHaveCountAsync(0);
@@ -108,8 +124,10 @@ internal static class HomeBrowserCheck
 
             var previous = month.GetByRole(AriaRole.Link, new() { Name = "Poprzedni miesiąc: grudzień 2026" });
             Assert.True((await previous.BoundingBoxAsync()) is { Width: >= 44, Height: >= 44 });
-            await previous.ClickAsync();
-            await Assertions.Expect(page.GetByRole(AriaRole.Status)).ToHaveCountAsync(0);
+            await previous.PressAsync("Enter");
+            await Assertions.Expect(saved).ToBeVisibleAsync();
+            await Assertions.Expect(month.Locator("#month-label")).ToHaveTextAsync("grudzień 2026");
+            await CheckMonthFailuresAsync(page, next);
             await Assertions.Expect(week.GetByRole(AriaRole.Heading, new() { Name = "Wymyślone zebranie w szkole" })).ToBeVisibleAsync();
             await month.GetByRole(AriaRole.Link, new() { Name = "30 grudnia, pokaż wydarzenia" }).ClickAsync();
             await Assertions.Expect(page.Locator(":target")).ToHaveIdAsync("day-2026-12-30");
@@ -168,6 +186,9 @@ internal static class HomeBrowserCheck
             Assert.Equal(desktopWeek.Y, desktopPayments.Y);
             await AssertNoOverflowAsync(page);
             await page.SetViewportSizeAsync(375, 800);
+            var itemUrl = new Uri(Assert.IsType<Uri>(client.BaseAddress),
+                Assert.IsType<string>(await saved.GetByRole(AriaRole.Link, new() { Name = "Zobacz odczytane dane" }).GetAttributeAsync("href"))).AbsoluteUri;
+            await CheckPaymentActionsAsync(page, itemUrl);
             await light.FocusAsync();
             await page.Keyboard.PressAsync("Space");
             await paymentRows.Filter(new() { HasText = "Zaliczka" }).GetByRole(AriaRole.Button).PressAsync("Enter");
@@ -195,9 +216,11 @@ internal static class HomeBrowserCheck
             }
 
             var note = page.GetByLabel("Wpisz notatkę");
+            await note.FillAsync("");
             var submit = page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" });
             await submit.ClickAsync();
-            await Assertions.Expect(page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Nie ma czego dodać");
+            var intakeAlert = page.Locator(".notice[role=alert]");
+            await Assertions.Expect(intakeAlert).ToContainTextAsync("Nie ma czego dodać");
             const string text = "Przegląd roweru: 14 lutego, 17:00\nZabrać <b>kartę</b>.";
             await note.FillAsync(text);
             var oversizedUpload = Directory.CreateTempSubdirectory();
@@ -210,7 +233,7 @@ internal static class HomeBrowserCheck
                 }
                 await page.Locator("#file").SetInputFilesAsync(path);
                 await submit.ClickAsync();
-                await Assertions.Expect(page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Wybierz plik albo notatkę");
+                await Assertions.Expect(intakeAlert).ToContainTextAsync("Wybierz plik albo notatkę");
                 await Assertions.Expect(note).ToHaveValueAsync(text);
                 await Assertions.Expect(page.GetByLabel("Upuść tu PDF, zdjęcie lub zrzut ekranu")).ToHaveValueAsync("");
                 await Assertions.Expect(weekSource).ToHaveCountAsync(1);
@@ -224,11 +247,11 @@ internal static class HomeBrowserCheck
 
             await page.Locator("#file").SetInputFilesAsync(HomeClient.FixturePath("event-screenshot.jpg"));
             await submit.ClickAsync();
-            await Assertions.Expect(page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Wybierz plik albo notatkę");
+            await Assertions.Expect(intakeAlert).ToContainTextAsync("Wybierz plik albo notatkę");
             await Assertions.Expect(note).ToHaveValueAsync(text);
             await AssertNoOverflowAsync(page);
             await submit.ClickAsync();
-            await Assertions.Expect(page.GetByRole(AriaRole.Status)).ToContainTextAsync("Zapisano: Wymyślone zebranie w szkole");
+            await Assertions.Expect(page.Locator(".notice[role=status]")).ToContainTextAsync("Zapisano: Wymyślone zebranie w szkole");
             await Assertions.Expect(note).ToHaveValueAsync("");
             var newSource = page.Locator("#event-new").GetByRole(AriaRole.Link, new() { Name = "Pokaż źródło" });
             var noteHref = Assert.IsType<string>(await newSource.GetAttributeAsync("href"));
@@ -275,14 +298,14 @@ internal static class HomeBrowserCheck
             await page.Keyboard.PressAsync("Space");
             await page.Locator("#file").SetInputFilesAsync(HomeClient.FixturePath(fixture));
             await page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" }).ClickAsync();
-            var alert = page.GetByRole(AriaRole.Alert);
+            var alert = page.Locator(".notice[role=alert]");
             await Assertions.Expect(alert).ToHaveCountAsync(1);
             await Assertions.Expect(alert.GetByRole(AriaRole.Heading)).ToHaveTextAsync(heading);
             await Assertions.Expect(alert).ToContainTextAsync("Nie dodano wydarzenia.");
             var linkText = outcome == SourceStatus.Uncertain ? "Zobacz odczytane dane" : "Pokaż zapisany plik";
             await Assertions.Expect(alert.GetByRole(AriaRole.Link, new() { Name = linkText })).ToHaveCountAsync(retained ? 1 : 0);
             await Assertions.Expect(page.Locator("#month").GetByRole(AriaRole.Heading, new() { Name = "Wymyślone zebranie w szkole" })).ToHaveCountAsync(2);
-            await Assertions.Expect(page.GetByRole(AriaRole.Status)).ToHaveCountAsync(0);
+            await Assertions.Expect(page.Locator(".notice[role=status]")).ToHaveCountAsync(0);
             await AssertNoOverflowAsync(page);
             if (outcome == SourceStatus.Uncertain)
             {
@@ -307,10 +330,299 @@ internal static class HomeBrowserCheck
             using var client = host.CreateClient();
             await CheckCorrectionsAsync(page, Assert.IsType<Uri>(client.BaseAddress).AbsoluteUri);
         }
+        await CheckDelayedIntakeAndNoticeAsync(browser, page, clock);
         Assert.Empty(pageErrors);
         await context.CloseAsync();
-        Console.WriteLine("Passed: item layout at 375/1280 px, calendar navigation across the year boundary, payment rows by keyboard in both themes, original file and note readback, keyboard themes and Polish notices at 375 px; type decisions at 375/1280 px; keyboard corrections in both themes at 375 px; Home and note at desktop width; saved item search, filters, source links and both themes at 375 px.");
+        Console.WriteLine("Passed: in-place month history, payment updates, announcements and failures by keyboard in both themes at 375 px; delayed intake, event notice links and no-JavaScript fallback; responsive item layout, type decisions, keyboard corrections, saved item search and filters, and original file and note readback.");
         return 0;
+    }
+
+    private static async Task CheckDelayedIntakeAndNoticeAsync(IBrowser browser, IPage page, TimeProvider clock)
+    {
+        await using var database = new PostgresFixture();
+        await database.InitializeAsync();
+        var extractor = new BrowserReviewHost.RegionExtractor();
+        await using var host = BrowserReviewHost.Create(database.ConnectionString, SourceStatus.Succeeded, clock, extractor: extractor);
+        using var client = host.CreateClient();
+        var home = Assert.IsType<Uri>(client.BaseAddress);
+        await page.GotoAsync(home.AbsoluteUri);
+        var draft = page.GetByLabel("Wpisz notatkę");
+        var submit = page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" });
+        await draft.FillAsync(BrowserReviewHost.RegionExtractor.FirstNote);
+        await submit.ClickAsync();
+        var notice = page.Locator(".notice[role=status]");
+        var noticeLink = notice.GetByRole(AriaRole.Link, new() { Name = "Przejdź do wydarzenia" });
+        var eventUrl = new Uri(home, Assert.IsType<string>(await noticeLink.GetAttributeAsync("href")));
+        var itemUrl = new Uri(home, Assert.IsType<string>(await notice.GetByRole(AriaRole.Link, new() { Name = "Zobacz odczytane dane" }).GetAttributeAsync("href")));
+        var month = page.Locator("#month-label");
+        await Assertions.Expect(month).ToHaveTextAsync("luty 2027");
+        await Assertions.Expect(page.Locator(".week #event-new")).ToHaveCountAsync(0);
+        await draft.FillAsync("Nie zastępuj tego szkicu");
+
+        var fields = page.APIRequest.CreateFormData();
+        fields.Set("note", BrowserReviewHost.RegionExtractor.DelayedNote);
+        fields.Set("__RequestVerificationToken", await page.Locator("#intake input[name=__RequestVerificationToken]").InputValueAsync());
+        var intake = page.APIRequest.PostAsync(home.AbsoluteUri, new() { Form = fields });
+        var payments = page.Locator("#payments");
+        var rows = payments.GetByRole(AriaRole.Listitem);
+        var undo = payments.GetByRole(AriaRole.Button, new() { Name = "Cofnij" });
+        try
+        {
+            await extractor.Started.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            Assert.False(intake.IsCompleted);
+            await rows.GetByRole(AriaRole.Button).PressAsync("Enter");
+            await Assertions.Expect(undo).ToBeFocusedAsync();
+            await Assertions.Expect(rows).ToHaveCountAsync(0);
+            await page.EvaluateAsync("""
+                () => window.noticeSiblings = ['.notice', '#note', '#payments', '#payments .undo-button']
+                    .map(selector => document.querySelector(selector))
+                """);
+            await page.GetByRole(AriaRole.Link, new() { Name = "Poprzedni miesiąc: styczeń 2027" }).PressAsync("Enter");
+            await Assertions.Expect(month).ToHaveTextAsync("styczeń 2027");
+            await Assertions.Expect(page.Locator("#event-new")).ToHaveCountAsync(0);
+            await noticeLink.PressAsync("Enter");
+            await Assertions.Expect(month).ToHaveTextAsync("luty 2027");
+            var target = page.Locator("#month #event-new");
+            await Assertions.Expect(target).ToContainTextAsync("Przegląd komina");
+            await Assertions.Expect(target).ToBeFocusedAsync();
+            await Assertions.Expect(target).ToBeInViewportAsync();
+            Assert.Equal(eventUrl.AbsoluteUri, page.Url);
+            await Assertions.Expect(draft).ToHaveValueAsync("Nie zastępuj tego szkicu");
+        }
+        finally
+        {
+            extractor.Release.TrySetResult();
+        }
+        var result = await intake;
+        Assert.True(result.Ok);
+        Assert.True(await page.EvaluateAsync<bool>("url => window.householdRegions.refresh('payments-list', url)", result.Url));
+        Assert.True(await page.EvaluateAsync<bool>("() => window.noticeSiblings?.every(node => node?.isConnected)"));
+        await Assertions.Expect(rows).ToHaveCountAsync(1);
+        await Assertions.Expect(rows).ToContainTextAsync("Nowy rachunek");
+        await Assertions.Expect(undo).ToHaveAccessibleNameAsync("Cofnij oznaczenie jako zapłacone: Zaliczka za komin");
+        await undo.PressAsync("Enter");
+        await Assertions.Expect(rows).ToHaveTextAsync([new System.Text.RegularExpressions.Regex("Zaliczka za komin"), new System.Text.RegularExpressions.Regex("Nowy rachunek")]);
+        await Assertions.Expect(undo).ToHaveCountAsync(0);
+
+        await using var native = await browser.NewContextAsync(new() { JavaScriptEnabled = false, ViewportSize = new() { Width = 375, Height = 800 } });
+        var nativePage = await native.NewPageAsync();
+        var away = new UriBuilder(eventUrl) { Query = eventUrl.Query.Replace("month=2027-02", "month=2026-12", StringComparison.Ordinal), Fragment = "" }.Uri;
+        await nativePage.GotoAsync(away.AbsoluteUri);
+        await Assertions.Expect(nativePage.Locator("#month-label")).ToHaveTextAsync("grudzień 2026");
+        await nativePage.GetByRole(AriaRole.Link, new() { Name = "Przejdź do wydarzenia" }).PressAsync("Enter");
+        await Assertions.Expect(nativePage.Locator("#month #event-new:target")).ToContainTextAsync("Przegląd komina");
+        await nativePage.GetByRole(AriaRole.Link, new() { Name = "Poprzedni miesiąc: styczeń 2027" }).PressAsync("Enter");
+        await Assertions.Expect(nativePage.Locator("#month-label")).ToHaveTextAsync("styczeń 2027");
+        var nativePay = nativePage.Locator("#payments").GetByRole(AriaRole.Listitem).Filter(new() { HasText = "Zaliczka za komin" })
+            .GetByRole(AriaRole.Button, new() { Name = "Oznacz jako zapłacone" });
+        var nativeUndo = nativePage.Locator("#payments").GetByRole(AriaRole.Button, new() { Name = "Cofnij" });
+        await nativePay.PressAsync("Enter");
+        await Assertions.Expect(nativeUndo).ToBeVisibleAsync();
+        Assert.EndsWith("/#payments", nativePage.Url, StringComparison.Ordinal);
+        await nativeUndo.PressAsync("Enter");
+        await Assertions.Expect(nativePay).ToBeVisibleAsync();
+        Assert.EndsWith("/#payments", nativePage.Url, StringComparison.Ordinal);
+        await nativePay.PressAsync("Enter");
+        await Assertions.Expect(nativeUndo).ToBeVisibleAsync();
+        await nativePage.ReloadAsync();
+        await Assertions.Expect(nativeUndo).ToHaveCountAsync(0);
+        await nativePage.GotoAsync(itemUrl.AbsoluteUri);
+        await nativePage.GetByRole(AriaRole.Button, new() { Name = "Cofnij" }).PressAsync("Enter");
+        await Assertions.Expect(nativePage.Locator(".item-payments li:target")).ToContainTextAsync("Nie zapłacono");
+    }
+
+    private static async Task CheckMonthFailuresAsync(IPage page, ILocator arrow)
+    {
+        var url = page.Url;
+        var historyLength = await page.EvaluateAsync<int>("history.length");
+        await page.EvaluateAsync("() => window.failedMonth = document.querySelector('#month')");
+        const string pattern = "**/?month=2027-01";
+        Func<IRoute, Task>[] failures =
+        [
+            route => route.AbortAsync(),
+            route => route.FulfillAsync(new() { Status = 503 }),
+            route => route.FulfillAsync(new() { ContentType = "text/html", Body = "<main>Bez kalendarza</main>" }),
+        ];
+        foreach (var fail in failures)
+        {
+            await page.RouteAsync(pattern, fail);
+            try
+            {
+                await arrow.PressAsync("Enter");
+                await Assertions.Expect(page.Locator("#month").GetByRole(AriaRole.Alert)).ToContainTextAsync("Nie udało się wczytać: styczeń 2027");
+                await Assertions.Expect(page.Locator("#action-status")).ToBeEmptyAsync();
+                await Assertions.Expect(arrow).Not.ToHaveAttributeAsync("aria-busy", "true");
+                await Assertions.Expect(arrow).ToBeFocusedAsync();
+                Assert.True(await page.EvaluateAsync<bool>("() => window.failedMonth?.isConnected === true"));
+                Assert.Equal(url, page.Url);
+                Assert.Equal(historyLength, await page.EvaluateAsync<int>("history.length"));
+                await AssertNoOverflowAsync(page);
+            }
+            finally
+            {
+                await page.UnrouteAsync(pattern, fail);
+            }
+        }
+        await WithHeldResponseAsync(page, pattern, arrow, "Wczytuję: styczeń 2027…", "Wyświetlono: styczeń 2027.");
+        await Assertions.Expect(page.Locator("#month").GetByRole(AriaRole.Alert)).ToHaveCountAsync(0);
+        await page.GoBackAsync();
+        await Assertions.Expect(page.Locator("#month-label")).ToHaveTextAsync("grudzień 2026");
+    }
+
+    private static async Task CheckRejectedPaymentAsync(IPage page, ILocator pay)
+    {
+        const string pattern = "**/?handler=Paid";
+        var posts = 0;
+        Func<IRoute, Task> fail = route =>
+        {
+            Interlocked.Increment(ref posts);
+            return route.FulfillAsync(new() { Status = 400 });
+        };
+        var url = page.Url;
+        await page.RouteAsync(pattern, fail);
+        try
+        {
+            await pay.PressAsync("Enter");
+            await Assertions.Expect(page.Locator("#payments").GetByRole(AriaRole.Alert)).ToContainTextAsync("Nie udało się potwierdzić zmiany");
+            await Assertions.Expect(page.Locator("#action-status")).ToBeEmptyAsync();
+            await Assertions.Expect(pay).Not.ToHaveAttributeAsync("aria-disabled", "true");
+            await Assertions.Expect(pay).ToBeFocusedAsync();
+            await Assertions.Expect(page.Locator("#payments").GetByRole(AriaRole.Listitem)).ToHaveCountAsync(2);
+            Assert.Equal(url, page.Url);
+            Assert.Equal(1, Volatile.Read(ref posts));
+            await AssertNoOverflowAsync(page);
+        }
+        finally
+        {
+            await page.UnrouteAsync(pattern, fail);
+        }
+    }
+
+    private static async Task CheckPaymentActionsAsync(IPage page, string itemUrl)
+    {
+        var month = page.Locator("#month-label");
+        var payments = page.Locator("#payments");
+        var rows = payments.GetByRole(AriaRole.Listitem);
+        var status = page.Locator("#action-status");
+        var draft = page.GetByLabel("Wpisz notatkę");
+        var home = page.Url;
+        foreach (var theme in new[] { "Jasny", "Ciemny" })
+        {
+            await page.GetByRole(AriaRole.Radio, new() { Name = theme }).PressAsync("Space");
+            await draft.FillAsync("Zapamiętaj szkic");
+            await page.EvaluateAsync("() => window.paymentSiblings = [document.querySelector('#month'), document.querySelector('#note')]");
+            var payFirst = rows.Filter(new() { HasText = "Zaliczka" }).GetByRole(AriaRole.Button);
+            await CheckRejectedPaymentAsync(page, payFirst);
+            await payFirst.FocusAsync();
+            var scroll = await ScrollAsync(page);
+            await WithHeldResponseAsync(page, "**/?handler=Paid", payFirst,
+                "Zapisuję jako zapłacone: Zaliczka…", "Oznaczono jako zapłacone: Zaliczka.");
+            var undo = payments.GetByRole(AriaRole.Button, new() { Name = "Cofnij" });
+            await Assertions.Expect(undo).ToBeFocusedAsync();
+            await AssertScrollAsync(page, scroll);
+            Assert.Equal(home, page.Url);
+            Assert.True(await page.EvaluateAsync<bool>("() => window.paymentSiblings?.every(node => node.isConnected)"));
+
+            var payLast = rows.Filter(new() { HasText = "Dopłata" }).GetByRole(AriaRole.Button);
+            await payLast.PressAsync("Enter");
+            await Assertions.Expect(rows).ToHaveCountAsync(0);
+            await Assertions.Expect(payments.GetByText("Nie ma niezapłaconych płatności z terminem.")).ToBeVisibleAsync();
+            await Assertions.Expect(undo).ToHaveAccessibleNameAsync("Cofnij oznaczenie jako zapłacone: Dopłata");
+            await Assertions.Expect(undo).ToBeFocusedAsync();
+            await AssertNoOverflowAsync(page);
+
+            var next = page.GetByRole(AriaRole.Link, new() { Name = "Następny miesiąc: styczeń 2027" });
+            await WithHeldResponseAsync(page, "**/?month=2027-01", next,
+                "Wczytuję: styczeń 2027…", "Wyświetlono: styczeń 2027.");
+            var januaryUrl = page.Url;
+            var historyLength = await page.EvaluateAsync<int>("history.length");
+            await page.GoBackAsync();
+            await Assertions.Expect(month).ToHaveTextAsync("grudzień 2026");
+            Assert.Equal(home, page.Url);
+            await Assertions.Expect(rows).ToHaveCountAsync(0);
+            await Assertions.Expect(undo).ToHaveAccessibleNameAsync("Cofnij oznaczenie jako zapłacone: Dopłata");
+            await page.GoForwardAsync();
+            await Assertions.Expect(month).ToHaveTextAsync("styczeń 2027");
+            Assert.Equal(januaryUrl, page.Url);
+            Assert.Equal(historyLength, await page.EvaluateAsync<int>("history.length"));
+            await Assertions.Expect(rows).ToHaveCountAsync(0);
+            await Assertions.Expect(draft).ToHaveValueAsync("Zapamiętaj szkic");
+            await undo.FocusAsync();
+            scroll = await ScrollAsync(page);
+            await WithHeldResponseAsync(page, "**/?handler=UndoPaid", undo,
+                "Cofam zapłatę: Dopłata…", "Cofnięto. Nie zapłacono: Dopłata.");
+            await Assertions.Expect(payLast).ToBeFocusedAsync();
+            await Assertions.Expect(undo).ToHaveCountAsync(0);
+            await Assertions.Expect(rows).ToHaveCountAsync(1);
+            await Assertions.Expect(month).ToHaveTextAsync("styczeń 2027");
+            await AssertScrollAsync(page, scroll);
+            Assert.Equal(januaryUrl, page.Url);
+
+            await page.ReloadAsync();
+            await Assertions.Expect(month).ToHaveTextAsync("styczeń 2027");
+            await Assertions.Expect(rows).ToHaveCountAsync(1);
+            await page.GotoAsync(itemUrl);
+            var itemRows = page.GetByRole(AriaRole.Region, new() { Name = "Płatności" }).GetByRole(AriaRole.Listitem);
+            var paid = itemRows.Filter(new() { HasText = "Zaliczka" });
+            var itemUndo = paid.GetByRole(AriaRole.Button, new() { Name = "Cofnij" });
+            await page.EvaluateAsync("() => window.itemSiblings = [document.querySelector('#item-title'), ...document.querySelectorAll('.item-payments li:not(.is-paid)')]");
+            await itemUndo.FocusAsync();
+            scroll = await ScrollAsync(page);
+            await WithHeldResponseAsync(page, "**/items/*?handler=UndoPaid", itemUndo,
+                "Cofam zapłatę: Zaliczka…", "Cofnięto. Nie zapłacono: Zaliczka.");
+            await Assertions.Expect(paid).ToContainTextAsync("Nie zapłacono");
+            await Assertions.Expect(paid).ToBeFocusedAsync();
+            Assert.True(await page.EvaluateAsync<bool>("() => window.itemSiblings?.length === 2 && window.itemSiblings.every(node => node.isConnected)"));
+            await AssertScrollAsync(page, scroll);
+            Assert.Equal(itemUrl, page.Url);
+            await AssertNoOverflowAsync(page);
+            await page.ReloadAsync();
+            await Assertions.Expect(paid).ToContainTextAsync("Nie zapłacono");
+            await page.GotoAsync(home);
+            await Assertions.Expect(rows).ToHaveCountAsync(2);
+        }
+        await Assertions.Expect(status).ToBeEmptyAsync();
+    }
+
+    private static async Task WithHeldResponseAsync(IPage page, string pattern, ILocator control, string progress, string done)
+    {
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Func<IRoute, Task> hold = async route =>
+        {
+            // Hold only a region fetch, not the native navigation on the red run.
+            if (route.Request.Headers.ContainsKey("x-household-region"))
+            {
+                reached.TrySetResult();
+                await release.Task;
+            }
+            await route.ContinueAsync();
+        };
+        await page.RouteAsync(pattern, hold);
+        try
+        {
+            await control.PressAsync("Enter");
+            await Assertions.Expect(page.Locator("#action-status[role=status]")).ToHaveTextAsync(progress);
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Assertions.Expect(control).ToHaveAttributeAsync("aria-busy", "true");
+            await Assertions.Expect(control).ToHaveCSSAsync("background-color", "rgb(2, 3, 7)");
+            await Assertions.Expect(control).ToBeFocusedAsync();
+            await AssertNoOverflowAsync(page);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await page.UnrouteAsync(pattern, hold);
+        }
+        await Assertions.Expect(page.Locator("#action-status")).ToHaveTextAsync(done);
+    }
+
+    private static Task<double> ScrollAsync(IPage page) => page.EvaluateAsync<double>("scrollY");
+
+    private static async Task AssertScrollAsync(IPage page, double previous)
+    {
+        var limit = await page.EvaluateAsync<double>("document.documentElement.scrollHeight - innerHeight");
+        Assert.InRange(Math.Abs(await ScrollAsync(page) - Math.Min(previous, limit)), 0, 1);
     }
 
     private static async Task CheckTypeDecisionsAsync(IPage page, string home)
@@ -323,7 +635,7 @@ internal static class HomeBrowserCheck
         Assert.True((await BoxAsync(accept)).Height >= 44);
         await AssertNoOverflowAsync(page);
         await accept.ClickAsync();
-        await Assertions.Expect(page.GetByRole(AriaRole.Status)).ToContainTextAsync("Przypisano typ: Zwierzęta domowe");
+        await Assertions.Expect(page.Locator(".notice[role=status]")).ToContainTextAsync("Przypisano typ: Zwierzęta domowe");
         await Assertions.Expect(card).ToHaveCountAsync(0);
 
         // The same suggestion now duplicates the approved type.
@@ -344,7 +656,7 @@ internal static class HomeBrowserCheck
         await card.GetByText("Wybierz istniejący typ", new() { Exact = true }).ClickAsync();
         await card.GetByLabel("Istniejący typ").SelectOptionAsync("Umowy");
         await card.GetByRole(AriaRole.Button, new() { Name = "Przypisz wybrany typ" }).ClickAsync();
-        await Assertions.Expect(page.GetByRole(AriaRole.Status)).ToContainTextAsync("Przypisano typ: Umowy");
+        await Assertions.Expect(page.Locator(".notice[role=status]")).ToContainTextAsync("Przypisano typ: Umowy");
         await Assertions.Expect(card).ToHaveCountAsync(0);
 
         async Task UploadAsync()
@@ -360,7 +672,7 @@ internal static class HomeBrowserCheck
         await page.GotoAsync(home);
         await page.Locator("#file").SetInputFilesAsync(HomeClient.FixturePath("image.png"));
         await page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" }).ClickAsync();
-        await page.GetByRole(AriaRole.Status).GetByRole(AriaRole.Link, new() { Name = "Zobacz odczytane dane" }).ClickAsync();
+        await page.Locator(".notice[role=status]").GetByRole(AriaRole.Link, new() { Name = "Zobacz odczytane dane" }).ClickAsync();
         var detail = page.Url;
         var itemEvent = page.GetByRole(AriaRole.Region, new() { Name = "Wydarzenia" }).GetByRole(AriaRole.Listitem).Filter(new() { HasText = "Wymyślone zebranie w szkole" });
         var eventId = Assert.IsType<string>(await itemEvent.GetAttributeAsync("id"));

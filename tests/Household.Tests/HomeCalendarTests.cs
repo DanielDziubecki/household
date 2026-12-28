@@ -26,7 +26,7 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         var uploaded = WebUtility.HtmlDecode(await HomeClient.UploadAsync(client, png, "december.png", ct));
         var uploadedMonth = Section(uploaded, "month-label");
         Assert.Contains("grudzień", uploadedMonth, StringComparison.Ordinal);
-        Assert.Contains("href=\"#event-new\"", uploaded, StringComparison.Ordinal);
+        Assert.Contains("month=2026-12", NoticeLink(uploaded), StringComparison.Ordinal);
         Assert.Contains("id=\"event-new\"", uploadedMonth, StringComparison.Ordinal);
         await HomeClient.UploadAsync(client, png, "january.png", ct);
 
@@ -148,8 +148,13 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         var added = await AddSourceAsync(client, ct);
 
         AssertMonth(added, "styczeń", 2027);
-        Assert.Contains("<a href=\"#event-new\">Przejdź do wydarzenia</a>", added, StringComparison.Ordinal);
-        Assert.Contains("Zebranie zimowe", LinkedEvent(added, "month-label"), StringComparison.Ordinal);
+        var destination = NoticeLink(added);
+        Assert.EndsWith("#event-new", destination, StringComparison.Ordinal);
+        Assert.Contains($"submitted={HomeClient.SourceId(added):D}", destination, StringComparison.Ordinal);
+        Assert.Contains("month=2027-01", destination, StringComparison.Ordinal);
+        var reopened = await OpenHomeAsync(client, destination, ct);
+        AssertMonth(reopened, "styczeń", 2027);
+        Assert.Contains("Zebranie zimowe", LinkedEvent(reopened, "month-label"), StringComparison.Ordinal);
 
         var requested = await OpenHomeAsync(client, $"/?submitted={HomeClient.SourceId(added):D}&month=2026-11", ct);
         AssertMonth(requested, "listopad", 2026);
@@ -257,6 +262,9 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         Assert.DoesNotContain("Nowe", week, StringComparison.Ordinal);
     }
 
+    private static string NoticeLink(string html) =>
+        Assert.Single(Regex.Matches(html, "<a href=\"([^\"]+)\"[^>]*>Przejdź do wydarzenia</a>", RegexOptions.None, TimeSpan.FromSeconds(1))).Groups[1].Value;
+
     private static DateTimeOffset December29InWarsaw => new(2026, 12, 28, 23, 30, 0, TimeSpan.Zero);
 
     private IntakeHost CreateHost(DateTimeOffset now, params InventedEvent[] events) =>
@@ -281,7 +289,7 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         $"<section[^>]*aria-labelledby=\"{label}\"[^>]*>(.*?)</section>", RegexOptions.Singleline, TimeSpan.FromSeconds(1))).Groups[1].Value;
 
     private static void AssertMonth(string html, string month, int year) =>
-        Assert.Contains($"id=\"month-label\">{month} <span>{year}</span>", html, StringComparison.Ordinal);
+        Assert.Matches($"<h2\\b[^>]*\\bid=\"month-label\"[^>]*>{Regex.Escape(month)} <span>{year}</span></h2>", html);
 
     /// <summary>The only element on the page that "Przejdź do wydarzenia" can lead to; it must be in the given section.</summary>
     private static string LinkedEvent(string html, string label)

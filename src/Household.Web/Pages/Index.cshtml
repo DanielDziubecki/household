@@ -3,6 +3,14 @@
 @using Household.Web.Calendar
 @using Household.Web.Pages
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@{
+    var noticedEvent = Model.Calendar.JustAdded;
+    var monthNotice = noticedEvent is not null && !Model.Calendar.InWeek(noticedEvent.Date);
+    var noticeHref = monthNotice && noticedEvent is not null
+        ? $"/?month={HomeCalendar.MonthQuery(noticedEvent.Date)}&submitted={noticedEvent.SourceId:D}#{HomeCalendar.NewEventAnchor}"
+        : $"#{HomeCalendar.NewEventAnchor}";
+    var noticeMonth = monthNotice && noticedEvent is not null ? HomeCalendar.MonthLabel(noticedEvent.Date) : null;
+}
 <!doctype html>
 <html lang="pl">
 <head>
@@ -20,7 +28,9 @@
 <link rel="stylesheet" href="~/calendar.css">
 <link rel="stylesheet" href="~/payments.css">
 <link rel="stylesheet" href="~/untyped.css">
+<link rel="stylesheet" href="~/feedback.css">
 <script src="~/home.js" defer></script>
+<script src="~/region-fetch.js" defer></script>
 </head>
 <body>
 <div class="page">
@@ -43,6 +53,7 @@
     </div>
   </header>
   <main>
+    <p class="vh" role="status" id="action-status"></p>
     @if (Model.AssignedType is { } assigned)
     {
         <div class="notice" role="status">
@@ -84,7 +95,7 @@
             <a href="/items/@saved.Item.SourceId">Zobacz odczytane dane</a>
             @if (Model.Calendar.JustAdded is not null)
             {
-                <a href="#@HomeCalendar.NewEventAnchor">Przejdź do wydarzenia</a>
+                <a href="@noticeHref" data-region="@(monthNotice ? "month" : null)" data-month-label="@noticeMonth">Przejdź do wydarzenia</a>
             }
           </div>
         </div>
@@ -96,7 +107,7 @@
           <div>
             <h2>Dodano do kalendarza</h2>
             <p>@added.Title, @Model.Calendar.DateLabel(added), @HomeCalendar.TimeLabel(added)</p>
-            <a href="#@HomeCalendar.NewEventAnchor">Przejdź do wydarzenia</a>
+            <a href="@noticeHref" data-region="@(monthNotice ? "month" : null)" data-month-label="@noticeMonth">Przejdź do wydarzenia</a>
           </div>
         </div>
     }
