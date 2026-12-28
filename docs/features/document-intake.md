@@ -1,0 +1,17 @@
+# Document intake and calendar Home
+
+## Role
+Home accepts one PDF or image, keeps the original, and shows one source-linked calendar event or a Polish explanation. The source store also supports verbatim notes, which are not entered through this page yet.
+
+## How to get there
+- `src/Household.Web/Pages/Index.cshtml(.cs)`: upload, notices, and the Warsaw calendar list; `wwwroot/`: design tokens and browser-local theme.
+- `src/Household.Web/Extraction/DocumentFormat.cs`: content checks and media types. `IEventExtractor` is the substitution boundary; `OpenRouterEventExtractor` owns routing and response validation.
+- `src/Household.Web/Data/SourceStore.cs`: source identity, exclusivity and readback. `HouseholdDbContext.cs` and `Data/Migrations/`: source and event schema. `Program.cs` serves `/sources/{id}`.
+
+## How to verify
+- `make check`: PostgreSQL-backed `PngIntakeTests`, `OpenRouterIntakeTests`, and `SourceStorageTests` in `tests/Household.Tests/`.
+- `README.md`: Compose, the real-provider walk, and the test-only Home at 375 px without a credential.
+
+## Keep in mind
+- Save the original first and anchor relative dates to the saved instant in Europe/Warsaw. An event and its success status are saved together.
+- PDFs use OpenRouter's native engine. Never relax either routing flag and never log source bytes, model payloads, or credentials.

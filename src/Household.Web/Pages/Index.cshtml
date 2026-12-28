@@ -1,0 +1,141 @@
+@page
+@model Household.Web.Pages.IndexModel
+@using Household.Web.Pages
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@{
+    const string pickedId = "event-new";
+}
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<script>
+  try {
+    if (localStorage.getItem('household-theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+  } catch { /* The default remains usable when browser storage is disabled. */ }
+</script>
+<link rel="stylesheet" href="~/tokens.css">
+<link rel="stylesheet" href="~/theme.css">
+<link rel="stylesheet" href="~/home.css">
+<script src="~/home.js" defer></script>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="@IndexModel.IsoDate(Model.Today)">@Model.TodayLabel</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="#intake">Dodaj dokument</a>
+    </div>
+  </header>
+  <main>
+    @if (Model.JustAdded is { } added)
+    {
+        <div class="notice" role="status">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
+          <div>
+            <h2>Dodano do kalendarza</h2>
+            <p>@added.Title, @Model.DateLabel(added), @IndexModel.TimeLabel(added)</p>
+            <a href="#@pickedId">Przejdź do wydarzenia</a>
+          </div>
+        </div>
+    }
+    else if (Model.Notice is { } notice)
+    {
+        <div class="notice problem" role="alert">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@notice.Path"/></svg>
+          <div>
+            <h2>@notice.Title</h2>
+            <p class="outcome">Nie dodano wydarzenia.</p>
+            <p>@notice.Body</p>
+            @if (notice.Detail is not null)
+            {
+                <p>@notice.Detail</p>
+            }
+            @if (notice.SourceId is { } sourceId)
+            {
+                <a href="/sources/@sourceId">Pokaż zapisany plik</a>
+            }
+          </div>
+        </div>
+    }
+    <div class="home">
+      <div class="events">
+        <section class="card nearest" id="@(Model.Nearest is { } item && Model.JustAdded == item ? pickedId : null)" aria-labelledby="nearest-label">
+          <h2 class="label" id="nearest-label">Najbliższe wydarzenie</h2>
+          @if (Model.Nearest is { } nearest)
+          {
+              @if (Model.JustAdded == nearest)
+              {
+                  <span class="new">Nowe</span>
+              }
+              <h3>@nearest.Title</h3>
+              <p class="when"><time datetime="@IndexModel.DateTimeAttribute(nearest)">@Model.DateLabel(nearest) <span>@IndexModel.TimeLabel(nearest)</span></time></p>
+              <p class="source"><a href="/sources/@nearest.SourceId">Pokaż źródło<span class="vh">: @nearest.Title</span></a> Dodano @IndexModel.IntakeLabel(nearest)</p>
+          }
+          else if (Model.Past.Count == 0)
+          {
+              <h3>Nic jeszcze nie zapisano.</h3>
+              <p class="hint">Dodaj PDF, zdjęcie albo zrzut ekranu z terminem, na przykład wizyty albo zebrania. Wydarzenie pojawi się tutaj razem z linkiem do pliku.</p>
+          }
+          else
+          {
+              <h3>Brak nadchodzących wydarzeń</h3>
+          }
+        </section>
+        @if (Model.Upcoming.Count > 0)
+        {
+            <section class="card under upcoming" aria-labelledby="upcoming-label">
+              <h2 class="label" id="upcoming-label">Kolejne wydarzenia</h2>
+              <ul><partial name="_EventRows" model="(Model.Upcoming, Model.Today.Year, Model.JustAdded?.SourceId)" /></ul>
+            </section>
+        }
+        else
+        {
+            <div class="card under upcoming edge" aria-hidden="true"></div>
+        }
+        @if (Model.Past.Count > 0)
+        {
+            <section class="card under past" aria-labelledby="past-label">
+              <h2 class="label" id="past-label">Minione</h2>
+              <ul><partial name="_EventRows" model="(Model.Past, Model.Today.Year, Model.JustAdded?.SourceId)" /></ul>
+            </section>
+        }
+        else
+        {
+            <div class="card under past edge" aria-hidden="true"></div>
+        }
+      </div>
+      <div class="side">
+        <section class="card intake" id="intake" aria-labelledby="intake-label">
+          <h2 class="card-title" id="intake-label">Dodaj dokument</h2>
+          <form method="post" enctype="multipart/form-data" asp-page="/Index" data-max-bytes="@Household.Web.Extraction.DocumentFormat.MaxBytes">
+            <div class="file">
+              <input type="file" id="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" aria-labelledby="file-prompt" aria-describedby="file-name file-limit">
+              <div class="file-face">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 17.5v-6M9.5 14l2.5-2.5 2.5 2.5"/></svg>
+                <p id="file-prompt">Upuść tu PDF lub zdjęcie albo wybierz plik z dysku</p>
+                <span class="file-pick" aria-hidden="true">Wybierz plik</span>
+                <p class="file-name" id="file-name">Nie wybrano pliku</p>
+                <p class="file-name" id="file-limit">Do 10 MiB na plik i 20 megapikseli na zdjęcie, aby nie przeciążać aplikacji.</p>
+              </div>
+            </div>
+            <button class="button button-main" type="submit">Dodaj do kalendarza</button>
+          </form>
+          <p class="privacy">Oryginał zostaje w bazie na tym komputerze. Do odczytania trafia przez OpenRouter tylko do dostawcy, który nie przechowuje danych.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

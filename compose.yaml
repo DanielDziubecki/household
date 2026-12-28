@@ -1,0 +1,33 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: household
+      POSTGRES_USER: household
+      POSTGRES_PASSWORD: local development only
+    volumes:
+      - household-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "household", "-d", "household"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+  app:
+    build:
+      context: .
+      dockerfile: src/Household.Web/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: on-failure
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      ASPNETCORE_URLS: http://0.0.0.0:8080
+      ConnectionStrings__Household: Host=db;Database=household;Username=household;Password=local development only
+      OpenRouter__ApiKey: ${HOUSEHOLD_OPENROUTER_API_KEY:-}
+      OpenRouter__Provider: ${HOUSEHOLD_OPENROUTER_PROVIDER:-google-vertex}
+      OpenRouter__Model: ${HOUSEHOLD_OPENROUTER_MODEL:-anthropic/claude-haiku-5.5}
+
+volumes:
+  household-data:
