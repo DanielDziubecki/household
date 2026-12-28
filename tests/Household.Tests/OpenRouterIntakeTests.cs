@@ -3,8 +3,10 @@ using System.Net;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Household.Web.Data;
 using Household.Web.Extraction;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -27,6 +29,8 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
     [InlineData("image.jpg", "image/jpeg")]
     [InlineData("image.webp", "image/webp")]
     [InlineData("scan.pdf", "application/pdf")]
+    [InlineData("owner-restricted.pdf", "application/pdf")]
+    [InlineData("recoverable.pdf", "application/pdf")]
     public async Task SendsOriginalFileWithStrictRoutingAndPersistsOneValidEvent(string fixture, string mediaType)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -144,7 +148,8 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
     [InlineData("pdf-native-rejected", "Natywny odczyt PDF jest niedostępny", SourceStatus.NoEligibleRoute, true)]
     [InlineData("pdf-provider-rejected", "Natywny odczyt PDF jest niedostępny", SourceStatus.NoEligibleRoute, true)]
     [InlineData("pdf-unconfigured", "Natywny odczyt PDF jest niedostępny", SourceStatus.NoEligibleRoute, false)]
-    [InlineData("pdf-malformed", "Model zwrócił błędną odpowiedź", SourceStatus.InvalidOutput, true)]
+    [InlineData("pdf-malformed", "Nie udało się odczytać tego PDF-a", SourceStatus.InvalidOutput, true)]
+    [InlineData("pdf-restricted-unexplained", "Nie udało się odczytać tego PDF-a", SourceStatus.InvalidOutput, true)]
     [InlineData("malformed", "Model zwrócił błędną odpowiedź", SourceStatus.InvalidOutput, true)]
     [InlineData("invalid-date", "Model zwrócił błędną odpowiedź", SourceStatus.InvalidOutput, true)]
     [InlineData("invalid-time", "Model zwrócił błędną odpowiedź", SourceStatus.InvalidOutput, true)]
@@ -153,7 +158,8 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
     {
         var ct = TestContext.Current.CancellationToken;
         var isPdf = scenario.StartsWith("pdf-", StringComparison.Ordinal);
-        var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath(isPdf ? "scan.pdf" : "image.png"), ct);
+        var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath(
+            scenario == "pdf-restricted-unexplained" ? "owner-restricted.pdf" : isPdf ? "scan.pdf" : "image.png"), ct);
         var logs = new CaptureLogs();
         using var transport = new RouterTransport(request =>
         {
@@ -179,6 +185,10 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
                 {
                     Content = new StringContent("""{"error":{"code":400,"message":"Provider returned error","metadata":{"raw":"{\"message\":\"Unsupported media type: application/pdf\"}"}}}"""),
                 },
+                "pdf-restricted-unexplained" => new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent("""{"error":{"code":400,"message":"Provider returned error"}}"""),
+                },
                 "malformed" or "pdf-malformed" => ModelResponse("{ " + ResponseMarker),
                 "invalid-date" => ModelResponse(JsonSerializer.Serialize(new { outcome = "event", title = ResponseMarker, date = "2026-02-31", time = "10:00" })),
                 "invalid-time" => ModelResponse(JsonSerializer.Serialize(new { outcome = "event", title = ResponseMarker, date = "2026-02-28", time = "24:00" })),
@@ -194,6 +204,16 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         Assert.Contains("Pokaż zapisany plik", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
         Assert.DoesNotContain("Dodano do kalendarza", home, StringComparison.Ordinal);
         Assert.DoesNotContain(ResponseMarker, WebUtility.HtmlDecode(home), StringComparison.Ordinal);
+        if (isPdf && status == SourceStatus.InvalidOutput)
+        {
+            var alert = Regex.Match(WebUtility.HtmlDecode(home), "<div[^>]*role=\"alert\".*?</div>\\s*</div>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)).Value;
+            Assert.Contains("Natywny odczyt nie mógł przetworzyć tego pliku PDF. Przyczyna nie jest znana.", alert, StringComparison.Ordinal);
+            Assert.Contains("Nie dodano wydarzenia.", alert, StringComparison.Ordinal);
+            foreach (var blame in new[] { "ogranicz", "hasł", "zabezpiecz", "chron", "Provider returned error" })
+            {
+                Assert.DoesNotContain(blame, alert, StringComparison.OrdinalIgnoreCase);
+            }
+        }
         var id = HomeClient.SourceId(home);
         await AssertOriginalAsync(client, id, bytes, isPdf ? "application/pdf" : "image/png", ct);
         Assert.Equal(status, (await ReadSourceAsync(host, id, ct)).Status);
@@ -212,6 +232,7 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
     [Theory]
     [InlineData("unsupported.heic")]
     [InlineData("protected.pdf")]
+    [InlineData("damaged.pdf")]
     [InlineData("truncated.png")]
     public async Task RejectsUnreadableFileLocallyWithoutSourceLinkOrRouting(string fixture)
     {
@@ -227,6 +248,8 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         Assert.DoesNotContain("/sources/", home, StringComparison.Ordinal);
         AssertContainsNoEvent(await client.GetStringAsync(new Uri("/", UriKind.Relative), ct));
         Assert.Empty(transport.Requests);
+        using var scope = host.Services.CreateScope();
+        Assert.False(await scope.ServiceProvider.GetRequiredService<HouseholdDbContext>().Sources.AnyAsync(ct));
         AssertPrivate(logs, bytes, transport);
     }
 

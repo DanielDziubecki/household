@@ -51,12 +51,34 @@ internal static class DocumentFormat
     {
         try
         {
-            using var document = PdfDocument.Open(bytes, ParsingOptions.LenientParsingOff);
-            return !document.IsEncrypted && document.NumberOfPages > 0;
+            // No password is supplied, so a file that needs one to open is rejected here.
+            using var document = PdfDocument.Open(bytes, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
+            for (var number = 1; number <= document.NumberOfPages; number++)
+            {
+                if (IsLoadablePage(document, number))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             // Parser errors are input data; their text can contain document content.
+            return false;
+        }
+    }
+
+    private static bool IsLoadablePage(PdfDocument document, int number)
+    {
+        try
+        {
+            // Lenient parsing replaces a missing page object with a blank page that has an empty dictionary.
+            return document.GetPage(number).Dictionary.Data.Count > 0;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // One faulty page does not make the other pages unreadable.
             return false;
         }
     }

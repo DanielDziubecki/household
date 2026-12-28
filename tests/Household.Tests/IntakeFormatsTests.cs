@@ -114,7 +114,7 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
             : await HomeClient.UploadAsync(client, await File.ReadAllBytesAsync(HomeClient.FixturePath(fixture), ct), fixture, ct);
         Assert.Contains("role=\"alert\"", home, StringComparison.Ordinal);
         var notice = WebUtility.HtmlDecode(home);
-        Assert.Contains("Model zwrócił błędną odpowiedź", notice, StringComparison.Ordinal);
+        Assert.Contains(fixture == "event-document.pdf" ? "Nie udało się odczytać tego PDF-a" : "Model zwrócił błędną odpowiedź", notice, StringComparison.Ordinal);
         Assert.Contains(fixture is null ? "Pokaż zapisaną notatkę" : "Pokaż zapisany plik", notice, StringComparison.Ordinal);
         if (fixture is null)
         {

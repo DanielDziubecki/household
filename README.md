@@ -31,7 +31,16 @@ These are the defaults. Use an OpenRouter provider slug and a model that support
 2. Configure your app key locally. Make an invented PDF with one clear future date and time (for example a fictional school meeting). Submit it with **Dodaj do kalendarza**, verify the calendar date and time in Warsaw, and use **Pokaż źródło** to open the original PDF. Try an invented photo, screenshot or note separately in the same box. A date without a time stays date-only. Use invented data, not a household document, for this check.
 3. Note the links and stop the stack with `docker compose down` (without `-v`). Run the start command again. The events and the same source links should still work. Switch themes at 375 px and reload; the preference is stored in this browser, not the database.
 
-Submit either one file or one nonblank note. PDFs (including scanned and multipage PDFs), PNG, JPG and WebP are checked by content. Uploads are limited to 10 MiB and images to 20 megapixels to bound local processing. A damaged or password-protected PDF is not sent. A readable file or note stays in local PostgreSQL even if extraction fails, but an uncertain or invalid result never creates an event.
+Submit either one file or one nonblank note. PDFs (including scanned and multipage PDFs), PNG, JPG and WebP are checked by content. Uploads are limited to 10 MiB and images to 20 megapixels to bound local processing. A PDF is accepted when it opens without a password and at least one page loads; it does not need extractable text. Print or copy restrictions and small structural faults do not block it, and the original bytes are saved and sent unchanged. A PDF that needs an opening password or has no readable page is neither saved nor sent. A readable file or note stays in local PostgreSQL even if extraction fails, but an uncertain or invalid result never creates an event.
+
+### Check an owner-restricted PDF after a merge
+
+This manual check does not block a merge. The automated tests use a stubbed transport, so they do not show whether a real model and provider can read a restricted PDF.
+
+1. On your own computer, configure your **app-only** OpenRouter key as described above. Never use the factory key.
+2. Submit `tests/Household.Tests/Fixtures/owner-restricted.pdf`. It is an invented school meeting on 14 February 2030 at 17:00 that opens without a password but restricts printing and copying.
+3. Record the model, the provider and the outcome (the event that was added or the title of the notice) as a comment on [issue #21](https://github.com/DanielDziubecki/household/issues/21). Do not include credentials or raw responses.
+4. If the route is unavailable, for example Home shows **Natywny odczyt PDF jest niedostępny**, record the check as inconclusive.
 
 ### Privacy and cost
 
@@ -51,6 +60,6 @@ dotnet run --project tests/Household.Tests -- --browser-review
 
 Open the printed loopback URL and set the viewport to 375 px. In `tests/Household.Tests/Fixtures/`, submit `event-document.pdf`, `event-photo.jpg`, `event-screenshot.png` and `event-screenshot.jpg` separately with **Dodaj do kalendarza**. The invented events are dated tomorrow in Warsaw. Open **Pokaż źródło** from **Najbliższe 7 dni** and from the event's month; both links should open the same source. Submit a multiline note containing `<b>skierowanie</b>` and check that its source displays those characters and preserves the line breaks. Use both month arrows and check that the seven-day range and events stay unchanged. Check **Jasny** and **Ciemny** with the keyboard and reload.
 
-Try a blank note, a note plus a file, and `protected.pdf` or `unsupported.heic`. Check that the corresponding Polish notice appears, with no new event. For **Natywny odczyt PDF jest niedostępny**, restart with `no-route` after `--browser-review` and submit `event-document.pdf`. The `missing-key`, `invalid` and `uncertain` options show the other extraction notices. Check there is no horizontal scrolling. Stop with Ctrl+C; the test host disposes its PostgreSQL container. None of these scenarios makes an OpenRouter call.
+Try a blank note, a note plus a file, and `protected.pdf` or `unsupported.heic`. Check that the corresponding Polish notice appears, with no new event. For **Natywny odczyt PDF jest niedostępny**, restart with `no-route` after `--browser-review` and submit `event-document.pdf`. The `missing-key`, `invalid` and `uncertain` options show the other extraction notices; `invalid` shows **Nie udało się odczytać tego PDF-a** for a PDF and **Model zwrócił błędną odpowiedź** for an image or note. Check there is no horizontal scrolling. Stop with Ctrl+C; the test host disposes its PostgreSQL container. None of these scenarios makes an OpenRouter call.
 
 To automate the 375 px walk, first build the test project and install its matching Playwright Chromium with `pwsh tests/Household.Tests/bin/Debug/net10.0/playwright.ps1 install chromium`. Then run `dotnet run --project tests/Household.Tests -- --browser-check`. This optional browser check uses the same keyless Kestrel host and fixtures, with a fixed Warsaw date to exercise the December–January transition.
