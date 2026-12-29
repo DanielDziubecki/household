@@ -226,43 +226,23 @@ internal static class HomeBrowserCheck
             }
 
             var note = page.GetByLabel("Wpisz notatkę");
-            await note.FillAsync("");
             var submit = page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" });
-            await submit.ClickAsync();
             var intakeAlert = page.Locator("#intake-feedback [role=alert]");
-            await Assertions.Expect(intakeAlert).ToContainTextAsync("Nie ma czego dodać");
             const string text = "Przegląd roweru: 14 lutego, 17:00\nZabrać <b>kartę</b>.";
             await note.FillAsync(text);
-            var oversizedUpload = Directory.CreateTempSubdirectory();
-            try
-            {
-                var path = Path.Combine(oversizedUpload.FullName, "oversized.pdf");
-                await using (var file = File.Create(path))
-                {
-                    file.SetLength(30_000_001);
-                }
-                await page.Locator("#file").SetInputFilesAsync(path);
-                await submit.ClickAsync();
-                await Assertions.Expect(intakeAlert).ToContainTextAsync("Wybierz plik albo notatkę");
-                await Assertions.Expect(note).ToHaveValueAsync(text);
-                await Assertions.Expect(page.GetByLabel("Upuść tu PDF, zdjęcie lub zrzut ekranu")).ToHaveValueAsync("");
-                await Assertions.Expect(weekSource).ToHaveCountAsync(1);
-                await Assertions.Expect(monthSource).ToHaveCountAsync(1);
-                await AssertNoOverflowAsync(page);
-            }
-            finally
-            {
-                oversizedUpload.Delete(recursive: true);
-            }
-
             await page.Locator("#file").SetInputFilesAsync(HomeClient.FixturePath("event-screenshot.jpg"));
             await submit.ClickAsync();
             await Assertions.Expect(intakeAlert).ToContainTextAsync("Wybierz plik albo notatkę");
             await Assertions.Expect(note).ToHaveValueAsync(text);
+            await Assertions.Expect(submit).Not.ToHaveAttributeAsync("aria-busy", "true");
             await AssertNoOverflowAsync(page);
+
+            await note.FillAsync("");
             await submit.ClickAsync();
-            await Assertions.Expect(saved).ToContainTextAsync("Zapisano: Wymyślone zebranie w szkole");
-            await Assertions.Expect(note).ToHaveValueAsync("");
+            await Assertions.Expect(intakeAlert).ToContainTextAsync("Nie ma czego dodać");
+            await Assertions.Expect(submit).Not.ToHaveAttributeAsync("aria-busy", "true");
+
+            await CheckOversizedIntakeRecoveryAsync(page, Assert.IsType<Uri>(client.BaseAddress), text, itemUrl);
             var newSource = page.Locator("#event-new").GetByRole(AriaRole.Link, new() { Name = "Pokaż źródło" });
             var noteHref = Assert.IsType<string>(await newSource.GetAttributeAsync("href"));
             Assert.StartsWith("/notes/", noteHref, StringComparison.Ordinal);
@@ -452,6 +432,67 @@ internal static class HomeBrowserCheck
         Assert.False(Assert.Single(posts).IsNavigationRequest);
     }
 
+    private static async Task CheckOversizedIntakeRecoveryAsync(IPage page, Uri home, string text, string previousItemUrl)
+    {
+        var note = page.GetByLabel("Wpisz notatkę");
+        var file = page.Locator("#file");
+        var fileName = page.Locator("#file-name");
+        var submit = page.Locator("#intake button[type=submit]");
+        var feedback = page.Locator("#intake-feedback");
+        var oversized = new FilePayload { Name = "oversized.pdf", MimeType = "application/pdf", Buffer = new byte[10 * 1024 * 1024 + 1] };
+        var posts = 0;
+        page.Request += CountPosts;
+        try
+        {
+            await note.FillAsync(text);
+            await file.SetInputFilesAsync(oversized);
+            await Assertions.Expect(fileName).ToHaveTextAsync(oversized.Name);
+            await submit.ClickAsync();
+            await Assertions.Expect(feedback.GetByRole(AriaRole.Alert)).ToContainTextAsync("Wybierz plik albo notatkę");
+            await Assertions.Expect(note).ToHaveValueAsync(text);
+            await Assertions.Expect(file).ToHaveValueAsync("");
+            await Assertions.Expect(fileName).ToHaveTextAsync("Nie wybrano pliku");
+            Assert.Equal(0, Volatile.Read(ref posts));
+            var sourceLink = new PageGetByRoleOptions { Name = "Pokaż źródło" };
+            await Assertions.Expect(page.GetByRole(AriaRole.Link, sourceLink).And(page.Locator(".week a"))).ToHaveCountAsync(1);
+            await Assertions.Expect(page.GetByRole(AriaRole.Link, sourceLink).And(page.Locator("#month a"))).ToHaveCountAsync(1);
+            await AssertNoOverflowAsync(page);
+
+            await note.FillAsync("");
+            await file.SetInputFilesAsync(oversized);
+            await Assertions.Expect(fileName).ToHaveTextAsync(oversized.Name);
+            await submit.PressAsync("Enter");
+            await Assertions.Expect(feedback.GetByRole(AriaRole.Alert)).ToContainTextAsync("Plik przekracza 10 MiB.");
+            await Assertions.Expect(submit).ToBeFocusedAsync();
+            Assert.Equal(0, Volatile.Read(ref posts));
+            await Assertions.Expect(file).ToHaveValueAsync("");
+            await Assertions.Expect(fileName).ToHaveTextAsync("Nie wybrano pliku");
+            await AssertNoOverflowAsync(page);
+
+            await note.FillAsync(text);
+            await submit.ClickAsync();
+            await Assertions.Expect(feedback).ToContainTextAsync("Zapisano: Wymyślone zebranie w szkole");
+            var item = feedback.GetByRole(AriaRole.Link, new() { Name = "Zobacz odczytane dane" });
+            var href = Assert.IsType<string>(await item.GetAttributeAsync("href"));
+            Assert.StartsWith("/items/", href, StringComparison.Ordinal);
+            Assert.NotEqual(previousItemUrl, new Uri(home, href).AbsoluteUri);
+            await Assertions.Expect(note).ToHaveValueAsync("");
+            Assert.Equal(1, Volatile.Read(ref posts));
+        }
+        finally
+        {
+            page.Request -= CountPosts;
+        }
+
+        void CountPosts(object? sender, IRequest request)
+        {
+            if (request.Method == "POST" && request.Url == home.AbsoluteUri)
+            {
+                Interlocked.Increment(ref posts);
+            }
+        }
+    }
+
     private static async Task CheckDelayedIntakeAndNoticeAsync(IBrowser browser, IPage page, TimeProvider clock)
     {
         await using var database = new PostgresFixture();
@@ -588,25 +629,10 @@ internal static class HomeBrowserCheck
             await page.Locator("#month [data-direction=next]").PressAsync("Enter");
             await Assertions.Expect(month).ToHaveTextAsync("styczeń 2027");
             var januaryUrl = page.Url;
-            var beforeOverflow = Volatile.Read(ref posts);
-            var oversized = new FilePayload { Name = "oversized.pdf", MimeType = "application/pdf", Buffer = new byte[10 * 1024 * 1024 + 1] };
-            await draft.FillAsync("");
-            await file.SetInputFilesAsync(oversized);
-            await submit.PressAsync("Enter");
-            await Assertions.Expect(feedback.GetByRole(AriaRole.Alert)).ToContainTextAsync("Plik przekracza 10 MiB.");
-            await Assertions.Expect(submit).ToBeFocusedAsync();
-            await draft.FillAsync("Zachowaj notatkę pomimo za dużego pliku");
-            await submit.PressAsync("Enter");
-            await Assertions.Expect(feedback.GetByRole(AriaRole.Alert)).ToContainTextAsync("Wybierz plik albo notatkę");
-            await Assertions.Expect(file).ToHaveValueAsync("");
-            await Assertions.Expect(draft).ToHaveValueAsync("Zachowaj notatkę pomimo za dużego pliku");
-            await Assertions.Expect(rows).ToHaveCountAsync(2);
-            await Assertions.Expect(month).ToHaveTextAsync("styczeń 2027");
-            Assert.Equal(januaryUrl, page.Url);
-            Assert.Equal(beforeOverflow, Volatile.Read(ref posts));
-            await AssertNoOverflowAsync(page);
-
-            Func<IRoute, Task> loseIntake = route => route.AbortAsync();
+            var beforeInterruption = Volatile.Read(ref posts);
+            const string interruptedNote = "Podlać zioła na balkonie";
+            await draft.FillAsync(interruptedNote);
+            Func<IRoute, Task> loseIntake = route => route.Request.Method == "POST" ? route.AbortAsync() : route.ContinueAsync();
             await page.RouteAsync(home.AbsoluteUri, loseIntake);
             try
             {
@@ -614,9 +640,12 @@ internal static class HomeBrowserCheck
                 var lost = feedback.GetByRole(AriaRole.Alert);
                 await Assertions.Expect(lost).ToContainTextAsync("Nie udało się potwierdzić wyniku");
                 await Assertions.Expect(lost.GetByRole(AriaRole.Link, new() { Name = "Otwórz Zapisane" })).ToHaveAttributeAsync("href", "/items");
-                await Assertions.Expect(draft).ToHaveValueAsync("Zachowaj notatkę pomimo za dużego pliku");
+                await Assertions.Expect(draft).ToHaveValueAsync(interruptedNote);
+                await Assertions.Expect(rows).ToHaveCountAsync(2);
+                await Assertions.Expect(month).ToHaveTextAsync("styczeń 2027");
                 Assert.Equal(januaryUrl, page.Url);
-                Assert.Equal(beforeOverflow + 1, Volatile.Read(ref posts));
+                Assert.Equal(beforeInterruption + 1, Volatile.Read(ref posts));
+                await AssertNoOverflowAsync(page);
             }
             finally
             {
@@ -718,16 +747,72 @@ internal static class HomeBrowserCheck
         await PickAsync("Kurs ceramiki");
         await Assertions.Expect(actionStatus).ToHaveTextAsync("Przypisano typ Umowy: Kurs ceramiki.");
         await Assertions.Expect(page.Locator("#untyped")).ToHaveCountAsync(0);
-        // With no card left, a new untyped item brings it back, and its type can still be chosen in place.
-        await draft.FillAsync(BrowserReviewHost.RegionExtractor.UntypedNote);
-        await submit.PressAsync("Enter");
+        // With no card left, hold the new item's card until the saved receipt and a fresh draft are on screen.
+        var cardReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var deliverCard = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        const string cardPattern = "**/?submitted=*";
+        Func<IRoute, Task> holdCard = async route =>
+        {
+            if (route.Request.Method == "GET" && route.Request.Headers.TryGetValue("x-household-region", out var region) && region == "untyped")
+            {
+                var response = await route.FetchAsync();
+                cardReady.TrySetResult();
+                await deliverCard.Task;
+                await route.FulfillAsync(new() { Response = response });
+            }
+            else
+            {
+                await route.ContinueAsync();
+            }
+        };
+        var card = page.Locator("#untyped");
+        var form = page.Locator("#intake form");
+        var receipt = page.Locator("#intake-feedback .notice:not(.problem)");
+        const string freshDraft = "Szkic przy wyborze typu";
+        var documentStartedAt = await page.EvaluateAsync<double>("performance.timeOrigin");
+        await page.RouteAsync(cardPattern, holdCard);
+        try
+        {
+            await draft.FillAsync(BrowserReviewHost.RegionExtractor.UntypedNote);
+            await submit.PressAsync("Enter");
+            await cardReady.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Assertions.Expect(receipt).ToContainTextAsync("Zapisano: Kurs ceramiki");
+            await Assertions.Expect(card).ToHaveCountAsync(0);
+            await draft.FillAsync(freshDraft);
+            await draft.FocusAsync();
+            await form.EvaluateAsync("el => el.scrollIntoView({ block: 'start', behavior: 'instant' })");
+            await Assertions.Expect(draft).ToBeFocusedAsync();
+            await Assertions.Expect(form).ToBeInViewportAsync();
+            await Assertions.Expect(receipt).ToBeInViewportAsync();
+            var formBefore = await BoxAsync(form);
+            var receiptBefore = await BoxAsync(receipt);
+
+            deliverCard.TrySetResult();
+            await Assertions.Expect(card.GetByRole(AriaRole.Heading, new() { Name = "Wybierz typ", Exact = true })).ToBeVisibleAsync();
+            await Assertions.Expect(submit).Not.ToHaveAttributeAsync("aria-busy", "true");
+            var formAfter = await BoxAsync(form);
+            var receiptAfter = await BoxAsync(receipt);
+            Assert.InRange(formAfter.Y - formBefore.Y, -1, 1);
+            Assert.InRange(receiptAfter.Y - receiptBefore.Y, -1, 1);
+            Assert.InRange(formAfter.X - formBefore.X, -1, 1);
+            Assert.InRange(receiptAfter.X - receiptBefore.X, -1, 1);
+            Assert.True((await BoxAsync(card)).Y < (await BoxAsync(page.Locator(".home"))).Y);
+            await Assertions.Expect(receipt).ToContainTextAsync("Zapisano: Kurs ceramiki");
+            await Assertions.Expect(draft).ToHaveValueAsync(freshDraft);
+            await Assertions.Expect(draft).ToBeFocusedAsync();
+            Assert.Equal(documentStartedAt, await page.EvaluateAsync<double>("performance.timeOrigin"));
+        }
+        finally
+        {
+            deliverCard.TrySetResult();
+            await page.UnrouteAsync(cardPattern, holdCard);
+        }
+
         await Assertions.Expect(items).ToHaveCountAsync(1);
-        await Assertions.Expect(submit).Not.ToHaveAttributeAsync("aria-busy", "true");
         await AssertNoOverflowAsync(page);
-        await draft.FillAsync("Szkic przy wyborze typu");
         await PickAsync("Kurs ceramiki");
         await Assertions.Expect(items).ToHaveCountAsync(0);
-        await Assertions.Expect(draft).ToHaveValueAsync("Szkic przy wyborze typu");
+        await Assertions.Expect(draft).ToHaveValueAsync(freshDraft);
 
         async Task PickAsync(string title)
         {
