@@ -48,15 +48,25 @@ app_exists=$(node -e '
 unset status
 
 railway_app=(--service "$service" --environment "$environment")
-# Railway redacts variable values in its plan, so the plan and any error stay visible.
+# Railway redacts variable values in its plan, so the plan stays visible.
 plan_config() {
     HOUSEHOLD_RAILWAY_PROVISION_ONLY=$1 railway config plan --environment "$environment" ||
         die 'Railway could not plan the household infrastructure.'
 }
 apply_config() {
+    local output
     # Without --confirm-destructive, --yes cannot remove a resource or a variable.
-    HOUSEHOLD_RAILWAY_PROVISION_ONLY=$1 railway config apply --environment "$environment" --yes ||
+    if ! output=$(HOUSEHOLD_RAILWAY_PROVISION_ONLY=$1 railway config apply --environment "$environment" --yes --json); then
+        # The JSON may hold variable values, so print only Railway's reasons from it. The CLI's own stderr stays visible.
+        node -e '
+            const { applyResult } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            for (const diagnostic of applyResult.diagnostics) {
+                const message = diagnostic?.message;
+                if (typeof message === "string" && message.trim()) console.log(message);
+            }
+        ' <<< "$output" >&2 2>/dev/null || true
         die 'Railway could not apply the household infrastructure.'
+    fi
 }
 
 postgres_proxies() {
@@ -66,7 +76,7 @@ postgres_proxies() {
         for (const proxy of proxies) console.log(proxy.id);
     ' 2>/dev/null
 }
-# Railway may add a public proxy when it creates the database, whatever the configuration says.
+# A safeguard: Railway's own database template adds a public proxy; the plain image service in .railway/railway.ts has none.
 close_postgres() {
     local ids id
     ids=$(postgres_proxies) || die 'Could not check that PostgreSQL has no public proxy.'
