@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Household</title>
+  <!-- The approved icon from #92, unchanged. The app already ships it as household-192.png. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#477c95"/>
+      <stop offset="0.5" stop-color="#5475a4"/>
+      <stop offset="1" stop-color="#8ea0c6"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <circle cx="346" cy="174" r="56" fill="#ffd84d"/>
+  <path d="M256 150 384 262V384H128V262Z" fill="#ffffff" stroke="#ffffff" stroke-width="40" stroke-linejoin="round"/>
+  <path d="M222 404V314a34 34 0 0 1 68 0v90Z" fill="#020307"/>
+</svg>
