@@ -30,7 +30,7 @@ internal static partial class ItemOutput
         {
             type = null;
         }
-        var people = item.People.Select(name => ReadLabel(name, "Nieustalona osoba", "Model podał nieprawidłowe imię lub nazwisko.")).ToArray();
+        var people = item.People.Select(name => ReadLabel(name, "Nieustalona osoba", "Odczytano nieprawidłowe imię lub nazwisko.")).ToArray();
         return new(type, rejection, Text(item.Title), Text(item.Summary), people.Select(person => person.Value).ToArray(),
             item.Dates.Select(fact => ToDate(fact, "Data bez nazwy")).ToArray(), item.Amounts.Select(ToAmount).ToArray(),
             item.Events.Select(fact => ToDate(fact, "Wydarzenie bez nazwy")).ToArray(), item.Payments.Select(ToPayment).ToArray(),
@@ -53,20 +53,20 @@ internal static partial class ItemOutput
     {
         if (matches.ValueKind != JsonValueKind.Array)
         {
-            return (null, "Model nie podał listy dopasowań typu.");
+            return (null, "Nie odczytano dopasowania typu.");
         }
         var names = matches.EnumerateArray().Select(value => value.ValueKind == JsonValueKind.String ? value.GetString() : null).ToArray();
         if (names.Length > 1)
         {
             var listed = string.Join(", ", names.Select(name => name is null ? "(nieprawidłowa nazwa)" : $"„{name}”"));
-            return (null, FormattableString.Invariant($"Model podał więcej niż jeden typ ({names.Length}): {listed}."));
+            return (null, FormattableString.Invariant($"Odczytano więcej niż jeden typ ({names.Length}): {listed}."));
         }
         return names switch
         {
             [] => (null, null),
             [string name] when catalog.Contains(name) => (name, null),
-            [string name] => (null, $"Model podał typ „{name}”, którego nie ma na liście."),
-            _ => (null, "Model nie podał prawidłowej nazwy typu."),
+            [string name] => (null, $"Odczytano typ „{name}”, którego nie ma na liście."),
+            _ => (null, "Nie odczytano prawidłowej nazwy typu."),
         };
     }
 
@@ -116,7 +116,7 @@ internal static partial class ItemOutput
             return (null, MissingDate);
         }
         return TryDate(value, "yyyy-MM-dd", out var date)
-            ? (date, null) : (null, "Model podał nieprawidłową datę.");
+            ? (date, null) : (null, "Odczytano nieprawidłową datę.");
     }
 
     private static (TimeOnly? Value, string? Reason) ReadTime(string? value)
@@ -126,7 +126,7 @@ internal static partial class ItemOutput
             return (null, null);
         }
         return TryTime(value, out var time)
-            ? (time, null) : (null, "Model podał nieprawidłową godzinę.");
+            ? (time, null) : (null, "Odczytano nieprawidłową godzinę.");
     }
 
     private static (decimal? Value, string? Currency, string? Reason) ReadAmount(JsonElement value, string? currency, string? reason)
@@ -136,9 +136,9 @@ internal static partial class ItemOutput
             return (null, null, uncertainty);
         }
         var amount = Number(value);
-        var amountReason = amount is null && value.ValueKind != JsonValueKind.Null ? "Model podał nieprawidłową kwotę." : null;
+        var amountReason = amount is null && value.ValueKind != JsonValueKind.Null ? "Odczytano nieprawidłową kwotę." : null;
         var currencyReason = currency is null || IsCurrency(currency)
-            ? null : "Model podał nieprawidłową walutę.";
+            ? null : "Odczytano nieprawidłową walutę.";
         if (Join(amountReason, currencyReason) is { } invalid)
         {
             return (null, null, invalid);
@@ -155,7 +155,7 @@ internal static partial class ItemOutput
             ? number : null;
     }
 
-    private static (string Value, string? Reason) ReadLabel(string? value, string placeholder, string reason = "Model podał nieprawidłową nazwę.") =>
+    private static (string Value, string? Reason) ReadLabel(string? value, string placeholder, string reason = "Odczytano nieprawidłową nazwę.") =>
         Label(value) is { } label ? (label, null) : (placeholder, reason);
 
     private static string? Join(params string?[] reasons) => Text(string.Join(' ', reasons.Where(reason => reason is not null)));

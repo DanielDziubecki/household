@@ -124,9 +124,10 @@ public sealed class ItemExtractionTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("[\"Sport i rekreacja <em>\"]", "Model podał typ „Sport i rekreacja <em>”, którego nie ma na liście.")]
-    [InlineData("[\"Zdrowie\", \"Podróże\"]", "Model podał więcej niż jeden typ (2): „Zdrowie”, „Podróże”.")]
-    [InlineData("null", "Model nie podał listy dopasowań typu.")]
+    [InlineData("[\"Sport i rekreacja <em>\"]", "Odczytano typ „Sport i rekreacja <em>”, którego nie ma na liście.")]
+    [InlineData("[\"Zdrowie\", \"Podróże\"]", "Odczytano więcej niż jeden typ (2): „Zdrowie”, „Podróże”.")]
+    [InlineData("[7]", "Nie odczytano prawidłowej nazwy typu.")]
+    [InlineData("null", "Nie odczytano dopasowania typu.")]
     public async Task RejectsInvalidTypeMatchesWithAReasonButKeepsValidFacts(string matches, string reason)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -146,6 +147,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
         var detail = WebUtility.HtmlDecode(rawDetail);
         Assert.Contains("<strong>Typ odrzucony</strong>", detail, StringComparison.Ordinal);
         Assert.Contains(reason, detail, StringComparison.Ordinal);
+        Assert.Contains(reason, await ReadPageAsync(client, DetailPath(home) + "/edit", ct), StringComparison.Ordinal);
         Assert.DoesNotContain("<em>", rawDetail, StringComparison.Ordinal);
         Assert.DoesNotContain("class=\"type\"", detail, StringComparison.Ordinal);
         Assert.DoesNotContain("Bez typu", detail, StringComparison.Ordinal);
@@ -349,7 +351,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
         Assert.DoesNotContain("Przegląd kotła", home, StringComparison.Ordinal);
         Assert.Contains("Dom i naprawy", detail, StringComparison.Ordinal);
         Assert.Contains("<h1 id=\"item-title\">Sprawy domowe</h1>", detail, StringComparison.Ordinal);
-        AssertContainsAll(Row(detail, "Przegląd kotła"), "Nie ustalono", "Niepewna data", "Model podał nieprawidłową datę.", "Nie dodano do kalendarza.");
+        AssertContainsAll(Row(detail, "Przegląd kotła"), "Nie ustalono", "Niepewna data", "Odczytano nieprawidłową datę.", "Nie dodano do kalendarza.");
         var valid = Row(detail, "Wizyta kominiarza");
         Assert.Contains("datetime=\"2026-01-19T09:00\"", valid, StringComparison.Ordinal);
         Assert.DoesNotContain("class=\"reason\"", valid, StringComparison.Ordinal);
@@ -369,7 +371,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
 
         var calendarRow = Row(MonthSection(home), "Wizyta kominiarza");
         AssertContainsAll(calendarRow, "datetime=\"2026-01-19\"", "bez podanej godziny");
-        AssertContainsAll(Row(detail, "Wizyta kominiarza"), "datetime=\"2026-01-19\"", "Model podał nieprawidłową godzinę.");
+        AssertContainsAll(Row(detail, "Wizyta kominiarza"), "datetime=\"2026-01-19\"", "Odczytano nieprawidłową godzinę.");
         AssertContainsNone(detail, "Niepewna data", "Nie dodano do kalendarza", "25:00");
     }
 
@@ -397,7 +399,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
         for (var index = 0; index < dates.Length; index++)
         {
             Assert.Contains($"datetime=\"{dates[index]}\"", calendar[index], StringComparison.Ordinal);
-            AssertContainsAll(saved[index], $"datetime=\"{dates[index]}\"", "Model podał nieprawidłową nazwę.");
+            AssertContainsAll(saved[index], $"datetime=\"{dates[index]}\"", "Odczytano nieprawidłową nazwę.");
         }
         AssertContainsNone(detail, "Niepewna data", "Nie dodano do kalendarza");
     }
@@ -422,25 +424,25 @@ public sealed class ItemExtractionTests : IAsyncLifetime
         Assert.Equal(3, rows.Length);
         foreach (var reasons in new[]
         {
-            "Model podał nieprawidłową nazwę. Model podał nieprawidłową datę.",
-            "Model podał nieprawidłową nazwę. Data jest zamazana.",
+            "Odczytano nieprawidłową nazwę. Odczytano nieprawidłową datę.",
+            "Odczytano nieprawidłową nazwę. Data jest zamazana.",
         })
         {
             var row = Assert.Single(rows, row => row.Contains(reasons, StringComparison.Ordinal));
             AssertContainsAll(row, "Niepewna data", "Nie dodano do kalendarza.");
         }
-        Assert.Single(rows, row => row.Contains("Model podał nieprawidłową nazwę. Model podał nieprawidłową godzinę.", StringComparison.Ordinal));
+        Assert.Single(rows, row => row.Contains("Odczytano nieprawidłową nazwę. Odczytano nieprawidłową godzinę.", StringComparison.Ordinal));
     }
 
     [Theory]
-    [InlineData("150", "\"zł\"", "Model podał nieprawidłową walutę.")]
-    [InlineData("\"12,50 zł\"", "\"PLN\"", "Model podał nieprawidłową kwotę.")]
-    [InlineData("\"12,50\"", "\"PLN\"", "Model podał nieprawidłową kwotę.")]
-    [InlineData("\"1 200\"", "\"PLN\"", "Model podał nieprawidłową kwotę.")]
-    [InlineData("\"abc\"", "\"PLN\"", "Model podał nieprawidłową kwotę.")]
-    [InlineData("1e40", "\"PLN\"", "Model podał nieprawidłową kwotę.")]
-    [InlineData("\"abc\"", "\"zł\"", "Model podał nieprawidłową kwotę. Model podał nieprawidłową walutę.")]
-    [InlineData("null", "\"zł\"", "Model podał nieprawidłową walutę.")]
+    [InlineData("150", "\"zł\"", "Odczytano nieprawidłową walutę.")]
+    [InlineData("\"12,50 zł\"", "\"PLN\"", "Odczytano nieprawidłową kwotę.")]
+    [InlineData("\"12,50\"", "\"PLN\"", "Odczytano nieprawidłową kwotę.")]
+    [InlineData("\"1 200\"", "\"PLN\"", "Odczytano nieprawidłową kwotę.")]
+    [InlineData("\"abc\"", "\"PLN\"", "Odczytano nieprawidłową kwotę.")]
+    [InlineData("1e40", "\"PLN\"", "Odczytano nieprawidłową kwotę.")]
+    [InlineData("\"abc\"", "\"zł\"", "Odczytano nieprawidłową kwotę. Odczytano nieprawidłową walutę.")]
+    [InlineData("null", "\"zł\"", "Odczytano nieprawidłową walutę.")]
     [InlineData("null", "\"PLN\"", "Nie odczytano kwoty lub waluty.")]
     public async Task UnusableAmountOrCurrencyIsNeverRepairedAndKeepsTheLabelAndDate(string amount, string currency, string reason)
     {
@@ -501,10 +503,10 @@ public sealed class ItemExtractionTests : IAsyncLifetime
 
         var (_, detail) = await SubmitUncertainAsync(client, ct);
 
-        AssertContainsAll(Row(detail, "Płatność bez nazwy"), "datetime=\"2026-01-20\"", "150,00\u00a0zł", "Model podał nieprawidłową nazwę.");
-        AssertContainsAll(Section(detail, "amounts-label"), "Kwota bez nazwy", "840,00\u00a0zł", "Model podał nieprawidłową nazwę.");
-        AssertContainsAll(Section(detail, "dates-label"), "Data bez nazwy", "21 stycznia 2026", "Model podał nieprawidłową nazwę.",
-            "Wystawienie", "22 stycznia 2026", "Model podał nieprawidłową godzinę.");
+        AssertContainsAll(Row(detail, "Płatność bez nazwy"), "datetime=\"2026-01-20\"", "150,00\u00a0zł", "Odczytano nieprawidłową nazwę.");
+        AssertContainsAll(Section(detail, "amounts-label"), "Kwota bez nazwy", "840,00\u00a0zł", "Odczytano nieprawidłową nazwę.");
+        AssertContainsAll(Section(detail, "dates-label"), "Data bez nazwy", "21 stycznia 2026", "Odczytano nieprawidłową nazwę.",
+            "Wystawienie", "22 stycznia 2026", "Odczytano nieprawidłową godzinę.");
         AssertContainsNone(detail, "Niepewna data", "Niepewna kwota", "Płatność niepotwierdzona", "Nie ustalono");
     }
 
@@ -524,7 +526,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
             .Select(match => match.Value).ToArray();
         Assert.Equal(3, people.Length);
         Assert.Contains("Marta Testowa", people[0], StringComparison.Ordinal);
-        AssertContainsAll(people[1], "Nieustalona osoba", "Model podał nieprawidłowe imię lub nazwisko.");
+        AssertContainsAll(people[1], "Nieustalona osoba", "Odczytano nieprawidłowe imię lub nazwisko.");
         Assert.Contains("Tomasz Próbny", people[2], StringComparison.Ordinal);
         Assert.DoesNotContain("class=\"reason\"", people[0] + people[2], StringComparison.Ordinal);
     }
@@ -638,7 +640,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
     {
         var home = WebUtility.HtmlDecode(HomeClient.WithoutIntakeTemplate(await HomeClient.SubmitAsync(client, "Wymyślona notatka", null, ct)));
         Assert.Contains("Część danych jest niepewna", home, StringComparison.Ordinal);
-        Assert.DoesNotContain("Model zwrócił błędną odpowiedź", home, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nie udało się odczytać danych", home, StringComparison.Ordinal);
         return (home, await ReadPageAsync(client, DetailPath(home), ct));
     }
 
