@@ -352,7 +352,8 @@ internal static class HomeBrowserCheck
         await context.CloseAsync();
         await PageNavigationCheck.RunAsync(browser, clock);
         await PageActionCheck.RunAsync(browser, clock);
-        Console.WriteLine("Passed: in-place month history, payment updates, announcements and failures by keyboard in both themes at 375 px; delayed intake, event notice links and no-JavaScript fallback; responsive item layout, type decisions, keyboard corrections, saved item search and filters, original file and note readback, sign-out, sign-in and refusal pages at 375/1280 px, sign-in after the session ends during in-place actions, page navigation, history and return state, and saved corrections and confirmed deletions without a document reload.");
+        await NotificationCheck.RunAsync(browser, clock);
+        Console.WriteLine("Passed: in-place month history, payment updates, announcements and failures by keyboard in both themes at 375 px; delayed intake, event notice links and no-JavaScript fallback; responsive item layout, type decisions, keyboard corrections, saved item search and filters, original file and note readback, sign-out, sign-in and refusal pages at 375/1280 px, sign-in after the session ends during in-place actions, page navigation, history and return state, saved corrections and confirmed deletions without a document reload, and install metadata, notification controls and the notification worker.");
         return 0;
     }
 
@@ -388,6 +389,9 @@ internal static class HomeBrowserCheck
 
     private static async Task CheckInPlaceActionsAfterSessionEndsAsync(IPage page, string connectionString, TimeProvider clock)
     {
+        // The same account that saved the items of the earlier checks.
+        var account = new AuthTests.FakeGoogle();
+        account.Answer("invented-subject", IntakeHost.AllowedEmail, true);
         await using var host = new IntakeHost(connectionString, services =>
         {
             services.AddSingleton(clock);
@@ -395,8 +399,7 @@ internal static class HomeBrowserCheck
             services.Configure<GoogleOptions>(GoogleDefaults.AuthenticationScheme, options =>
             {
                 options.TimeProvider = TimeProvider.System;
-                // The subject of IntakeHost's invented identity: that account saved the payments used here.
-                options.BackchannelHttpHandler = new AuthTests.FakeGoogle { UserInfo = """{"sub":"invented-subject","email":"ola@example.test","email_verified":true}""" };
+                options.BackchannelHttpHandler = account;
             });
             services.Configure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme, options => options.TimeProvider = TimeProvider.System);
         }, realSignIn: true);

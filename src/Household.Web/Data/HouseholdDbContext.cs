@@ -1,6 +1,7 @@
 using Household.Web.Auth;
 using Household.Web.Extraction;
 using Household.Web.Mail;
+using Household.Web.Push;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,6 +23,7 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<StoredTypeSuggestion> TypeSuggestions => Set<StoredTypeSuggestion>();
     public DbSet<ApprovedType> ApprovedTypes => Set<ApprovedType>();
+    public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
     public DbSet<StoredMailboxConnection> MailboxConnections => Set<StoredMailboxConnection>();
     public DbSet<GmailProofCheck> GmailProofChecks => Set<GmailProofCheck>();
@@ -49,6 +51,9 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
         modelBuilder.Entity<ApprovedType>().Property(type => type.Name).HasMaxLength(TypeCatalog.MaxNameLength);
         modelBuilder.Entity<ApprovedType>().Property(type => type.Description).HasMaxLength(TypeCatalog.MaxDescriptionLength);
         modelBuilder.Entity<DataProtectionKey>().ToTable("data_protection_keys");
+        // Accounts have no table of their own: AccountKey is the same key as in sources.OwnerKey.
+        modelBuilder.Entity<PushSubscription>().ToTable("push_subscriptions").HasKey(subscription => subscription.Endpoint);
+        modelBuilder.Entity<PushSubscription>().Property(subscription => subscription.Endpoint).HasMaxLength(PushSubscriptionEndpoints.MaxEndpointLength);
 
         modelBuilder.Entity<StoredSource>().Property(source => source.OwnerKey).HasDefaultValue(LegacyOwnerKey);
         modelBuilder.Entity<StoredSource>().Property(source => source.IsShared).HasDefaultValue(false);

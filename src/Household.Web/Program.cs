@@ -2,6 +2,7 @@ using Household.Web.Auth;
 using Household.Web.Data;
 using Household.Web.Extraction;
 using Household.Web.Mail;
+using Household.Web.Push;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
@@ -119,6 +120,7 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
     app.MapGet("/health", () => Results.Text("OK")).AllowAnonymous();
     app.MapSignOut();
     app.MapGmailProof();
+    app.MapPushSubscriptions();
     app.MapRazorPages();
     app.MapGet("/sources/{id:guid}", async (Guid id, SourceStore store, HttpContext context, CancellationToken cancellationToken) =>
     {

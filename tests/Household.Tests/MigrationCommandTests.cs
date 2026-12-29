@@ -160,6 +160,69 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         Assert.Contains("Poprawiony dawny plik", await owner.ReadAsync("/items"), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task SubscriptionMigrationAddsAndRemovesOnlyItsOwnTable()
+    {
+        const string previous = "20261229141630_AddMailboxConnections";
+        var database = await EmptyDatabaseAsync("push_subscriptions");
+        await using var context = new HouseholdDbContext(new DbContextOptionsBuilder<HouseholdDbContext>().UseNpgsql(database).Options);
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync(previous, Ct);
+        await using var connection = new NpgsqlConnection(database);
+        await connection.OpenAsync(Ct);
+        await using (var seed = new NpgsqlCommand("""
+            INSERT INTO sources ("Id", "Note", "IntakeAt", "Status", "OwnerKey", "IsShared") VALUES
+                ('11111111-1111-1111-1111-111111111111', 'Wymyślona notatka', '2026-12-01 10:00:00+00', 'Succeeded', 'google:invented-owner', true);
+            INSERT INTO item_facts ("SourceId", "Title", "OtherFactsJson") VALUES
+                ('11111111-1111-1111-1111-111111111111', 'Wymyślony kurs', '{"People":[],"Dates":[],"Amounts":[]}');
+            INSERT INTO events ("Id", "SourceId", "Title", "Date") VALUES
+                (gen_random_uuid(), '11111111-1111-1111-1111-111111111111', 'Wymyślone zajęcia', '2026-12-29');
+            INSERT INTO payments ("Id", "SourceId", "Title", "Date", "Amount", "Currency", "IsPaid") VALUES
+                (gen_random_uuid(), '11111111-1111-1111-1111-111111111111', 'Wymyślona rata', '2026-12-30', 25, 'PLN', true);
+            """, connection))
+        {
+            await seed.ExecuteNonQueryAsync(Ct);
+        }
+        var content = await ContentAsync(connection);
+        Assert.Equal(4, content.Length);
+        var columns = await ColumnsAsync(connection);
+        var added = Assert.Single(context.Database.GetMigrations(), id => id.EndsWith("_AddPushSubscriptions", StringComparison.Ordinal));
+
+        await migrator.MigrateAsync(added, Ct);
+
+        Assert.False(context.Database.HasPendingModelChanges());
+        Assert.Equal(content, await ContentAsync(connection));
+        var upgraded = await ColumnsAsync(connection);
+        Assert.Empty(columns.Except(upgraded));
+        Assert.All(upgraded.Except(columns), column => Assert.StartsWith("push_subscriptions.", column, StringComparison.Ordinal));
+        context.PushSubscriptions.Add(new PushSubscription("https://push.example.test/upgrade", "google:invented-owner", "invented", "invented"));
+        await context.SaveChangesAsync(Ct);
+
+        await migrator.MigrateAsync(previous, Ct);
+
+        Assert.Equal(columns, await ColumnsAsync(connection));
+        Assert.Equal(content, await ContentAsync(connection));
+        await using var ownership = new NpgsqlCommand("""
+            SELECT count(*) FROM sources WHERE "OwnerKey" = 'google:invented-owner' AND "IsShared"
+            """, connection);
+        Assert.Equal(1L, await ownership.ExecuteScalarAsync(Ct));
+    }
+
+    private static async Task<string[]> ColumnsAsync(NpgsqlConnection connection)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT table_name || '.' || column_name || ' ' || data_type || ' ' || is_nullable FROM information_schema.columns
+            WHERE table_schema = 'public' ORDER BY 1
+            """, connection);
+        await using var reader = await command.ExecuteReaderAsync(Ct);
+        var rows = new List<string>();
+        while (await reader.ReadAsync(Ct))
+        {
+            rows.Add(reader.GetString(0));
+        }
+        return [.. rows];
+    }
+
     /// <summary>Everything the previous build could store, without the two new columns.</summary>
     private static async Task<string[]> ContentAsync(NpgsqlConnection connection)
     {
@@ -268,6 +331,7 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
             "command_success" => new NpgsqlCommand("CREATE DATABASE command_success", connection),
             "command_conflict" => new NpgsqlCommand("CREATE DATABASE command_conflict", connection),
             "startup_no_migration" => new NpgsqlCommand("CREATE DATABASE startup_no_migration", connection),
+            "push_subscriptions" => new NpgsqlCommand("CREATE DATABASE push_subscriptions", connection),
             "startup_default" => new NpgsqlCommand("CREATE DATABASE startup_default", connection),
             _ => throw new ArgumentOutOfRangeException(nameof(name)),
         };

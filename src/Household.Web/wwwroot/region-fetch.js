@@ -267,7 +267,7 @@
     } while (next && version !== typeVersion);
     return next;
   }
-  window.householdRegions = { loadRegion, loadUntyped, preserveScroll, refresh, refreshCalendar, setBusy };
+  window.householdRegions = { loadRegion, loadUntyped, preserveScroll, refresh, refreshCalendar, setBusy, showError };
 
   async function changePayment(form, control, url, current) {
     const status = byId('action-status');
