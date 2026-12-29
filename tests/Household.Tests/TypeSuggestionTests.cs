@@ -82,7 +82,7 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         Assert.Contains("<summary>Wybierz istniejący typ</summary>", card, StringComparison.Ordinal);
         var notePath = Regex.Match(card, "href=\"(/notes/[0-9a-f-]{36})\"", RegexOptions.None, TimeSpan.FromSeconds(1)).Groups[1].Value;
         Assert.Contains("Regulamin altany", Decode(await GetAsync(client, notePath, ct)), StringComparison.Ordinal);
-        Assert.Contains("Nic jeszcze nie zapisano.", Decode(home), StringComparison.Ordinal);
+        Assert.Contains("Nie ma jeszcze żadnych wydarzeń.", Decode(home), StringComparison.Ordinal);
     }
 
     [Fact]

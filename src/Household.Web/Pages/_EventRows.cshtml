@@ -1,27 +1,27 @@
 @using Household.Web.Calendar
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
-@model (IEnumerable<EventView> Items, HomeCalendar Calendar, bool IsMonth)
+@model HomeCalendar
 @{ DateOnly? previousDay = null; }
-@foreach (var item in Model.Items)
+@foreach (var item in Model.ListedEvents)
 {
-    var dayAnchor = Model.IsMonth && item.Date != previousDay ? $"day-{HomeCalendar.IsoDate(item.Date)}" : null;
-    var isPast = Model.IsMonth && item.Date < Model.Calendar.Today;
-    var isLead = Model.IsMonth && previousDay is null;
+    var dayAnchor = item.Date != previousDay ? $"day-{HomeCalendar.IsoDate(item.Date)}" : null;
+    var isPast = item.Date < Model.Today;
+    var isLead = previousDay is null;
     previousDay = item.Date;
-    <li class="row@(isLead ? " lead" : "")@(isPast ? " gone" : "")" data-event-source="@item.SourceId" id="@Model.Calendar.RowAnchor(item, Model.IsMonth)">
+    <li class="row@(isLead ? " lead" : "")@(isPast ? " gone" : "")" data-event-source="@item.SourceId" id="@Model.RowAnchor(item)">
       @if (!isLead)
       {
-          <p class="day" id="@dayAnchor">@HomeCalendar.DayLabel(item.Date) @if (item.Date.Year != Model.Calendar.Today.Year) { <span>@item.Date.Year</span> }</p>
+          <p class="day" id="@dayAnchor">@HomeCalendar.DayLabel(item.Date) @if (item.Date.Year != Model.Today.Year) { <span>@item.Date.Year</span> }</p>
       }
       <div>
-        @if (Model.Calendar.IsNew(item))
+        @if (Model.IsNew(item))
         {
             <span class="new">Nowe</span>
         }
         <h3>@item.Title</h3>
         @if (isLead)
         {
-            <p class="when" id="@dayAnchor"><time datetime="@HomeCalendar.DateTimeAttribute(item)">@Model.Calendar.DateLabel(item) <span>@HomeCalendar.TimeLabel(item)</span></time></p>
+            <p class="when" id="@dayAnchor"><time datetime="@HomeCalendar.DateTimeAttribute(item)">@Model.DateLabel(item) <span>@HomeCalendar.TimeLabel(item)</span></time></p>
         }
         else
         {

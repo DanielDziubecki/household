@@ -272,13 +272,10 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
             AssertContains(detail, "Nie udało się odczytać danych", "nie ma z niego żadnych odczytanych danych");
             Assert.DoesNotContain("Odczytane dane", detail, StringComparison.Ordinal);
         }
-        var home = await ReadPageAsync(client, "/?month=2026-01", ct);
-        var week = CalendarSection(home, "week");
+        var home = await ReadPageAsync(client, "/?month=2026-01&day=2026-01-15", ct);
         var month = CalendarSection(home, "month");
-        await CheckLinkAsync(week, "Odbiór kluczy");
         await CheckLinkAsync(month, "Odbiór kluczy");
         await CheckLinkAsync(month, "Odbiór tablic");
-        Assert.DoesNotContain("Odbiór tablic", week, StringComparison.Ordinal);
         Assert.DoesNotContain("Przegląd nadwozia", home, StringComparison.Ordinal);
         Assert.DoesNotContain("Opłata za klucze", home, StringComparison.Ordinal);
         var paymentId = RowIds(detail, "payment")[0];

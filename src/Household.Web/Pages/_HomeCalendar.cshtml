@@ -1,44 +1,7 @@
 @using Household.Web.Calendar
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 @model HomeCalendar
-<div class="events" id="calendar">
-<section class="card week" id="week" aria-labelledby="week-label">
-  <div class="week-head">
-    <h2 class="card-title" id="week-label" tabindex="-1">Najbliższe 7 dni</h2>
-    <p class="range">@Model.WeekRange</p>
-  </div>
-  @if (Model.WeekEvents.FirstOrDefault() is { } lead)
-  {
-      <div class="lead" data-event-source="@lead.SourceId" id="@Model.RowAnchor(lead, isMonth: false)">
-        @if (Model.IsNew(lead))
-        {
-            <span class="new">Nowe</span>
-        }
-        <h3>@lead.Title</h3>
-        <p class="when"><time datetime="@HomeCalendar.DateTimeAttribute(lead)">@Model.DateLabel(lead) <span>@HomeCalendar.TimeLabel(lead)</span></time></p>
-        <partial name="_EventSource" model="lead" />
-      </div>
-      @if (Model.WeekEvents.Count > 1)
-      {
-          <ul><partial name="_EventRows" model="(Model.WeekEvents.Skip(1), Model, false)" /></ul>
-      }
-  }
-  else
-  {
-      <div class="lead">
-        @if (Model.HasEvents)
-        {
-            <h3>W tych dniach nie ma wydarzeń</h3>
-        }
-        else
-        {
-            <h3>Nic jeszcze nie zapisano.</h3>
-            <p class="hint">Wpisz notatkę albo dodaj PDF, zdjęcie lub zrzut ekranu z terminem, na przykład wizyty albo zebrania. Wydarzenie pojawi się w kalendarzu razem z linkiem do źródła.</p>
-        }
-      </div>
-  }
-</section>
-
+<div class="events">
 <section class="card month" id="month" aria-labelledby="month-label" data-month="@HomeCalendar.MonthQuery(Model.Month)" data-shown="@Model.Shown" data-selected-day="@(Model.SelectedDay is { } selectedDay ? HomeCalendar.IsoDate(selectedDay) : null)">
   <div class="month-head">
     <h2 id="month-label" tabindex="-1">@HomeCalendar.MonthName(Model.Month) <span>@Model.Month.Year</span></h2>
@@ -82,7 +45,7 @@
               };
               var dayLabel = HomeCalendar.DayLabel(date);
               var label = dayLabel + (today ? ", dzisiaj" : "") + (selected ? ", wybrany" : "") + (hasEvents ? ", pokaż wydarzenia" : "");
-              <td class="@(Model.InWeek(date) ? "soon" : null)">
+              <td>
                 <a class="@classes" href="@HomeCalendar.DayLink(date)" aria-current="@(today ? "date" : null)" aria-label="@label" data-region="month" data-day="@HomeCalendar.IsoDate(date)" data-day-label="@dayLabel">@day</a>
               </td>
           }
@@ -90,22 +53,23 @@
       }
     </tbody>
   </table>
-  @if (Model.MonthOverlapsWeek)
-  {
-      <p class="key">Najbliższe 7 dni</p>
-  }
   <p class="from label">@Model.TimelineLabel</p>
   @if (Model.ListedEvents.Count > 0)
   {
-      <ul class="timeline"><partial name="_EventRows" model="(Model.ListedEvents.AsEnumerable(), Model, true)" /></ul>
+      <ul class="timeline"><partial name="_EventRows" model="Model" /></ul>
       @if (Model.MoreLink is { } more)
       {
           <a class="more" href="@more" data-region="month" data-more><span>Pokaż więcej<span class="vh"> wydarzeń</span></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg></a>
       }
   }
-  else
+  else if (Model.HasEvents)
   {
       <p class="none">Od wybranego dnia nie ma wydarzeń.</p>
+  }
+  else
+  {
+      <p class="none">Nie ma jeszcze żadnych wydarzeń.</p>
+      <p class="hint">Wpisz notatkę albo dodaj PDF, zdjęcie lub zrzut ekranu z terminem, na przykład wizyty albo zebrania. Wydarzenie pojawi się w kalendarzu razem z linkiem do źródła.</p>
   }
 </section>
 </div>
