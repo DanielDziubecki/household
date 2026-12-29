@@ -11,7 +11,15 @@ keys=(Authentication__Google__ClientId Authentication__Google__ClientSecret "$al
 
 say() { printf '%s\n' "$*"; }
 die() { say "$*" >&2; exit 1; }
-[[ $# == 0 || ( $# == 1 && $1 == --create ) ]] || die 'Usage: scripts/railway-bootstrap.sh [--create]'
+create=no
+gmail_proof=no
+for argument in "$@"; do
+    case $argument in
+        --create) create=yes ;;
+        --gmail-proof) gmail_proof=yes ;;
+        *) die 'Usage: scripts/railway-bootstrap.sh [--create] [--gmail-proof]' ;;
+    esac
+done
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 for command in railway node npm git; do
     command -v "$command" >/dev/null || die "Missing command: $command"
@@ -30,7 +38,7 @@ npm ci --prefix .railway --ignore-scripts --no-audit --no-fund --loglevel=error 
 if ! status=$(railway status --json 2>/dev/null); then
     case $(railway status --json 2>&1 || true) in
         *'No linked project'*|*'no linked project'*)
-            [[ ${1:-} == --create ]] || die 'Link the existing household project, or use --create for a new project.'
+            [[ $create == yes ]] || die 'Link the existing household project, or use --create for a new project.'
             # Its output stays visible: it may ask for the workspace, and the project holds no variables yet.
             railway init --name "$project" || die 'Project creation failed; check Railway before retrying or link the project manually.'
             status=$(railway status --json 2>/dev/null) || die 'Could not read the new project link.'
@@ -116,6 +124,7 @@ if [[ -z $domain ]]; then
 fi
 say "App: https://$domain"
 say "Google authorized redirect URI: https://$domain/signin-google"
+[[ $gmail_proof == no ]] || say "Gmail proof redirect URI, for its separate Google Cloud project: https://$domain/gmail-proof/callback"
 
 # Read values only in-process, never print the listing, and pass new values on stdin only.
 variable_status() {
@@ -135,25 +144,53 @@ variable_status() {
     ' "$1" "$allowed_key" "$owner_key" 2>/dev/null
 }
 
-for key in "${keys[@]}"; do
-    if variable_status "$key"; then
-        continue
+# Railway's own output stays hidden: it may repeat the value.
+save_variable() {
+    printf '%s' "$2" | railway variable set "$1" --stdin --skip-deploys "${railway_app[@]}" >/dev/null 2>&1 ||
+        die 'Could not save an app variable in Railway.'
+}
+
+is_missing() {
+    if variable_status "$1"; then
+        return 1
     else
         case $? in
-            3) ;;
+            3) return 0 ;;
             4) die 'The existing allowlist must contain one or two distinct addresses; correct it in Railway.' ;;
             5) die 'The legacy owner must be one address on the allowlist; correct it in Railway.' ;;
-            *) die 'Could not check the required app variables.' ;;
+            *) die 'Could not check the app variables.' ;;
         esac
     fi
-    IFS= read -rs -p "Enter $key (hidden): " value || die 'Input stopped before deployment.'
+}
+
+ask_variable() {
+    local value
+    IFS= read -rs -p "Enter $1 (hidden): " value || die 'Input stopped before deployment.'
     say ''
     [[ $value =~ [^[:space:]] ]] || die 'Required input was empty; no deployment requested.'
-    printf '%s' "$value" | railway variable set "$key" --stdin --skip-deploys "${railway_app[@]}" >/dev/null 2>&1 ||
-        die 'Could not save an app variable in Railway.'
-    unset value
+    save_variable "$1" "$value"
+}
+
+for key in "${keys[@]}"; do
+    is_missing "$key" || continue
+    ask_variable "$key"
     variable_status "$key" || die 'Railway requires all five settings, one or two allowed addresses, and a legacy owner on the allowlist before deployment.'
 done
+
+if [[ $gmail_proof == yes ]]; then
+    for key in GmailProof__MailboxEmail GmailProof__ClientId GmailProof__ClientSecret; do
+        is_missing "$key" || continue
+        ask_variable "$key"
+    done
+    # Only when missing: a new key would make the saved grant unreadable.
+    if is_missing GmailProof__EncryptionKey; then
+        generated=$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))') ||
+            die 'Could not generate the encryption key.'
+        save_variable GmailProof__EncryptionKey "$generated"
+        unset generated
+        say 'Generated and saved GmailProof__EncryptionKey.'
+    fi
+fi
 
 plan_config 0
 say 'The app will be connected to the repository and deployed from origin/main.'

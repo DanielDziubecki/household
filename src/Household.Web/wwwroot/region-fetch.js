@@ -310,6 +310,41 @@
     void request.finally(() => paymentRequests.delete(current.id));
   });
 
+  const proofActions = {
+    read: { progress: 'Odczytuję skrzynkę testową…', done: 'Odczyt zakończony.' },
+    disconnect: { progress: 'Odłączam skrzynkę testową…', done: 'Odłączono skrzynkę testową.' },
+  };
+
+  async function changeProof(form, control, current) {
+    const status = byId('action-status');
+    const action = proofActions[form.dataset.proofAction];
+    form.querySelector('.action-problem')?.remove();
+    setBusy(control, true);
+    status.textContent = action.progress;
+    try {
+      // The server gives Google a minute.
+      const next = await loadRegion(form.action, current.id, { method: 'POST', body: new URLSearchParams(new FormData(form)), timeout: 75_000 });
+      if (!next) return;
+      replace(current, next, () => byId('gmail-proof-label'));
+      status.textContent = next.querySelector('[role="alert"]') ? '' : action.done;
+    } catch {
+      status.textContent = '';
+      showError(form, null, 'Nie udało się potwierdzić zmiany',
+        'Spróbuj jeszcze raz albo odśwież stronę, aby zobaczyć aktualny stan.');
+    } finally {
+      setBusy(control, false);
+    }
+  }
+
+  let proofRequest;
+  document.addEventListener('submit', event => {
+    const form = event.target;
+    if (event.defaultPrevented || !form.matches('form[data-proof-action]')) return;
+    event.preventDefault();
+    if (proofRequest) return;
+    proofRequest = changeProof(form, form.querySelector('button'), byId('gmail-proof')).finally(() => { proofRequest = null; });
+  });
+
   function bindTypes(typeRegion) {
     const status = byId('action-status');
     const itemIn = (region, id) => [...region.querySelectorAll('article[data-type-item]')]

@@ -2,6 +2,7 @@ using System.Net.Mail;
 using System.Security.Claims;
 using System.Text.Json;
 using Household.Web.Data;
+using Household.Web.Mail;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -136,7 +137,8 @@ public static partial class HouseholdAuth
             && context.User.GetString("sub") is { Length: > 0 } subject
             && context.User.GetString("email") is { Length: > 0 } email)
         {
-            context.Identity?.AddClaims([new Claim(ClaimTypes.NameIdentifier, subject), new Claim(ClaimTypes.Email, email)]);
+            context.Identity?.AddClaims([new Claim(ClaimTypes.NameIdentifier, subject), new Claim(ClaimTypes.Email, email),
+                new Claim(GmailProof.SessionClaim, Guid.NewGuid().ToString("N"))]);
         }
         return Task.CompletedTask;
     }

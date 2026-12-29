@@ -1,0 +1,79 @@
+@using Household.Web.Pages
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@model GmailProofCard
+@{
+    var status = Model.Status;
+    var lost = status?.Connection.AccessLostAt is not null;
+    var problem = Model.ConsentRejected
+        ? ("Nie udało się połączyć", "Niczego nie zapisano ani nie zmieniono. Spróbuj ponownie: wybierz konto testowe i zaznacz zgodę na odczyt poczty.")
+        : lost ? ("Dostęp do skrzynki wygasł", "Google nie przyjmuje już zapisanej zgody, więc odczyty się zatrzymały. Po ponownym połączeniu dni liczą się od początku.")
+        : status?.Check.LastFailedAt is not null ? ("Ostatnia próba się nie udała", "Google chwilowo nie odpowiada. Połączenie zostaje, a odczyt powtórzy się sam.")
+        : ((string Title, string Detail)?)null;
+}
+<section class="card gmail-proof" id="gmail-proof" aria-labelledby="gmail-proof-label">
+  <h2 class="card-title" id="gmail-proof-label" tabindex="-1">Próba odczytu Gmaila</h2>
+  @if (problem is { } shown)
+  {
+      <div class="action-problem" role="@(Model.ConsentRejected || Model.ReadJustFinished ? "alert" : null)">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.4v.1"/></svg>
+        <div><strong>@shown.Title</strong> @shown.Detail</div>
+      </div>
+  }
+  @if (status is null)
+  {
+      <p class="proof-none">Skrzynka testowa nie jest połączona.</p>
+      <p class="proof-hint">Próba pokaże, czy dostęp do Gmaila działa dłużej niż siedem dni. W oknie Google wybierz konto testowe, nie swoje. Każde inne zostanie odrzucone.</p>
+      <form class="proof-act" method="post" action="/gmail-proof/connect">
+        @Html.AntiForgeryToken()
+        <button class="button button-main" type="submit"><span>Połącz skrzynkę testową</span></button>
+      </form>
+      <p class="proof-note">Dostęp jest tylko do odczytu. Z wiadomości zapisuje się wyłącznie ich liczba, bez nadawców, tematów i treści.</p>
+  }
+  else
+  {
+      var connectedAt = status.Connection.ConnectedAt;
+      <dl class="proof-facts">
+        <div class="proof-last">
+          <dt>Ostatni udany odczyt</dt>
+          @if (status.Check is { LastReadAt: { } readAt, LastReadCount: { } count })
+          {
+              <dd class="proof-when"><time datetime="@GmailProofCard.Attribute(readAt)">@GmailProofCard.Day(readAt), <span>@GmailProofCard.Time(readAt)</span></time></dd>
+              <dd class="proof-count">@GmailProofCard.CountLabel(count)</dd>
+          }
+          else
+          {
+              <dd class="proof-never">Jeszcze nie było odczytu</dd>
+          }
+        </div>
+        <div class="proof-since">
+          <dt>Połączono</dt>
+          <dd><time datetime="@GmailProofCard.Attribute(connectedAt)">@GmailProofCard.Day(connectedAt) @GmailProofCard.Year(connectedAt), @GmailProofCard.Time(connectedAt)</time> <span>@Model.SinceConsent(connectedAt)</span></dd>
+        </div>
+      </dl>
+      @if (lost)
+      {
+          <form class="proof-act" method="post" action="/gmail-proof/connect">
+            @Html.AntiForgeryToken()
+            <button class="button button-main" type="submit"><span>Połącz ponownie</span></button>
+          </form>
+      }
+      else
+      {
+          <p class="proof-note">Skrzynka testowa odczytuje się sama raz dziennie, także gdy nikt nie otwiera strony.</p>
+          <form class="proof-act" method="post" action="/gmail-proof/read" data-proof-action="read">
+            @Html.AntiForgeryToken()
+            <button class="pay-button" type="submit" data-busy="Odczytuję…"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95L19 9M19 4.5V9h-4.5"/></svg><span>Odczytaj teraz</span></button>
+          </form>
+      }
+      <details class="proof-off">
+        <summary>Odłącz skrzynkę</summary>
+        <div class="proof-confirm">
+          <p><strong>Usunąć dostęp i wynik próby?</strong> Tego nie można cofnąć. Po ponownym połączeniu dni liczą się od początku.</p>
+          <form method="post" action="/gmail-proof/disconnect" data-proof-action="disconnect">
+            @Html.AntiForgeryToken()
+            <button class="undo-button" type="submit" data-busy="Odłączam…"><span>Odłącz i usuń dostęp</span></button>
+          </form>
+        </div>
+      </details>
+  }
+</section>

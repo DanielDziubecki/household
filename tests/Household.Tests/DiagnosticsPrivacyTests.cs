@@ -2,9 +2,12 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
@@ -91,6 +94,70 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
     }
 
     [Fact]
+    public async Task GmailProofKeepsMailboxAndCredentialsOutOfDiagnosticsAndPages()
+    {
+        const string messageId = "invented-message-id-marker";
+        const string snippet = "invented-snippet-marker";
+        const string providerError = "invented-provider-error-marker";
+        const string code = "invented-proof-callback-code";
+        const string consentAccess = "invented-consent-access-marker";
+        const string grant = "invented-refresh-marker";
+        const string access = "invented-access-marker";
+        var gmailFails = false;
+        await using var google = new LoopbackGoogle((target, body) => target switch
+        {
+            "/token" when body.Contains("authorization_code", StringComparison.Ordinal) => (200,
+                $$"""{"access_token":"{{consentAccess}}","refresh_token":"{{grant}}","scope":"{{GmailProofTests.Scope}}"}"""),
+            "/token" => (200, $$"""{"access_token":"{{access}}"}"""),
+            "/v1/userinfo" => (200, $$"""{"email":"{{GmailProofTests.Mailbox}}","email_verified":true}"""),
+            _ when gmailFails => (403, $$"""{"error":{"message":"{{providerError}} {{GmailProofTests.Mailbox}}"} }"""),
+            _ when target.Contains(messageId, StringComparison.Ordinal) => (200, $$"""{"id":"{{messageId}}","snippet":"{{snippet}}"}"""),
+            _ => (200, $$"""{"messages":[{"id":"{{messageId}}"}]}"""),
+        });
+        var logs = new CaptureLogs();
+        var traces = new CaptureTraces();
+        var settings = GmailProofTests.ProofSettings();
+        using var app = GmailProofTests.Host(postgres.NewDatabase(), settings, services =>
+        {
+            services.Configure<HttpClientFactoryOptions>("GmailProof", options => options.HttpMessageHandlerBuilderActions.Add(builder =>
+                builder.PrimaryHandler = new ToLoopback(google.Port) { InnerHandler = builder.PrimaryHandler }));
+            services.AddSingleton<ILoggerProvider>(logs);
+            services.AddOpenTelemetry().WithTracing(tracing => tracing.AddProcessor(traces));
+        });
+        using var browser = new AuthTests.Browser(app, forwardedHttps: true);
+        using var signedIn = await browser.SignInAsync();
+        var shown = new List<string?>();
+
+        var state = await GmailProofTests.StartProofAsync(browser);
+        using var connected = await browser.GetAsync(GmailProofTests.CallbackPath(state));
+        shown.AddRange(connected.Headers.Location?.OriginalString, await browser.ReadAsync("/"));
+        using var replayed = await browser.GetAsync(GmailProofTests.CallbackPath(state));
+        shown.AddRange(replayed.Headers.Location?.OriginalString, await browser.ReadAsync("/"));
+        using var read = await GmailProofTests.PostFromHomeAsync(browser, GmailProofTests.Read);
+        shown.AddRange(read.Headers.Location?.OriginalString, await browser.ReadAsync("/"));
+        Assert.Contains("1 wiadomość w tym odczycie", shown[^1], StringComparison.Ordinal);
+        gmailFails = true;
+        using var failed = await GmailProofTests.PostFromHomeAsync(browser, GmailProofTests.Read);
+        shown.AddRange(failed.Headers.Location?.OriginalString, await browser.ReadAsync("/"));
+        Assert.Contains("Ostatnia próba się nie udała", shown[^1], StringComparison.Ordinal);
+
+        Assert.Equal(["/token", "/v1/userinfo", "/token", "/gmail/v1/users/me/messages", $"/gmail/v1/users/me/messages/{messageId}", "/token", "/gmail/v1/users/me/messages"],
+            google.Requests.Select(target => target.Split('?')[0]));
+        await traces.WaitForServerSpansAsync(browser.RequestsSent, SpanTimeLimit);
+        await traces.WaitForClientSpansAsync(google.Requests.Count, SpanTimeLimit);
+        Assert.Contains(traces.Spans, span => span.Contains("url.full=https://gmail.googleapis.com/gmail/v1/users/me/messages/{id}", StringComparison.Ordinal));
+        Assert.Contains(traces.Spans, span => span.Contains("http.response.status_code=403", StringComparison.Ordinal));
+        Assert.Contains(logs.Messages, message => message.Contains("Gmail proof read failed: GoogleUnavailable", StringComparison.Ordinal));
+        Assert.Contains(logs.Messages, message => message.Contains("Gmail proof consent rejected: UnknownAttempt", StringComparison.Ordinal));
+        var everything = string.Join('\n', logs.Messages.Concat(traces.Spans).Concat(shown));
+        foreach (var marker in new[] { messageId, snippet, providerError, code, consentAccess, grant, access, state, GmailProofTests.Mailbox,
+            settings["GmailProof:ClientSecret"] ?? "", settings["GmailProof:EncryptionKey"] ?? "", "exception.message", "exception.stacktrace" })
+        {
+            Assert.DoesNotContain(marker, everything, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
     public async Task WaitFailsAtItsTimeLimitWhenOnlyAnotherKindOfSpanFinishedInstead()
     {
         using var source = new ActivitySource($"invented-source-{Guid.NewGuid():N}");
@@ -149,9 +216,91 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
         }
     }
 
+    /// <summary>Sends the app's Google requests to the loopback server through the app's own HTTP transport.</summary>
+    private sealed class ToLoopback(int port) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            request.RequestUri = new UriBuilder(request.RequestUri ?? throw new InvalidOperationException()) { Scheme = "http", Host = "127.0.0.1", Port = port }.Uri;
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    /// <summary>A plain socket server: an ASP.NET Core one would add its own spans to the process-wide capture.</summary>
+    private sealed class LoopbackGoogle : IAsyncDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly Func<string, string, (int Status, string Body)> _answer;
+        private readonly Task _serving;
+
+        public LoopbackGoogle(Func<string, string, (int Status, string Body)> answer)
+        {
+            _answer = answer;
+            _listener.Start();
+            Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+            _serving = ServeAsync();
+        }
+
+        public int Port { get; }
+        public ConcurrentQueue<string> Requests { get; } = [];
+
+        private async Task ServeAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    // Side by side: the transport may open a connection that it leaves unused.
+                    _ = AnswerAsync(await _listener.AcceptTcpClientAsync());
+                }
+            }
+            catch (Exception exception) when (exception is SocketException or ObjectDisposedException)
+            {
+                // The test has ended.
+            }
+        }
+
+        private async Task AnswerAsync(TcpClient connection)
+        {
+            using var client = connection;
+            await using var stream = client.GetStream();
+            // The app sends ASCII only, so a character is a byte.
+            using var reader = new StreamReader(stream, Encoding.ASCII);
+            if (await reader.ReadLineAsync() is not { } requestLine)
+            {
+                return;
+            }
+            var length = 0;
+            while (await reader.ReadLineAsync() is { Length: > 0 } header)
+            {
+                if (header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                {
+                    length = int.Parse(header.Split(':')[1], CultureInfo.InvariantCulture);
+                }
+            }
+            var body = new char[length];
+            if (length > 0)
+            {
+                // Waits for the network even when asked for nothing.
+                await reader.ReadBlockAsync(body);
+            }
+            var target = requestLine.Split(' ')[1];
+            Requests.Enqueue(target);
+            var (status, answer) = _answer(target, new string(body));
+            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status} Invented\r\nContent-Length: {answer.Length}\r\nConnection: close\r\n\r\n{answer}"));
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            _listener.Stop();
+            await _serving;
+        }
+    }
+
     private sealed class CaptureTraces : BaseProcessor<Activity>
     {
         private int _serverSpans;
+        private int _clientSpans;
 
         public ConcurrentQueue<string> Spans { get; } = [];
 
@@ -165,17 +314,25 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
             {
                 Interlocked.Increment(ref _serverSpans);
             }
+            else if (data.Kind == ActivityKind.Client)
+            {
+                Interlocked.Increment(ref _clientSpans);
+            }
         }
 
-        public async Task WaitForServerSpansAsync(int expected, TimeSpan limit)
+        public Task WaitForServerSpansAsync(int expected, TimeSpan limit) => WaitAsync("server", () => Volatile.Read(ref _serverSpans), expected, limit);
+
+        public Task WaitForClientSpansAsync(int expected, TimeSpan limit) => WaitAsync("client", () => Volatile.Read(ref _clientSpans), expected, limit);
+
+        private static async Task WaitAsync(string kind, Func<int> count, int expected, TimeSpan limit)
         {
             var waited = Stopwatch.StartNew();
             int finished;
-            while ((finished = Volatile.Read(ref _serverSpans)) < expected)
+            while ((finished = count()) < expected)
             {
                 if (waited.Elapsed >= limit)
                 {
-                    Assert.Fail(string.Create(CultureInfo.InvariantCulture, $"Expected {expected} finished server spans within {limit.TotalSeconds} s, but {finished} finished."));
+                    Assert.Fail(string.Create(CultureInfo.InvariantCulture, $"Expected {expected} finished {kind} spans within {limit.TotalSeconds} s, but {finished} finished."));
                 }
                 await Task.Delay(TimeSpan.FromMilliseconds(20), TestContext.Current.CancellationToken);
             }
