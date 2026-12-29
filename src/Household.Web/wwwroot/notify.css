@@ -1,0 +1,98 @@
+/* The "Powiadomienia" card at the end of Home, and the bell in the header that leads to it.
+   Load it after home.css, payments.css and feedback.css. */
+
+/* The bell. On a phone it sits opposite the page title, so the rows of links keep their width. */
+.top { position: relative; }
+.jump-bell {
+  position: absolute;
+  right: 0;
+  bottom: var(--space-s);
+  justify-content: center;
+  width: var(--space-touch);
+  padding: 0;
+}
+.jump-bell .icon { width: var(--space-l); height: var(--space-l); }
+
+/* The card: title, state in large type, one sentence, one button. */
+.notify {
+  display: grid;
+  gap: var(--space-l);
+  margin-top: var(--space-l);
+  scroll-margin-top: var(--space-l);
+}
+.notify > * { min-width: 0; }
+.notify-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-m);
+  margin: var(--space-l) 0 var(--space-m);
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+}
+.notify-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(var(--space-touch) + var(--space-s));
+  height: calc(var(--space-touch) + var(--space-s));
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+}
+/* On: the only state with a filled mark. */
+.notify[data-state="on"] .notify-mark { background: var(--color-ink); color: var(--color-white); }
+.notify-about { max-width: calc(var(--space-page) / 2); }
+.notify-scope { margin-top: var(--space-xs); color: var(--color-ink-soft); font-size: var(--font-size-small); }
+
+/* Turning off is quieter than turning on. */
+.button-quiet { position: relative; width: 100%; background: var(--color-tint); color: var(--color-ink); }
+.button-quiet[aria-busy="true"] { background: var(--color-ink); color: var(--color-white); cursor: progress; }
+.button-quiet[aria-busy="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 calc(50% - var(--space-xl) - var(--space-m));
+  width: var(--space-m);
+  height: var(--space-m);
+  margin: auto;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-pill);
+  animation: busy-in 1ms linear 200ms both, busy-turn 800ms linear 200ms infinite;
+}
+.button-quiet[aria-busy="true"]::after {
+  content: attr(data-busy);
+  content: attr(data-busy) / "";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-left: var(--space-l);
+  animation: busy-in 1ms linear 200ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .button-quiet[aria-busy="true"]::before { animation: busy-in 1ms linear 200ms both; }
+}
+
+/* iPhone and iPad: how to get the app that can receive notifications. */
+.steps { display: grid; gap: var(--space-l); margin: 0; padding: var(--space-l); border-radius: var(--radius-control); background: var(--color-tint); }
+.steps li { display: flex; gap: var(--space-m); counter-increment: step; }
+.steps li::before {
+  content: counter(step);
+  flex: none;
+  min-width: var(--space-l);
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+}
+.steps p { min-width: 0; padding-top: var(--space-s); }
+.steps strong { font-weight: var(--font-weight-semibold); }
+.steps .icon { width: var(--space-l); height: var(--space-l); vertical-align: text-bottom; }
+
+@media (min-width: 60rem) {
+  .jump-bell { position: static; }
+  .notify { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: var(--space-xl); }
+  .notify > .steps, .notify > .action-problem { grid-column: 1 / -1; }
+  /* Same width for both labels, so the button stays put when the state changes. */
+  .notify .button { width: calc(var(--space-date) * 2.5); }
+  .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

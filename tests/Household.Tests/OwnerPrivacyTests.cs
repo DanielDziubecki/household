@@ -386,6 +386,8 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         var signedInWithoutSavedData = new HashSet<string>(StringComparer.Ordinal)
         {
             "POST /sign-out",
+            // Holds browser registrations, not saved items; AuthTests covers its account scope.
+            "POST /push/subscriptions",
             // Only in Development: the framework's fallback for static files missing from its asset manifest.
             "GET {**path:file}", "HEAD {**path:file}",
         };

@@ -159,12 +159,130 @@ function setUpIntake() {
   });
 }
 
+let recheckBlocked = () => {};
+
+function setUpNotifications() {
+  recheckBlocked = () => {};
+  const card = document.getElementById('notifications');
+  if (!card) return;
+  const regions = window.householdRegions;
+  const text = card.firstElementChild;
+  const title = document.getElementById('notify-label');
+  const form = card.querySelector('form');
+  const button = form.querySelector('button');
+  const status = document.getElementById('action-status');
+  let subscription = null;
+  let pending = false;
+
+  function show(state) {
+    const template = card.querySelector(`template[data-notify="${state}"]`);
+    const content = template.content.cloneNode(true);
+    const steps = content.querySelector('.steps');
+    const { button: label, busy, buttonClass } = template.dataset;
+    const hadFocus = document.activeElement === button;
+    card.dataset.state = state;
+    card.querySelector(':scope > .steps')?.remove();
+    if (steps) text.after(steps);
+    text.replaceChildren(title, ...content.children);
+    form.hidden = !label;
+    if (label) {
+      button.className = `button ${buttonClass}`;
+      button.dataset.busy = busy;
+      button.firstElementChild.textContent = label;
+    } else if (hadFocus) {
+      const line = text.querySelector('.notify-state');
+      line.tabIndex = -1;
+      line.focus();
+    }
+  }
+
+  async function send(operation) {
+    const { endpoint, keys } = subscription.toJSON();
+    const body = new URLSearchParams(new FormData(form));
+    for (const [name, value] of Object.entries({ operation, endpoint, ...(operation === 'enable' && keys) })) body.set(name, value);
+    const response = await fetch(form.action, { method: 'POST', body, cache: 'no-store', signal: AbortSignal.timeout(15_000) });
+    if (response.redirected) {
+      // The session has ended.
+      location.assign(response.url);
+      return new Promise(() => {});
+    }
+    if (!response.ok) throw new Error('Subscription request failed');
+    return (await response.json()).registered;
+  }
+
+  // Reads only: nothing here may ask for permission.
+  async function read() {
+    const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (isAppleMobile && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches) return 'install';
+    if (!regions || !('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) return 'unsupported';
+    if (Notification.permission === 'denied') return 'blocked';
+    const worker = await navigator.serviceWorker.getRegistration('/');
+    subscription = await worker?.pushManager.getSubscription() ?? null;
+    if (subscription && await send('status')) return 'on';
+    return card.dataset.publicKey ? 'off' : 'not-configured';
+  }
+
+  async function enable() {
+    const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+    if (permission === 'denied') return 'blocked';
+    if (permission !== 'granted') return 'off';
+    await navigator.serviceWorker.register('/notification-worker.js');
+    const { pushManager } = await navigator.serviceWorker.ready;
+    const key = atob(card.dataset.publicKey.replaceAll('-', '+').replaceAll('_', '/'));
+    subscription = await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(key, char => char.charCodeAt(0)) });
+    if (!await send('enable')) throw new Error('Not registered');
+    status.textContent = 'Powiadomienia włączone';
+    return 'on';
+  }
+
+  async function disable() {
+    // The server first: while its registration exists, this browser must keep the address needed to remove it.
+    await send('disable');
+    if (!await subscription.unsubscribe()) throw new Error('Not unsubscribed');
+    subscription = null;
+    status.textContent = 'Powiadomienia wyłączone';
+    return card.dataset.publicKey ? 'off' : 'not-configured';
+  }
+
+  async function run(action, stateOnFailure, problem, detail) {
+    if (pending) return;
+    pending = true;
+    card.querySelector('.action-problem')?.remove();
+    status.textContent = '';
+    regions?.setBusy(button, true);
+    try {
+      show(await action());
+    } catch {
+      show(stateOnFailure);
+      regions.showError(card, null, problem, detail);
+    } finally {
+      pending = false;
+      regions?.setBusy(button, false);
+    }
+  }
+
+  const retry = 'Sprawdź połączenie z internetem i spróbuj ponownie.';
+  const check = () => run(read, 'unknown', 'Nie udało się sprawdzić powiadomień', retry);
+
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (card.dataset.state === 'off') void run(enable, 'off', 'Nie udało się włączyć powiadomień', retry);
+    else if (card.dataset.state === 'on') void run(disable, 'on', 'Nie udało się wyłączyć powiadomień', `Nadal mogą tu przychodzić. ${retry}`);
+    else void check();
+  });
+  recheckBlocked = () => { if (card.dataset.state === 'blocked' && Notification.permission !== 'denied') void check(); };
+  void check();
+}
+
 function setUpPage() {
   setUpTheme();
   setUpIntake();
+  setUpNotifications();
 }
 
 setUpPage();
 window.addEventListener('pageshow', syncThemeControl);
+// The member may come back from the browser or phone settings.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) recheckBlocked(); });
 // region-fetch.js replaced the page without loading a new document.
 document.addEventListener('household:page', setUpPage);
