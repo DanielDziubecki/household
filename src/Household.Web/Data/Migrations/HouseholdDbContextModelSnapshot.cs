@@ -158,12 +158,30 @@ namespace Household.Web.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<bool>("RemindersEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("VerifiedEmail")
                         .HasColumnType("text");
 
                     b.HasKey("Endpoint");
 
                     b.ToTable("push_subscriptions", (string)null);
+                });
+
+            modelBuilder.Entity("Household.Web.Data.ReminderClaim", b =>
+                {
+                    b.Property<string>("AccountKey")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("SendDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("AccountKey", "SendDate");
+
+                    b.ToTable("reminder_claims", (string)null);
                 });
 
             modelBuilder.Entity("Household.Web.Data.StoredSource", b =>
