@@ -32,6 +32,7 @@ internal static class PageNavigationCheck
             using var client = host.CreateClient();
             var home = Assert.IsType<Uri>(client.BaseAddress);
             await SeedAsync(host, clock);
+            await InNewContextAsync(browser, page => HomeBrowserCheck.CheckTimelinePagingAsync(page, home));
 
             for (var round = 0; round < 3; round++)
             {
@@ -314,6 +315,28 @@ internal static class PageNavigationCheck
         // The last step crosses a reload: the entry keeps its position.
         await page.ReloadAsync();
         await ExpectEntryAsync(page, entries[^1]);
+
+        await page.GotoAsync(new Uri(home, "/?month=2026-12&day=2026-12-29").AbsoluteUri);
+        await ActivateAsync(Link("Pokaż więcej wydarzeń"));
+        var timeline = page.Locator("#month .row");
+        await Assertions.Expect(timeline).ToHaveCountAsync(20);
+        await ActivateAsync(Link("Następny miesiąc: styczeń 2027"));
+        await Assertions.Expect(month).ToHaveTextAsync("styczeń 2027");
+        await Assertions.Expect(timeline).ToHaveCountAsync(20);
+        var details = timeline.Nth(14).GetByRole(AriaRole.Link, new() { Name = "Szczegóły" });
+        await details.ScrollIntoViewIfNeededAsync();
+        var longerList = await EntryAsync(page);
+        await ActivateAsync(details);
+        await Assertions.Expect(item).ToBeVisibleAsync();
+        var detailsEntry = await EntryAsync(page);
+        await page.EvaluateAsync("() => history.back()");
+        await ExpectEntryAsync(page, longerList);
+        await page.EvaluateAsync("() => history.forward()");
+        await ExpectEntryAsync(page, detailsEntry);
+        await page.EvaluateAsync("() => history.back()");
+        await ExpectEntryAsync(page, longerList);
+        await page.ReloadAsync();
+        await ExpectEntryAsync(page, longerList);
 
         await page.GotoAsync(home.AbsoluteUri);
         await page.EvaluateAsync(MarkDocument);
@@ -664,14 +687,14 @@ internal static class PageNavigationCheck
         await Assertions.Expect(month).ToBeVisibleAsync();
         await Link("30 grudnia, pokaż wydarzenia").ClickAsync();
         await Assertions.Expect(SelectedDay(page, "2026-12-30")).ToBeVisibleAsync();
-        await Assertions.Expect(page.Locator("#month .row .day").First).ToHaveTextAsync("30 grudnia");
+        await Assertions.Expect(page.Locator("#month .row.lead .when")).ToContainTextAsync("30 grudnia");
         await Link("Następny miesiąc: styczeń 2027").ClickAsync();
         await Assertions.Expect(month).ToHaveTextAsync("styczeń 2027");
         await Assertions.Expect(page.Locator("#month .selected")).ToHaveCountAsync(0);
         await Link("Dziś").ClickAsync();
         await Assertions.Expect(month).ToHaveTextAsync("grudzień 2026");
         await Assertions.Expect(SelectedDay(page, "2026-12-29")).ToBeVisibleAsync();
-        await Assertions.Expect(page.Locator("#month .row .day").First).ToHaveTextAsync("29 grudnia");
+        await Assertions.Expect(page.Locator("#month .row.lead .when")).ToContainTextAsync("29 grudnia");
     }
 
     /// <param name="timings">Null when scripts are off: the link then loads Home as a new document.</param>
