@@ -1,0 +1,12 @@
+/* Only for the mockup: shows focus in a still picture and lays out list-states.html. Not part of the app. */
+.show-focus { outline: 3px solid var(--color-ink); outline-offset: 3px; }
+.row.show-focus { border-radius: var(--space-xs); outline-offset: var(--space-s); }
+
+.sheet { display: grid; gap: var(--space-l); }
+.sheet .month { margin-top: 0; padding: var(--space-l); border-radius: var(--radius-card); }
+.sheet .state-name { margin-bottom: var(--space-m); }
+.sheet .from { margin-top: 0; }
+@media (min-width: 60rem) {
+  .sheet { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .sheet .month { padding: var(--space-xl); }
+}
