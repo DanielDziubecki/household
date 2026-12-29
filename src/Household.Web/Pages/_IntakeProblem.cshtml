@@ -15,14 +15,17 @@
     }
     @if (Model.SourceId is { } sourceId)
     {
-        @if (Model.IsNote)
-        {
-            <a asp-page="/Note" asp-route-id="@sourceId">Pokaż zapisaną notatkę</a>
-        }
-        else
-        {
-            <a href="/sources/@sourceId">Pokaż zapisany plik</a>
-        }
+        <div class="notice-links">
+          @if (Model.IsNote)
+          {
+              <a asp-page="/Note" asp-route-id="@sourceId">Pokaż zapisaną notatkę</a>
+          }
+          else
+          {
+              <a href="/sources/@sourceId">Pokaż zapisany plik</a>
+          }
+          <a href="/items/@sourceId">Otwórz zapisaną pozycję</a>
+        </div>
     }
     else if (Model.CheckSavedItems)
     {
