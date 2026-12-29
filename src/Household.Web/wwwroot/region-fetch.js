@@ -345,6 +345,37 @@
     proofRequest = changeProof(form, form.querySelector('button'), byId('gmail-proof')).finally(() => { proofRequest = null; });
   });
 
+  async function changeSharing(form, control, current) {
+    const status = byId('action-status');
+    const data = new FormData(form, control);
+    current.querySelector('.shared-now')?.remove();
+    current.querySelector('.action-problem')?.remove();
+    setBusy(control, true);
+    status.textContent = 'Zapisuję…';
+    try {
+      const next = await loadRegion(form.action, current.id, { method: 'POST', body: new URLSearchParams(data) });
+      if (!next) return;
+      const confirmation = next.querySelector('.shared-now')?.textContent.trim();
+      if (!confirmation) throw new Error('Missing confirmation');
+      replace(current, next, () => next.querySelector('button'));
+      status.textContent = `${confirmation}.`;
+    } catch {
+      status.textContent = '';
+      showError(current, null, 'Nie udało się potwierdzić zmiany',
+        'Spróbuj jeszcze raz albo odśwież stronę, aby zobaczyć aktualny stan.');
+    } finally {
+      setBusy(control, false);
+    }
+  }
+
+  document.addEventListener('submit', event => {
+    const form = event.target;
+    if (event.defaultPrevented || !form.matches('form[data-sharing]')) return;
+    event.preventDefault();
+    const control = event.submitter || form.querySelector('button');
+    if (!control.hasAttribute('aria-busy')) void changeSharing(form, control, form.closest('#sharing'));
+  });
+
   function bindTypes(typeRegion) {
     const status = byId('action-status');
     const itemIn = (region, id) => [...region.querySelectorAll('article[data-type-item]')]

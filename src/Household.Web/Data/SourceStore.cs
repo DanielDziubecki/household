@@ -32,5 +32,9 @@ public sealed class SourceStore(HouseholdDbContext database)
         database.Sources.AsNoTracking().SingleOrDefaultAsync(source => source.Id == id, cancellationToken);
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) =>
-        await database.Sources.Where(source => source.Id == id).ExecuteDeleteAsync(cancellationToken) == 1;
+        await database.OwnedSources.Where(source => source.Id == id).ExecuteDeleteAsync(cancellationToken) == 1;
+
+    public async Task<bool> SetSharedAsync(Guid id, bool shared, CancellationToken cancellationToken) =>
+        await database.OwnedSources.Where(source => source.Id == id)
+            .ExecuteUpdateAsync(update => update.SetProperty(source => source.IsShared, shared), cancellationToken) == 1;
 }

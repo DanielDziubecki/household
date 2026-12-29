@@ -13,7 +13,7 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
     TimeProvider clock, IHostApplicationLifetime lifetime, GmailProofSettings gmailProofSettings, GmailProofChecks gmailProofChecks) : PageModel
 {
     private const string JustPaidKey = "JustPaidPayment";
-    private const string RegionHeader = "X-Household-Region";
+    internal const string RegionHeader = "X-Household-Region";
     private const string OwnerOnlyTypeProblem = "Nie dodano typu. Wybierz jeden z listy.";
 
     private bool IsPaymentRegionRequest => Request.Headers[RegionHeader] == "payments";

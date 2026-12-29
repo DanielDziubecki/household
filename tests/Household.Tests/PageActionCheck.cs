@@ -8,7 +8,7 @@ using Xunit;
 namespace Household.Tests;
 
 /// <summary>
-/// The part of <see cref="HomeBrowserCheck"/> that saves corrections and confirms deletions among about 300 invented items.
+/// The part of <see cref="HomeBrowserCheck"/> that saves corrections, shares an item and confirms deletions among about 300 invented items.
 /// It prints a timing for each action that has none in <see cref="PageNavigationCheck"/>.
 /// </summary>
 internal static class PageActionCheck
@@ -26,17 +26,21 @@ internal static class PageActionCheck
         var home = Assert.IsType<Uri>(client.BaseAddress);
         await PageNavigationCheck.SeedAsync(host, clock);
         await SeedLastOfTypeAsync(host, clock);
+        var unread = await SeedUnreadAsync(host, clock);
 
         for (var round = 0; round < 3; round++)
         {
             await PageNavigationCheck.InNewContextAsync(browser, page => CheckCorrectionAsync(page, home, round, timings));
             await PageNavigationCheck.InNewContextAsync(browser, page => CheckDeletionFromFilteredListAsync(page, home, timings));
             await PageNavigationCheck.InNewContextAsync(browser, page => CheckRegionTimingsAsync(page, home, round, timings));
+            await PageNavigationCheck.InNewContextAsync(browser, page => CheckSharingAsync(page, new Uri(home, $"/items/{unread}"), timings));
         }
         await PageNavigationCheck.InNewContextAsync(browser, page => CheckDeletingTheLastOfATypeAsync(page, home));
         await PageNavigationCheck.InNewContextAsync(browser, page => CheckDeletionWithoutAListAsync(page, home, timings));
         await PageNavigationCheck.InNewContextAsync(browser, page => CheckFailedSubmissionsAsync(page, home));
         await PageNavigationCheck.InNewContextAsync(browser, page => CheckLateRegionResponsesAsync(page, home));
+        await PageNavigationCheck.InNewContextAsync(browser, page => CheckFailedSharingAsync(page, new Uri(home, $"/items/{unread}")));
+        await PageNavigationCheck.InNewContextAsync(browser, page => CheckSharingWithoutScriptsAsync(page, new Uri(home, $"/items/{unread}")), scripts: false);
         await PageNavigationCheck.InNewContextAsync(browser, page => CheckWithoutScriptsAsync(page, home), scripts: false);
         PageNavigationCheck.PrintTimings($"Action timings, Chromium {browser.Version}, about {PageNavigationCheck.ItemCount} items", timings);
     }
@@ -63,6 +67,16 @@ internal static class PageActionCheck
                 TypeSuggestion: new ItemType($"Wymyślony typ {i}", "Wymyślony opis.")), 4);
         }
         await store.SaveChangesAsync();
+    }
+
+    private static async Task<Guid> SeedUnreadAsync(IntakeHost host, TimeProvider clock)
+    {
+        using var scope = host.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
+        var source = new StoredSource { Id = Guid.NewGuid(), Note = "Wymyślona nieodczytana notatka", IntakeAt = clock.GetUtcNow().AddDays(-5) };
+        store.Sources.Add(source);
+        await store.SaveChangesAsync();
+        return source.Id;
     }
 
     private static ILocator Link(IPage page, string name) => page.GetByRole(AriaRole.Link, new() { Name = name, Exact = true });
@@ -194,6 +208,79 @@ internal static class PageActionCheck
             await Assertions.Expect(page.Locator(".item-events")).ToContainTextAsync($"Nowe wydarzenie {round}");
             await Assertions.Expect(page.Locator(".item-payments li")).ToHaveCountAsync(1);
             await Assertions.Expect(page.Locator(".item-payments")).ToContainTextAsync($"Nowa płatność {round}");
+        }
+    }
+
+    private static readonly (string Button, string Sentence, string Confirmation, string Next)[] SharingSteps =
+    [
+        ("Udostępnij", "Widzi to też druga osoba", "Udostępniono", "Przestań udostępniać"),
+        ("Przestań udostępniać", "Widzisz to tylko Ty", "Cofnięto udostępnienie", "Udostępnij"),
+    ];
+
+    /// <summary>One click each way on an item without extracted facts replaces only the sharing panel.</summary>
+    private static async Task CheckSharingAsync(IPage page, Uri item, List<(string, double)> timings)
+    {
+        await page.GotoAsync(item.AbsoluteUri);
+        await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
+        await page.EvaluateAsync("() => window.unchanged = ['#item-title', '.remove', '.top'].map(name => document.querySelector(name))");
+        foreach (var (button, sentence, confirmation, next) in SharingSteps)
+        {
+            await TimeAsync(page, timings, $"Details: {button}", () => Button(page, button).ClickAsync(),
+                $"document.querySelector('.shared-now')?.textContent === '{confirmation}'");
+            await Assertions.Expect(page.Locator("#sharing-title")).ToHaveTextAsync(sentence);
+            await Assertions.Expect(page.Locator("#action-status")).ToHaveTextAsync($"{confirmation}.");
+            await Assertions.Expect(Button(page, next)).ToBeFocusedAsync();
+            Assert.True((await Button(page, next).BoundingBoxAsync())?.Height >= 44);
+            Assert.True(await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= innerWidth"));
+            Assert.True(await page.EvaluateAsync<bool>(
+                "() => window.unchanged.every((node, index) => node === document.querySelector(['#item-title', '.remove', '.top'][index]))"));
+            var saved = await (await page.APIRequest.GetAsync(item.AbsoluteUri)).TextAsync();
+            Assert.Contains(sentence, System.Net.WebUtility.HtmlDecode(saved), StringComparison.Ordinal);
+            Assert.Equal(item.AbsoluteUri, page.Url);
+        }
+    }
+
+    /// <summary>A lost or refused answer keeps the last known state and never shows a confirmation.</summary>
+    private static async Task CheckFailedSharingAsync(IPage page, Uri item)
+    {
+        await page.GotoAsync(item.AbsoluteUri);
+        await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
+        foreach (var (button, _, confirmation, next) in SharingSteps)
+        {
+            var before = await page.Locator("#sharing-title").InnerTextAsync();
+            foreach (var isLost in new[] { true, false })
+            {
+                Func<IRoute, Task> fail = route => isLost ? route.AbortAsync() : route.FulfillAsync(new() { Status = 404, Body = "" });
+                await page.RouteAsync("**/items/*handler=Share", fail);
+                await Button(page, button).PressAsync("Enter");
+                await Assertions.Expect(page.Locator("#sharing .action-problem[role=alert]")).ToContainTextAsync("Nie udało się potwierdzić zmiany");
+                await Assertions.Expect(page.Locator(".action-problem")).ToHaveCountAsync(1);
+                await Assertions.Expect(page.Locator(".shared-now")).ToHaveCountAsync(0);
+                await Assertions.Expect(page.Locator("#sharing-title")).ToHaveTextAsync(before);
+                await Assertions.Expect(page.Locator("#action-status")).ToHaveTextAsync("");
+                await Assertions.Expect(Button(page, button)).ToBeFocusedAsync();
+                await Assertions.Expect(Button(page, button)).Not.ToHaveAttributeAsync("aria-busy", "true");
+                await page.UnrouteAsync("**/items/*handler=Share", fail);
+            }
+            await Button(page, button).PressAsync("Enter");
+            await Assertions.Expect(page.Locator(".shared-now")).ToHaveTextAsync(confirmation);
+            await Assertions.Expect(page.Locator(".action-problem")).ToHaveCountAsync(0);
+            await Assertions.Expect(Button(page, next)).ToBeFocusedAsync();
+        }
+        await ExpectSameDocumentAsync(page);
+    }
+
+    private static async Task CheckSharingWithoutScriptsAsync(IPage page, Uri item)
+    {
+        await page.GotoAsync(item.AbsoluteUri);
+        foreach (var (button, sentence, confirmation, next) in SharingSteps)
+        {
+            await Button(page, button).ClickAsync();
+            await Assertions.Expect(page.Locator(".shared-now")).ToHaveTextAsync(confirmation);
+            await Assertions.Expect(page.Locator("#sharing-title")).ToHaveTextAsync(sentence);
+            await page.GotoAsync(item.AbsoluteUri);
+            await Assertions.Expect(page.Locator(".shared-now")).ToHaveCountAsync(0);
+            await Assertions.Expect(Button(page, next)).ToBeVisibleAsync();
         }
     }
 
@@ -452,7 +539,7 @@ internal static class PageActionCheck
         var item = await ItemPathAsync(page, home, paid["Opłata: ".Length..]);
         await page.GotoAsync(new Uri(home, item).AbsoluteUri);
         await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
-        await TimeAsync(page, timings, "Details: undo a payment", () => page.Locator("button.undo").ClickAsync(), "document.querySelector('.not-paid')");
+        await TimeAsync(page, timings, "Details: undo a payment", () => page.Locator(".state button.undo").ClickAsync(), "document.querySelector('.not-paid')");
 
         await page.GotoAsync(new Uri(home, "/items").AbsoluteUri);
         await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
