@@ -178,9 +178,18 @@ public sealed class ItemListTests : IAsyncLifetime
         using var client = app.CreateClient();
         var uncertain = await SaveAsync(app, Intake, SourceStatus.Uncertain, title: "Wizyta");
         var uncertainWithoutFacts = await SaveAsync(app, Intake, SourceStatus.Uncertain, note: "Niejasny termin");
-        var missingKey = await SaveAsync(app, Intake, SourceStatus.MissingKey);
-        var invalidPdf = await SaveAsync(app, Intake, SourceStatus.InvalidOutput, media: "application/pdf");
-        var invalidNote = await SaveAsync(app, Intake, SourceStatus.InvalidOutput, note: "Próba notatki");
+        var failed = new List<Guid>();
+        foreach (var status in new[]
+        {
+            SourceStatus.MissingKey, SourceStatus.NoEligibleRoute, SourceStatus.InvalidOutput, SourceStatus.OpenRouterUnauthorized,
+            SourceStatus.OpenRouterInsufficientCredit, SourceStatus.OpenRouterRateLimited, SourceStatus.OpenRouterTimeout,
+            SourceStatus.OpenRouterConnectionFailed,
+        })
+        {
+            failed.Add(await SaveAsync(app, Intake, status));
+            failed.Add(await SaveAsync(app, Intake, status, media: "application/pdf"));
+            failed.Add(await SaveAsync(app, Intake, status, note: "Próba notatki"));
+        }
         var pending = await SaveAsync(app, Intake, SourceStatus.Pending);
 
         var page = WebUtility.HtmlDecode(await ReadAsync(client, "/items"));
@@ -188,12 +197,13 @@ public sealed class ItemListTests : IAsyncLifetime
         foreach (var (id, expected) in new[]
         {
             (uncertain, "Część danych jest niepewna"), (uncertainWithoutFacts, "Nie ma pewności co do wydarzenia"),
-            (missingKey, "Brakuje klucza OpenRouter"), (invalidPdf, "Nie udało się odczytać tego PDF-a"),
-            (invalidNote, "Model zwrócił błędną odpowiedź"), (pending, "Odczyt nie został dokończony"),
-        })
+            (pending, "Odczyt nie został dokończony"),
+        }.Concat(failed.Select(id => (id, "Nie udało się odczytać danych"))))
         {
             var row = Regex.Match(page, $"href=\"/items/{id:D}\"[\\s\\S]*?(?=</li>)", RegexOptions.None, TimeSpan.FromSeconds(1));
             Assert.Contains(expected, row.Value, StringComparison.Ordinal);
+            var detail = WebUtility.HtmlDecode(await ReadAsync(client, $"/items/{id:D}"));
+            Assert.Contains(expected, detail, StringComparison.Ordinal);
         }
     }
 
@@ -217,7 +227,7 @@ public sealed class ItemListTests : IAsyncLifetime
         foreach (var id in ListedIds(list))
         {
             var detail = WebUtility.HtmlDecode(await ReadAsync(client, $"/items/{id:D}"));
-            Assert.Contains("Model zwrócił błędną odpowiedź", detail, StringComparison.Ordinal);
+            Assert.Contains("Nie udało się odczytać danych", detail, StringComparison.Ordinal);
             Assert.DoesNotContain("Żaden z dostępnych typów", detail, StringComparison.Ordinal);
             Assert.DoesNotContain("Nie znaleziono", detail, StringComparison.Ordinal);
             Assert.DoesNotContain("Odczytane dane", detail, StringComparison.Ordinal);

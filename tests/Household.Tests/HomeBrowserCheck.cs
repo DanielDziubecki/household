@@ -272,11 +272,13 @@ internal static class HomeBrowserCheck
             await page.SetViewportSizeAsync(375, 800);
         }
 
+        var failedItems = new List<string>();
+        var failedPdf = "";
         foreach (var (outcome, fixture, heading, retained) in new[]
         {
-            (SourceStatus.MissingKey, "image.png", "Brakuje klucza OpenRouter", true),
-            (SourceStatus.NoEligibleRoute, "event-document.pdf", "Natywny odczyt PDF jest niedostępny", true),
-            (SourceStatus.InvalidOutput, "image.png", "Model zwrócił błędną odpowiedź", true),
+            (SourceStatus.MissingKey, "image.png", "Nie udało się odczytać danych", true),
+            (SourceStatus.NoEligibleRoute, "event-document.pdf", "Nie udało się odczytać danych", true),
+            (SourceStatus.InvalidOutput, "image.png", "Nie udało się odczytać danych", true),
             (SourceStatus.Uncertain, "image.png", "Część danych jest niepewna", true),
             (SourceStatus.Succeeded, "protected.pdf", "Nie można odczytać pliku", false),
         })
@@ -297,6 +299,13 @@ internal static class HomeBrowserCheck
             await Assertions.Expect(page.Locator("#month").GetByRole(AriaRole.Heading, new() { Name = "Wymyślone zebranie w szkole" })).ToHaveCountAsync(2);
             await Assertions.Expect(page.Locator("#intake-feedback .notice:not(.problem)")).ToHaveCountAsync(0);
             await AssertNoOverflowAsync(page);
+            if (heading == "Nie udało się odczytać danych")
+            {
+                var item = await alert.GetByRole(AriaRole.Link, new() { Name = "Otwórz zapisaną pozycję" }).GetAttributeAsync("href") ?? "";
+                Assert.StartsWith("/items/", item, StringComparison.Ordinal);
+                failedItems.Add(item);
+                failedPdf = outcome == SourceStatus.NoEligibleRoute ? item : failedPdf;
+            }
             if (outcome == SourceStatus.Uncertain)
             {
                 await alert.GetByRole(AriaRole.Link, new() { Name = linkText }).ClickAsync();
@@ -326,12 +335,12 @@ internal static class HomeBrowserCheck
             var store = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
             store.Sources.Add(new StoredSource { Id = Guid.NewGuid(), Note = "Nieukończony odczyt", IntakeAt = clock.GetUtcNow() });
             await store.SaveChangesAsync();
-            await CheckSavedItemsAsync(page);
+            await CheckSavedItemsAsync(page, failedItems, failedPdf);
         }
         await using (var host = BrowserReviewHost.Create(database.ConnectionString, SourceStatus.Succeeded, clock))
         {
             using var client = host.CreateClient();
-            await CheckCorrectionsAsync(page, Assert.IsType<Uri>(client.BaseAddress).AbsoluteUri);
+            await CheckCorrectionsAsync(page, Assert.IsType<Uri>(client.BaseAddress).AbsoluteUri, failedPdf);
         }
         await using (var host = BrowserReviewHost.Create(database.ConnectionString, SourceStatus.Succeeded, clock))
         {
@@ -1464,7 +1473,7 @@ internal static class HomeBrowserCheck
         }
     }
 
-    private static async Task CheckCorrectionsAsync(IPage page, string home)
+    private static async Task CheckCorrectionsAsync(IPage page, string home, string failedPdf)
     {
         await page.GotoAsync(home);
         await page.Locator("#file").SetInputFilesAsync(HomeClient.FixturePath("image.png"));
@@ -1543,9 +1552,8 @@ internal static class HomeBrowserCheck
         await Assertions.Expect(updated.GetByText("642,50 zł")).ToHaveCountAsync(1);
 
         await page.GetByRole(AriaRole.Link, new() { Name = "Zapisane" }).PressAsync("Enter");
-        await page.GetByRole(AriaRole.Listitem).Filter(new() { HasText = "Natywny odczyt PDF jest niedostępny" })
-            .GetByRole(AriaRole.Link).PressAsync("Enter");
-        var unreadHeading = page.GetByRole(AriaRole.Heading, new() { Name = "Natywny odczyt PDF jest niedostępny" });
+        await page.Locator($"#results a[href='{failedPdf}']").PressAsync("Enter");
+        var unreadHeading = page.GetByRole(AriaRole.Heading, new() { Name = "Nie udało się odczytać danych" });
         await Assertions.Expect(unreadHeading).ToBeVisibleAsync();
         var unread = page.Url;
         var edit = page.GetByRole(AriaRole.Link, new() { Name = "Popraw dane" });
@@ -1637,7 +1645,7 @@ internal static class HomeBrowserCheck
         }
     }
 
-    private static async Task CheckSavedItemsAsync(IPage page)
+    private static async Task CheckSavedItemsAsync(IPage page, List<string> failedItems, string failedPdf)
     {
         var root = page.Locator("html");
         var light = page.GetByRole(AriaRole.Radio, new() { Name = "Jasny" });
@@ -1657,11 +1665,12 @@ internal static class HomeBrowserCheck
         Assert.True(archiveCount > 1);
         const string longTitle = "Wycieczka klasy 4b do Torunia, zgoda rodzica i harmonogram wpłat";
         await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = longTitle })).ToBeVisibleAsync();
-        foreach (var status in new[]
+        Assert.Equal(3, failedItems.Count);
+        foreach (var item in failedItems)
         {
-            "Brakuje klucza OpenRouter", "Natywny odczyt PDF jest niedostępny", "Model zwrócił błędną odpowiedź",
-            "Część danych jest niepewna", "Odczyt nie został dokończony",
-        })
+            await Assertions.Expect(entries.Filter(new() { Has = page.Locator($"a[href='{item}']") })).ToContainTextAsync("Nie udało się odczytać danych");
+        }
+        foreach (var status in new[] { "Część danych jest niepewna", "Odczyt nie został dokończony" })
         {
             await Assertions.Expect(page.GetByText(status, new() { Exact = true })).ToBeVisibleAsync();
         }
@@ -1767,9 +1776,9 @@ internal static class HomeBrowserCheck
         await page.SetViewportSizeAsync(1280, 900);
         await AssertNoOverflowAsync(page);
         await page.SetViewportSizeAsync(375, 800);
-        var unread = entries.Filter(new() { HasText = "Natywny odczyt PDF jest niedostępny" });
+        var unread = entries.Filter(new() { Has = page.Locator($"a[href='{failedPdf}']") });
         await unread.ClickAsync();
-        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Natywny odczyt PDF jest niedostępny" })).ToBeVisibleAsync();
+        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Nie udało się odczytać danych" })).ToBeVisibleAsync();
         await Assertions.Expect(original).ToBeVisibleAsync();
         await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "Popraw dane" })).ToBeVisibleAsync();
         await AssertNoOverflowAsync(page);

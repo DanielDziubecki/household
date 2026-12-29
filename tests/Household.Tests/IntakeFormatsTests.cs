@@ -11,6 +11,8 @@ namespace Household.Tests;
 public sealed class IntakeFormatsTests : IAsyncLifetime
 {
     private const string Note = "  Przegląd roweru: 14 lutego 2027, 17:00\nZabrać <b>kartę</b> i https://example.test.  ";
+    private const string FileFailure = "Plik jest zapisany, ale nie został odczytany. Możesz dodać go ponownie później albo otworzyć zapisaną pozycję, wybrać „Popraw dane” i dodać wydarzenie ręcznie.";
+    private const string NoteFailure = "Notatka jest zapisana, ale nie została odczytana. Jej treść jest nadal w polu: możesz dodać ją ponownie później albo otworzyć zapisaną pozycję, wybrać „Popraw dane” i dodać wydarzenie ręcznie.";
     private readonly PostgresFixture _postgres = new();
 
     public ValueTask InitializeAsync() => _postgres.InitializeAsync();
@@ -26,6 +28,12 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         Assert.Contains("<template id=\"mixed-intake-problem\">", home, StringComparison.Ordinal);
         Assert.Contains("<template id=\"oversized-intake-problem\">", home, StringComparison.Ordinal);
         Assert.Contains("<template id=\"unconfirmed-intake-problem\">", home, StringComparison.Ordinal);
+
+        Assert.DoesNotContain("class=\"privacy\"", home, StringComparison.Ordinal);
+        foreach (var technical in new[] { "OpenRouter", "dostawc", "w bazie" })
+        {
+            Assert.DoesNotContain(technical, WebUtility.HtmlDecode(home), StringComparison.Ordinal);
+        }
 
         var visible = WebUtility.HtmlDecode(HomeClient.WithoutIntakeTemplate(home));
         Assert.DoesNotContain("role=\"alert\"", visible, StringComparison.Ordinal);
@@ -100,6 +108,7 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         Assert.Contains(explanation, visible, StringComparison.Ordinal);
         Assert.Contains("Nie dodano wydarzenia.", visible, StringComparison.Ordinal);
         Assert.DoesNotContain("Pokaż zapisany", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
+        Assert.DoesNotContain("Otwórz zapisaną pozycję", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
         if (note == Note)
         {
             AssertNoteRetained(home);
@@ -108,7 +117,7 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task KeylessPdfReviewShowsNativeUnavailabilityWithoutAddingAnEvent()
+    public async Task KeylessPdfReviewShowsTheSharedFailureWithoutAddingAnEvent()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var host = BrowserReviewHost.Create(_postgres.ConnectionString, SourceStatus.NoEligibleRoute);
@@ -117,7 +126,8 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         var home = await HomeClient.UploadAsync(client, bytes, "event-document.pdf", ct);
         var visible = WebUtility.HtmlDecode(HomeClient.WithoutIntakeTemplate(home));
         Assert.Contains("role=\"alert\"", visible, StringComparison.Ordinal);
-        Assert.Contains("Natywny odczyt PDF jest niedostępny", visible, StringComparison.Ordinal);
+        Assert.Contains("Nie udało się odczytać danych", visible, StringComparison.Ordinal);
+        Assert.Contains(FileFailure, visible, StringComparison.Ordinal);
         Assert.Contains("Pokaż zapisany plik", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
         await AssertEmptyCalendarAsync(client, ct);
     }
@@ -140,11 +150,12 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         var page = WebUtility.HtmlDecode(home);
         var visible = WebUtility.HtmlDecode(HomeClient.WithoutIntakeTemplate(home));
         Assert.Contains("role=\"alert\"", visible, StringComparison.Ordinal);
-        Assert.Contains(fixture == "event-document.pdf" ? "Nie udało się odczytać tego PDF-a" : "Model zwrócił błędną odpowiedź", visible, StringComparison.Ordinal);
+        Assert.Contains("Nie udało się odczytać danych", visible, StringComparison.Ordinal);
+        Assert.Contains(fixture is null ? NoteFailure : FileFailure, visible, StringComparison.Ordinal);
+        Assert.Matches("<a href=\"/items/[0-9a-f-]{36}\">Otwórz zapisaną pozycję</a>", visible);
         Assert.Contains(fixture is null ? "Pokaż zapisaną notatkę" : "Pokaż zapisany plik", page, StringComparison.Ordinal);
         if (fixture is null)
         {
-            Assert.Contains("Treść notatki jest nadal w polu", visible, StringComparison.Ordinal);
             Assert.Contains("href=\"/notes/", page, StringComparison.Ordinal);
             AssertNoteRetained(home);
         }
@@ -193,6 +204,7 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
             var html = await response.Content.ReadAsStringAsync(ct);
             Assert.Equal(enhanced, html.TrimStart().StartsWith("<div id=\"intake-feedback\"", StringComparison.OrdinalIgnoreCase));
             Assert.Contains(reason, WebUtility.HtmlDecode(enhanced ? html : HomeClient.WithoutIntakeTemplate(html)), StringComparison.Ordinal);
+            Assert.DoesNotContain("Otwórz zapisaną pozycję", WebUtility.HtmlDecode(html), StringComparison.Ordinal);
             if (note == Note)
             {
                 if (enhanced)
@@ -229,8 +241,12 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         response.EnsureSuccessStatusCode();
         var feedback = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct));
         Assert.Contains("data-keep-note=\"true\"", feedback, StringComparison.Ordinal);
-        Assert.Contains("Model zwrócił błędną odpowiedź", feedback, StringComparison.Ordinal);
+        Assert.Contains("Nie udało się odczytać danych", feedback, StringComparison.Ordinal);
+        Assert.Contains(NoteFailure, feedback, StringComparison.Ordinal);
         var original = Assert.Single(Regex.Matches(feedback, "href=\"(/notes/[^\"]+)\"", RegexOptions.None, TimeSpan.FromSeconds(1))).Groups[1].Value;
+        var item = Assert.Single(Regex.Matches(feedback, "href=\"(/items/[^\"]+)\">Otwórz zapisaną pozycję</a>", RegexOptions.None, TimeSpan.FromSeconds(1))).Groups[1].Value;
+        Assert.Equal(original.Split('/')[^1], item.Split('/')[^1]);
+        Assert.Contains("Popraw dane", WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(item, UriKind.Relative), ct)), StringComparison.Ordinal);
         Assert.Contains(Note, WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(original, UriKind.Relative), ct)), StringComparison.Ordinal);
     }
 
