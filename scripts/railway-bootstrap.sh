@@ -174,8 +174,29 @@ ask_variable() {
 for key in "${keys[@]}"; do
     is_missing "$key" || continue
     ask_variable "$key"
-    variable_status "$key" || die 'Railway requires all five settings, one or two allowed addresses, and a legacy owner on the allowlist before deployment.'
+    variable_status "$key" || die 'Railway requires the sign-in and OpenRouter settings, one or two allowed addresses, and a legacy owner on the allowlist before deployment.'
 done
+
+push_public=Push__PublicKey
+push_private=Push__PrivateKey
+if is_missing "$push_public"; then
+    is_missing "$push_private" || die "Missing $push_public. Remove $push_private in Railway and rerun bootstrap to generate a matching pair."
+    pair=$(node -e '
+        const pair = require("node:crypto").createECDH("prime256v1");
+        pair.generateKeys();
+        const scalar = pair.getPrivateKey();
+        console.log(pair.getPublicKey().toString("base64url"), Buffer.concat([Buffer.alloc(32 - scalar.length), scalar]).toString("base64url"));
+    ' 2>/dev/null) || die 'Could not generate the Web Push keys.'
+    read -r public_value private_value <<< "$pair"
+    save_variable "$push_public" "$public_value"
+    save_variable "$push_private" "$private_value"
+    unset pair public_value private_value
+    say 'Generated and saved the Web Push key pair.'
+else
+    if is_missing "$push_private"; then
+        die "Missing $push_private. Remove $push_public in Railway and rerun bootstrap to generate a matching pair."
+    fi
+fi
 
 if [[ $gmail_proof == yes ]]; then
     for key in GmailProof__MailboxEmail GmailProof__ClientId GmailProof__ClientSecret; do
