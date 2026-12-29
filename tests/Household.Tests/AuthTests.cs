@@ -162,7 +162,7 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
     }
 
     [Fact]
-    public async Task SignInStaticAssetsAndAnEmptyHealthResponseArePublic()
+    public async Task SignInStaticAssetsAndTheFixedHealthResponseArePublic()
     {
         using var app = CreateHost(new FakeGoogle());
         using var browser = new Browser(app);
@@ -172,7 +172,7 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         {
             Assert.NotEmpty(await browser.ReadAsync(asset));
         }
-        Assert.Empty(await browser.ReadAsync("/health"));
+        Assert.Equal("OK", await browser.ReadAsync("/health"));
     }
 
     [Fact]
@@ -264,7 +264,7 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
     [InlineData("Authentication__AllowedEmails", " , sentinel-not-an-address,", AllowlistKey, "HOUSEHOLD_AUTH_ALLOWED_EMAILS")]
     public async Task ShippedAppRefusesToStartAndNamesTheMissingSetting(string variable, string? value, string key, string envName)
     {
-        using var process = StartShippedApp(new() { [variable] = value });
+        using var process = StartShippedApp(postgres.ConnectionString, new() { [variable] = value });
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
@@ -288,7 +288,7 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
     [Fact]
     public async Task ShippedAppInDevelopmentWithReviewArgumentsStillRequiresSignIn()
     {
-        using var process = StartShippedApp([], "--browser-review", "success");
+        using var process = StartShippedApp(postgres.ConnectionString, [], "--browser-review", "success");
         try
         {
             var errors = process.StandardError.ReadToEndAsync(Ct);
@@ -315,7 +315,7 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         }
     }
 
-    private Process StartShippedApp(Dictionary<string, string?> changes, params string[] arguments)
+    internal static Process StartShippedApp(string connectionString, Dictionary<string, string?> changes, params string[] arguments)
     {
         var start = new ProcessStartInfo("dotnet", [typeof(Program).Assembly.Location, .. arguments])
         {
@@ -327,7 +327,7 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         {
             ["ASPNETCORE_ENVIRONMENT"] = "Development",
             ["ASPNETCORE_URLS"] = "http://127.0.0.1:0",
-            ["ConnectionStrings__Household"] = postgres.ConnectionString,
+            ["ConnectionStrings__Household"] = connectionString,
             ["Logging__LogLevel__Microsoft.Hosting.Lifetime"] = "Information",
             ["Authentication__Google__ClientId"] = "sentinel-client",
             ["Authentication__Google__ClientSecret"] = $"sentinel-{Guid.NewGuid():N}",
@@ -344,7 +344,7 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         return Process.Start(start) ?? throw new InvalidOperationException("The app process did not start.");
     }
 
-    private static void Stop(Process process)
+    internal static void Stop(Process process)
     {
         if (!process.HasExited)
         {
@@ -380,10 +380,10 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
     private static partial Regex EnvName();
 
     [GeneratedRegex(@"http://127\.0\.0\.1:\d+")]
-    private static partial Regex ListeningAddress();
+    internal static partial Regex ListeningAddress();
 
     /// <summary>Keeps cookies like a browser, but on the test's clock instead of the real one.</summary>
-    private sealed class Browser(IntakeHost app) : IDisposable
+    internal sealed class Browser(IntakeHost app, bool forwardedHttps = false, string host = "localhost") : IDisposable
     {
         private const string SessionCookie = "Household.Session";
         private readonly HttpClient _client = app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
@@ -424,6 +424,11 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         {
             using (request)
             {
+                request.Headers.Host = host;
+                if (forwardedHttps)
+                {
+                    request.Headers.Add("X-Forwarded-Proto", "https");
+                }
                 if (_cookies.Count > 0)
                 {
                     request.Headers.Add("Cookie", string.Join("; ", _cookies.Select(cookie => $"{cookie.Key}={cookie.Value}")));

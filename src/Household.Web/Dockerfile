@@ -10,4 +10,5 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS app
 WORKDIR /app
 COPY --from=build /out/ ./
 USER $APP_UID
-ENTRYPOINT ["dotnet", "Household.Web.dll"]
+# Railway replaces the default command for the migration-only pre-deploy step.
+CMD ["dotnet", "Household.Web.dll"]

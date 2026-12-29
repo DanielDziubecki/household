@@ -1,7 +1,7 @@
 # Household
 
-Household is a private, Polish-language calendar for documents and notes on your computer.
-It runs locally and opens only for the Google accounts you list.
+Household is a private, Polish-language calendar for documents and notes.
+It opens only for the Google accounts you list, whether you run it locally or [set it up on Railway EU](docs/SIGN_IN_AND_RAILWAY.md).
 
 ## Start locally
 

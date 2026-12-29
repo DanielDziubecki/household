@@ -1,0 +1,7 @@
+{
+  "name": "household-railway",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "dependencies": { "railway": "3.25.0" }
+}
