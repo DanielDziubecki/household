@@ -142,7 +142,7 @@ Open the printed loopback URL and set the viewport to 375 px.
 In `tests/Household.Tests/Fixtures/`, submit `event-document.pdf`, `event-photo.jpg`, `event-screenshot.png` and `event-screenshot.jpg` separately with **Dodaj do kalendarza**.
 Each adds two invented events, the first dated tomorrow in Warsaw.
 Open **Zobacz odczytane dane** and check the type, two events and two payments.
-Return to Home and open **Pokaż źródło** from **Najbliższe 7 dni** and from the event's month; both links should open the same source.
+Return to Home and open **Pokaż źródło** from **Najbliższe 7 dni** and from the timeline below the month grid; both links should open the same source.
 Submit a multiline note containing `<b>skierowanie</b>` and check that its source displays those characters and preserves the line breaks.
 Use both month arrows and check that the seven-day range and events stay unchanged.
 Check **Jasny** and **Ciemny** with the keyboard and reload.

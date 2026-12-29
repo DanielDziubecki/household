@@ -37,6 +37,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
     public string? NoteText { get; private set; }
     public SavedItemNotice? SavedItem { get; private set; }
     public Guid? SubmittedSource { get; private set; }
+    public EventJump? IntakeJump { get; private set; }
     public bool RefreshCalendar { get; private set; }
     public bool RefreshPayments { get; private set; }
     public bool RefreshUntyped { get; private set; }
@@ -45,7 +46,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
     /// <summary>Null when the proof isn't configured.</summary>
     public GmailProofCard? GmailProof { get; private set; }
 
-    public async Task OnGetAsync(Guid? submitted, bool tooLarge, string? month, string? day, Guid? assigned, bool added, CancellationToken cancellationToken)
+    public async Task OnGetAsync(Guid? submitted, bool tooLarge, string? month, string? day, int? shown, Guid? assigned, bool added, CancellationToken cancellationToken)
     {
         if (assigned is { } id)
         {
@@ -54,11 +55,11 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         if (Request.Headers.ContainsKey(RegionHeader) || submitted is not null || tooLarge)
         {
             // Widget reads and intake receipts must not consume a native paid confirmation.
-            await LoadHomeAsync(cancellationToken, month, day, submitted, tooLarge);
+            await LoadHomeAsync(cancellationToken, month, day, submitted, tooLarge, shown: shown);
             return;
         }
         await LoadHomeAsync(cancellationToken, month, day, submitted, tooLarge,
-            justPaid: TempData[JustPaidKey] is Guid justPaid ? justPaid : null);
+            justPaid: TempData[JustPaidKey] is Guid justPaid ? justPaid : null, shown: shown);
     }
 
     public async Task<IActionResult> OnPostAcceptAsync(Guid id, CancellationToken cancellationToken)
@@ -258,7 +259,17 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         if (!HttpContext.RequestAborted.IsCancellationRequested)
         {
             await LoadIntakeNoticeAsync(source.Id, cancellationToken);
-            RefreshCalendar = SavedItem is { EventCount: > 0 };
+            if (SavedItem is { EventCount: > 0 })
+            {
+                var today = HomeCalendar.WarsawDay(clock.GetUtcNow());
+                var added = JumpTarget(await DatedEvents(sourceId: source.Id).ToListAsync(cancellationToken), source.Id, today);
+                if (added is not null)
+                {
+                    var sameDay = await DatedEvents(date: added.Date).ToListAsync(cancellationToken);
+                    IntakeJump = new(added, PositionOnDate(sameDay, added));
+                }
+            }
+            RefreshCalendar = IntakeJump is not null;
             RefreshPayments = SubmittedSource is not null && result.Item?.Payments.Any(payment => payment.Date is not null) == true;
             RefreshUntyped = SavedItem is { Item.TypeName: null, Item.TypeRejection: null };
         }
@@ -280,7 +291,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
     }
 
     private async Task LoadHomeAsync(CancellationToken cancellationToken, string? month = null, string? day = null, Guid? submitted = null,
-        bool tooLarge = false, RefusedType? refused = null, Guid? justPaid = null)
+        bool tooLarge = false, RefusedType? refused = null, Guid? justPaid = null, int? shown = null)
     {
         Untyped = await LoadUntypedAsync(cancellationToken, submitted, refused);
         if (gmailProofSettings.Enabled is not null && Mail.GmailProof.Owner(HttpContext) is { } owner)
@@ -292,15 +303,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         }
 
         var today = HomeCalendar.WarsawDay(clock.GetUtcNow());
-        var items = await (from item in database.Events
-                           join source in database.Sources on item.SourceId equals source.Id
-                           where item.Date.HasValue
-                           orderby item.Date, item.Time, source.IntakeAt, item.Id
-                           select new EventView(item.SourceId, item.Title, item.Date.GetValueOrDefault(), item.Time, source.IntakeAt, source.Note != null)
-                           {
-                               Id = item.Id,
-                               HasDetails = true,
-                           }).ToListAsync(cancellationToken);
+        var items = await DatedEvents().ToListAsync(cancellationToken);
         var paid = justPaid is { } paidId
             ? await database.Payments.Where(payment => payment.Id == paidId && payment.IsPaid)
                 .Select(payment => new PaidConfirmation(payment.Id, payment.Title, payment.Date))
@@ -323,23 +326,38 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
             var status = await LoadIntakeNoticeAsync(id, cancellationToken);
             if (status == SourceStatus.Succeeded || SavedItem is not null)
             {
-                var region = Request.Headers[RegionHeader];
-                if (region == "calendar" || region == "month")
+                justAdded = JumpTarget(items, id, today);
+                if (justAdded is not null)
                 {
-                    var view = new HomeCalendar(today, month, day, items, null);
-                    month = HomeCalendar.MonthQuery(view.Month);
-                    justAdded = view.WeekEvents.FirstOrDefault(item => item.SourceId == id)
-                        ?? view.ListedEvents.FirstOrDefault(item => item.SourceId == id);
-                }
-                else
-                {
-                    justAdded = items.FirstOrDefault(item => item.SourceId == id && item.Date >= today)
-                        ?? items.FirstOrDefault(item => item.SourceId == id);
+                    var position = PositionOnDate(items, justAdded);
+                    IntakeJump = new(justAdded, position);
+                    if (month is null && day is null)
+                    {
+                        day = HomeCalendar.IsoDate(justAdded.Date);
+                        shown = Math.Max(shown.GetValueOrDefault(), position);
+                    }
                 }
             }
         }
-        Calendar = new HomeCalendar(today, month, day, items, justAdded);
+        Calendar = new HomeCalendar(today, month, day, items, justAdded, shown);
     }
+
+    private IQueryable<EventView> DatedEvents(Guid? sourceId = null, DateOnly? date = null) =>
+        from item in database.Events
+        join source in database.Sources on item.SourceId equals source.Id
+        where item.Date.HasValue && (sourceId == null || item.SourceId == sourceId) && (date == null || item.Date == date)
+        orderby item.Date, item.Time, source.IntakeAt, item.Id
+        select new EventView(item.SourceId, item.Title, item.Date.GetValueOrDefault(), item.Time, source.IntakeAt, source.Note != null)
+        {
+            Id = item.Id,
+            HasDetails = true,
+        };
+
+    private static EventView? JumpTarget(IReadOnlyList<EventView> items, Guid sourceId, DateOnly today) =>
+        items.FirstOrDefault(item => item.SourceId == sourceId && item.Date >= today) ?? items.FirstOrDefault(item => item.SourceId == sourceId);
+
+    private static int PositionOnDate(IEnumerable<EventView> items, EventView target) =>
+        items.Where(item => item.Date == target.Date).TakeWhile(item => item.Id != target.Id).Count() + 1;
 
     private async Task<SourceStatus?> LoadIntakeNoticeAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -400,6 +418,11 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
             "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8v.1", id),
         _ => null,
     };
+}
+
+public sealed record EventJump(EventView Event, int Position)
+{
+    public string Href => $"/?month={HomeCalendar.MonthQuery(Event.Date)}&day={HomeCalendar.IsoDate(Event.Date)}&shown={Position}&submitted={Event.SourceId:D}#{HomeCalendar.NewEventAnchor}";
 }
 
 public sealed record Problem(string Title, string Body, string Path, Guid? SourceId = null, string? Detail = null, bool IsNote = false, bool CheckSavedItems = false);

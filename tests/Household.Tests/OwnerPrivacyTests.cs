@@ -290,8 +290,8 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         var missing = Guid.NewGuid();
         var receipts = new[]
         {
-            (Query: "/?submitted={0}", Id: successful, Text: "Zapisano: Aster untyped"),
-            (Query: "/?submitted={0}", Id: failed, Text: retry),
+            (Query: "/?submitted={0}&month=2026-12&day=2026-12-28&shown=200", Id: successful, Text: "Zapisano: Aster untyped"),
+            (Query: "/?submitted={0}&month=2026-12&day=2026-12-28&shown=200", Id: failed, Text: retry),
         };
         foreach (var (query, id, text) in receipts)
         {
@@ -342,11 +342,12 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
     {
         foreach (var region in new[] { null, "calendar", "month", "payments", "types" })
         {
-            using var response = await GetAsync(browser, "/?month=2026-12", region);
+            using var response = await GetAsync(browser, "/?month=2026-12&day=2026-12-28&shown=200", region);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var home = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
             Assert.DoesNotContain(other.Marker, home, StringComparison.Ordinal);
             Assert.DoesNotContain(other.Untyped.ToString(), home, StringComparison.Ordinal);
+            Assert.DoesNotContain("Pokaż więcej", home, StringComparison.Ordinal);
             foreach (var section in new[] { "week-label", "month-label", "payments-label", "untyped-label" })
             {
                 var card = Regex.Match(home, $"<section[^>]*aria-labelledby=\"{section}\"[^>]*>.*?</section>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)).Value;
