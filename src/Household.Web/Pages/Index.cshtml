@@ -21,6 +21,10 @@
 <link rel="stylesheet" href="~/payments.css">
 <link rel="stylesheet" href="~/untyped.css">
 <link rel="stylesheet" href="~/feedback.css">
+@if (Model.GmailProof is not null)
+{
+    <link rel="stylesheet" href="~/gmail-proof.css">
+}
 <link rel="stylesheet" href="~/intake.css">
 <partial name="_PageScripts" />
 </head>
@@ -113,6 +117,10 @@
           </template>
           <p class="privacy">Oryginał zostaje w bazie na tym komputerze. Do odczytania trafia przez OpenRouter tylko do dostawcy, który nie przechowuje danych.</p>
         </section>
+        @if (Model.GmailProof is { } gmailProof)
+        {
+            <partial name="_GmailProof" model="gmailProof" />
+        }
       </div>
     </div>
   </main>

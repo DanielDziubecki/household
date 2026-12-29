@@ -28,14 +28,15 @@ public sealed class RailwayBootstrapTests : IDisposable
                 ;;
             'tcp-proxy list '*) cat "$here/proxies.json" ;;
             'domain list '*) echo '["household-invented.up.railway.app"]' ;;
-            'variable list '*)
-                if [[ -f "$here/owner.input" ]]; then
-                    node -e 'const fs = require("node:fs"); const values = JSON.parse(fs.readFileSync(process.argv[1] + "/variables.json")); values.Authentication__LegacyOwnerEmail = fs.readFileSync(process.argv[1] + "/owner.input", "utf8"); console.log(JSON.stringify(values));' "$here"
-                else
-                    cat "$here/variables.json"
-                fi
+            'variable list '*) cat "$here/variables.json" ;;
+            'variable set '*)
+                cat > "$here/$3.stdin"
+                node -e '
+                    const { readFileSync, writeFileSync } = require("node:fs");
+                    const [, file, key, value] = process.argv;
+                    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file)), [key]: readFileSync(value, "utf8") }));
+                ' "$here/variables.json" "$3" "$here/$3.stdin"
                 ;;
-            'variable set Authentication__LegacyOwnerEmail --stdin --skip-deploys '*) cat > "$here/owner.input" ;;
             *) echo "unexpected railway call: $*" >&2; exit 64 ;;
         esac
         """;
@@ -145,15 +146,65 @@ public sealed class RailwayBootstrapTests : IDisposable
         const string ownerAddress = "one@example.com";
         var result = await RunBootstrapAsync(applyExit: 0, applyOutput: ApplySucceeded,
             variables: """{"Authentication__Google__ClientId":"set","Authentication__Google__ClientSecret":null,"Authentication__AllowedEmails":"one@example.com","OpenRouter__ApiKey":null}""",
-            input: $"{ownerAddress}\ny");
+            input: [ownerAddress, "y"]);
 
         Assert.Equal(0, result.ExitCode);
         var calls = Calls();
         Assert.Contains(calls, call => call.StartsWith("variable set Authentication__LegacyOwnerEmail --stdin --skip-deploys ", StringComparison.Ordinal));
-        Assert.Equal(ownerAddress, await File.ReadAllTextAsync(Path.Combine(_stubs, "owner.input"), Ct));
+        Assert.Equal(ownerAddress, Sent("Authentication__LegacyOwnerEmail"));
         Assert.DoesNotContain(ownerAddress, result.Stdout + result.Stderr + string.Join('\n', calls), StringComparison.Ordinal);
         Assert.StartsWith("redeploy ", calls[^1], StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task OrdinarySetupNeitherAsksForNorWritesTheGmailProof()
+    {
+        var result = await RunBootstrapAsync(applyExit: 0, applyOutput: ApplySucceeded);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.DoesNotContain("Gmail", result.Stdout + result.Stderr, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(Calls(), call => call.StartsWith("variable set", StringComparison.Ordinal));
+        Assert.StartsWith("redeploy ", Calls()[^1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GmailProofSetupSendsValuesOnlyOverStdinAndARerunKeepsThem()
+    {
+        string[] values = ["invented-proof@example.test", "invented-proof-client", "invented-proof-value"];
+
+        var first = await RunBootstrapAsync(applyExit: 0, applyOutput: ApplySucceeded, input: [.. values, "y"], arguments: "--gmail-proof");
+
+        Assert.Equal(0, first.ExitCode);
+        Assert.Equal(values, new[] { Sent("GmailProof__MailboxEmail"), Sent("GmailProof__ClientId"), Sent("GmailProof__ClientSecret") });
+        var key = Sent("GmailProof__EncryptionKey");
+        Assert.Equal(32, Convert.FromBase64String(key).Length);
+        Assert.Contains("https://household-invented.up.railway.app/gmail-proof/callback", first.Stdout, StringComparison.Ordinal);
+        var writes = Calls().Where(call => call.StartsWith("variable set", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(4, writes.Length);
+        Assert.All(writes, call => Assert.EndsWith(" --stdin --skip-deploys --service app --environment production", call, StringComparison.Ordinal));
+        AssertNotShown([.. values, key], first);
+
+        var second = await RunBootstrapAsync(applyExit: 0, applyOutput: ApplySucceeded, arguments: "--gmail-proof", keepVariables: true);
+
+        Assert.Equal(0, second.ExitCode);
+        Assert.Equal(4, Calls().Count(call => call.StartsWith("variable set", StringComparison.Ordinal)));
+        AssertNotShown([.. values, key], second);
+    }
+
+    [Fact]
+    public async Task GmailProofRerunKeepsSealedValues()
+    {
+        var result = await RunBootstrapAsync(applyExit: 0, applyOutput: ApplySucceeded, arguments: "--gmail-proof",
+            proofVariables: ""","GmailProof__MailboxEmail":null,"GmailProof__ClientId":null,"GmailProof__ClientSecret":null,"GmailProof__EncryptionKey":null""");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.DoesNotContain(Calls(), call => call.StartsWith("variable set", StringComparison.Ordinal));
+    }
+
+    private string Sent(string key) => File.ReadAllText(Path.Combine(_stubs, $"{key}.stdin"));
+
+    private void AssertNotShown(string[] secrets, (int ExitCode, string Stdout, string Stderr) result) =>
+        Assert.All(secrets, secret => Assert.DoesNotContain(secret, result.Stdout + result.Stderr + string.Join('\n', Calls()), StringComparison.Ordinal));
 
     private void AssertStoppedAtApply() => Assert.StartsWith("config apply ", Calls()[^1], StringComparison.Ordinal);
 
@@ -162,7 +213,7 @@ public sealed class RailwayBootstrapTests : IDisposable
     private static string[] Lines(string output) => output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
     private async Task<(int ExitCode, string Stdout, string Stderr)> RunBootstrapAsync(int applyExit, string applyOutput, string proxies = """{"proxies":[]}""",
-        string? variables = null, string input = "y")
+        string? variables = null, string[]? input = null, string? arguments = null, bool keepVariables = false, string proofVariables = "")
     {
         AddCommand("railway", RailwayStub);
         AddCommand("node", NodeStub);
@@ -171,12 +222,16 @@ public sealed class RailwayBootstrapTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(_stubs, "apply.exit"), $"{applyExit}", Ct);
         await File.WriteAllTextAsync(Path.Combine(_stubs, "apply.out"), applyOutput, Ct);
         await File.WriteAllTextAsync(Path.Combine(_stubs, "proxies.json"), proxies, Ct);
-        await File.WriteAllTextAsync(
-            Path.Combine(_stubs, "variables.json"),
-            variables ?? """{"Authentication__Google__ClientId":"set","Authentication__Google__ClientSecret":null,"Authentication__AllowedEmails":"one@example.com,two@example.com","Authentication__LegacyOwnerEmail":"one@example.com","OpenRouter__ApiKey":null}""",
-            Ct);
+        if (!keepVariables)
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(_stubs, "variables.json"),
+                variables ?? """{"Authentication__Google__ClientId":"set","Authentication__Google__ClientSecret":null,"Authentication__AllowedEmails":"one@example.com,two@example.com","Authentication__LegacyOwnerEmail":"one@example.com","OpenRouter__ApiKey":null"""
+                    + proofVariables + "}",
+                Ct);
+        }
 
-        var start = new ProcessStartInfo("bash", [Path.Combine(RepositoryRoot(), "scripts", "railway-bootstrap.sh")])
+        var start = new ProcessStartInfo("bash", [Path.Combine(RepositoryRoot(), "scripts", "railway-bootstrap.sh"), .. arguments?.Split(' ') ?? []])
         {
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
@@ -192,7 +247,7 @@ public sealed class RailwayBootstrapTests : IDisposable
             var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
             try
             {
-                await process.StandardInput.WriteLineAsync(input.AsMemory(), timeout.Token);
+                await process.StandardInput.WriteLineAsync(string.Join('\n', input ?? ["y"]).AsMemory(), timeout.Token);
                 process.StandardInput.Close();
             }
             catch (IOException)

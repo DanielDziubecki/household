@@ -1,6 +1,7 @@
 using Household.Web.Auth;
 using Household.Web.Data;
 using Household.Web.Extraction;
+using Household.Web.Mail;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
@@ -44,7 +45,17 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
                 activity.SetTag("url.path", null);
             };
         })
-        .AddHttpClientInstrumentation(options => options.RecordException = false));
+        .AddHttpClientInstrumentation(options =>
+        {
+            options.RecordException = false;
+            options.EnrichWithHttpRequestMessage = (activity, request) =>
+            {
+                if (request.Options.TryGetValue(GmailProofClient.TracedUrl, out var url))
+                {
+                    activity.SetTag("url.full", url);
+                }
+            };
+        }));
     builder.Services.AddHttpContextAccessor();
     builder.Services.AddDbContext<HouseholdDbContext>((services, options) => options.UseNpgsql(
         services.GetRequiredService<IConfiguration>().GetConnectionString("Household")));
@@ -52,6 +63,7 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
     builder.Services.AddScoped<ItemTypeStore>();
     builder.Services.AddSingleton(TimeProvider.System);
     builder.Services.AddHouseholdAuth();
+    builder.Services.AddGmailProof();
     builder.Services.AddRazorPages();
     builder.Services.AddScoped<IEventExtractor, OpenRouterEventExtractor>();
     builder.Services.AddHttpClient(OpenRouterEventExtractor.ClientName, client => client.Timeout = TimeSpan.FromSeconds(90))
@@ -106,6 +118,7 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
     app.MapStaticAssets().AllowAnonymous();
     app.MapGet("/health", () => Results.Text("OK")).AllowAnonymous();
     app.MapSignOut();
+    app.MapGmailProof();
     app.MapRazorPages();
     app.MapGet("/sources/{id:guid}", async (Guid id, SourceStore store, HttpContext context, CancellationToken cancellationToken) =>
     {
