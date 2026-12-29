@@ -170,8 +170,8 @@ public sealed class ItemDeletionTests : IAsyncLifetime
     {
         foreach (var (section, heading) in new[]
         {
-            ("untyped-label", title), ("week-label", $"{title}: spotkanie"),
-            ("month-label", $"{title}: spotkanie"), ("payments-label", $"{title}: wpłata"),
+            ("untyped-label", title), ("month-label", $"{title}: spotkanie"),
+            ("payments-label", $"{title}: wpłata"),
         })
         {
             var card = Assert.Single(Regex.Matches(home, $"<section[^>]*aria-labelledby=\"{section}\"[^>]*>(.*?)</section>",

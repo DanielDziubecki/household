@@ -147,11 +147,9 @@ a { color: inherit; text-underline-offset: 0.2em; }
   font-weight: var(--font-weight-medium);
 }
 
-/* Layout. Phone: seven days, month, payments, intake. Desktop: calendar left, payments and intake right. */
+/* Layout. Phone: calendar, payments, intake. Desktop: calendar left, payments and intake right. */
 .home { display: flex; flex-direction: column; }
 .events, .side { display: contents; }
-.week { order: 1; z-index: 2; }
-.month { order: 3; z-index: 1; }
 .intake { order: 5; margin-top: var(--space-l); scroll-margin-top: var(--space-l); }
 
 /* Intake: one tinted box holds the note field and the file area. */

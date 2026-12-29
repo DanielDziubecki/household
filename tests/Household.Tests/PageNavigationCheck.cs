@@ -112,7 +112,7 @@ internal static class PageNavigationCheck
             store.Sources.Add(source);
             store.Entry(source).Property(item => item.Status).CurrentValue = SourceStatus.Succeeded;
             store.Items.Add(ItemFacts.From(source.Id, new ExtractedItem(types[i % types.Length], null, title, "Wymyślone podsumowanie.", ["Ola Próbna"], [], [], [], [])));
-            // The first two are in the next seven days; the others fill December, January and the payments card.
+            // The first two are among the first events listed; the others fill December, January and the payments card.
             if (i < 40)
             {
                 store.Events.Add(new CalendarEvent(Guid.NewGuid(), source.Id, title, today.AddDays(i < 2 ? i + 1 : i - 15), new TimeOnly(17, 0), null));
@@ -175,17 +175,17 @@ internal static class PageNavigationCheck
         await page.GetByRole(AriaRole.Radio, new() { Name = dark ? "Ciemny" : "Jasny" }).CheckAsync();
         await page.EvaluateAsync(MarkDocument);
         var list = new Uri(home, "/items");
-        var file = new Uri(home, Assert.IsType<string>(await WeekLink(page, "Szczegóły", FileTitle).GetAttributeAsync("href")));
-        var noteItem = new Uri(home, Assert.IsType<string>(await WeekLink(page, "Szczegóły", NoteTitle).GetAttributeAsync("href")));
-        var note = new Uri(home, Assert.IsType<string>(await WeekLink(page, "Pokaż źródło", NoteTitle).GetAttributeAsync("href")));
+        var file = new Uri(home, Assert.IsType<string>(await EventLink(page, "Szczegóły", FileTitle).GetAttributeAsync("href")));
+        var noteItem = new Uri(home, Assert.IsType<string>(await EventLink(page, "Szczegóły", NoteTitle).GetAttributeAsync("href")));
+        var note = new Uri(home, Assert.IsType<string>(await EventLink(page, "Pokaż źródło", NoteTitle).GetAttributeAsync("href")));
         var edit = new Uri(noteItem.AbsoluteUri + "/edit");
         var delete = new Uri(noteItem.AbsoluteUri + "/delete");
 
         await ToAsync("Home → Zapisane", Link("Zapisane"), list, "Zapisane", "Zapisane");
         await ToAsync("Zapisane → Home (Dzisiaj)", Link("Dzisiaj"), home, "Dzisiaj", "Dzisiaj");
-        await ToAsync("Home → details (Szczegóły)", WeekLink(page, "Szczegóły", FileTitle), file, FileTitle, FileTitle);
+        await ToAsync("Home → details (Szczegóły)", EventLink(page, "Szczegóły", FileTitle), file, FileTitle, FileTitle);
         await ToAsync("Details → Home (Dzisiaj)", Link("Dzisiaj"), home, "Dzisiaj", "Dzisiaj");
-        await ToAsync("Home → note", WeekLink(page, "Pokaż źródło", NoteTitle), note, "Notatka", "Notatka");
+        await ToAsync("Home → note", EventLink(page, "Pokaż źródło", NoteTitle), note, "Notatka", "Notatka");
         await ToAsync("Note → Home (Wróć do kalendarza)", Link("Wróć do kalendarza"), home, "Dzisiaj", "Dzisiaj");
         await ToAsync("Home → Zapisane", Link("Zapisane"), list, "Zapisane", "Zapisane");
         await ToAsync("Zapisane → details", Link(NoteTitle), noteItem, NoteTitle, NoteTitle);
@@ -213,8 +213,8 @@ internal static class PageNavigationCheck
         }
     }
 
-    private static ILocator WeekLink(IPage page, string label, string title) =>
-        page.Locator(".week a").Filter(new() { HasText = $"{label}: {title}" });
+    private static ILocator EventLink(IPage page, string label, string title) =>
+        page.Locator("#month a").Filter(new() { HasText = $"{label}: {title}" });
 
     internal static string Title(string page) => $"{page} – Household";
 
@@ -370,7 +370,7 @@ internal static class PageNavigationCheck
         await page.EvaluateAsync(MarkDocument);
         var draft = page.GetByLabel("Wpisz notatkę");
         await draft.FillAsync("Szkic przy kalendarzu");
-        await page.EvaluateAsync("() => window.besideMonth = ['#week', '#payments', '#note'].map(selector => document.querySelector(selector))");
+        await page.EvaluateAsync("() => window.besideMonth = ['#payments', '#note'].map(selector => document.querySelector(selector))");
         var selected = page.Locator("#month .selected");
         var label = page.Locator("#month-label");
         var today = page.Locator("#month [data-direction=today]");
@@ -408,6 +408,8 @@ internal static class PageNavigationCheck
 
         async Task PickAsync(ILocator control, string url, string month, string? day, string status)
         {
+            // The month is at the top of the page, so focus alone doesn't scroll.
+            await ScrollToAsync(page, 64);
             await control.FocusAsync();
             var scroll = await HomeBrowserCheck.ScrollAsync(page);
             Assert.True(scroll > 0);
@@ -476,7 +478,7 @@ internal static class PageNavigationCheck
 
         // Opened from Home, the same kind of item has no list to return to.
         await page.GotoAsync(home.AbsoluteUri);
-        await WeekLink(page, "Szczegóły", FileTitle).ClickAsync();
+        await EventLink(page, "Szczegóły", FileTitle).ClickAsync();
         await Link("Usuń").ClickAsync();
         await ExpectReturnAsync("null");
         await page.GotoAsync(confirmation);
@@ -529,7 +531,7 @@ internal static class PageNavigationCheck
             }
         }
 
-        await WeekLink(page, "Szczegóły", FileTitle).ClickAsync();
+        await EventLink(page, "Szczegóły", FileTitle).ClickAsync();
         await page.GetByRole(AriaRole.Link, new() { Name = "Popraw dane", Exact = true }).ClickAsync();
         var source = await page.Context.RunAndWaitForPageAsync(() =>
             page.GetByRole(AriaRole.Link, new() { Name = "Pokaż źródło w nowej karcie" }).ClickAsync());
@@ -565,7 +567,7 @@ internal static class PageNavigationCheck
                 await Assertions.Expect(page.Locator(".notice[role=alert]")).ToContainTextAsync("Wybierz plik albo notatkę");
                 await Assertions.Expect(note).ToHaveValueAsync("Notatka do zachowania");
 
-                await WeekLink(page, "Szczegóły", FileTitle).ClickAsync();
+                await EventLink(page, "Szczegóły", FileTitle).ClickAsync();
                 await Link("Popraw dane").ClickAsync();
                 var rows = page.Locator("[data-draft=event] [data-row]");
                 await Assertions.Expect(rows).ToHaveCountAsync(1);
@@ -680,7 +682,7 @@ internal static class PageNavigationCheck
             await Assertions.Expect(page.Locator("#item-title")).ToBeVisibleAsync();
         }
         await Link("Dzisiaj").ClickAsync();
-        await WeekLink(page, "Pokaż źródło", NoteTitle).ClickAsync();
+        await EventLink(page, "Pokaż źródło", NoteTitle).ClickAsync();
         await Assertions.Expect(page.Locator(".note-text")).ToContainTextAsync(NoteTitle);
         await Link("Wróć do kalendarza").ClickAsync();
         var month = page.Locator("#month-label");
