@@ -37,6 +37,7 @@
 }
 .month-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-s);
@@ -54,7 +55,7 @@
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-regular);
 }
-.month-nav { display: flex; flex: none; gap: var(--space-s); }
+.month-nav { display: flex; flex: none; gap: var(--space-s); margin-left: auto; }
 .month-nav a {
   display: grid;
   place-items: center;
@@ -62,6 +63,14 @@
   height: var(--space-touch);
   border-radius: var(--radius-pill);
   background: var(--color-white);
+}
+.month-nav .to-today {
+  width: auto;
+  min-width: var(--space-touch);
+  padding: 0 calc(var(--space-s) + var(--space-xs));
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
 }
 .month-nav a:hover { background: var(--color-ink); color: var(--color-white); }
 .month-nav .icon { width: var(--space-l); height: var(--space-l); }
@@ -93,19 +102,30 @@
   border-radius: var(--radius-pill);
   text-decoration: none;
 }
-.days a { font-weight: var(--font-weight-semibold); }
-.days a::after {
+/* Three marks, three shapes, and one day can have all of them: dot = has events, ring = selected, filled circle = today.
+   Keep this order: today's fill must win over the selected day's. */
+.days .has-events { font-weight: var(--font-weight-semibold); }
+.days .has-events::after {
   content: "";
   position: absolute;
-  bottom: var(--space-xs);
+  bottom: var(--space-s);
   width: var(--space-xs);
   height: var(--space-xs);
   border-radius: var(--radius-pill);
   background: currentColor;
 }
-.days a:hover { background: var(--color-white); color: var(--color-ink); }
-.days a:focus-visible { outline-offset: 0; }
+.days .selected { background: var(--color-white); }
+.days .selected::before {
+  content: "";
+  position: absolute;
+  inset: var(--space-xs);
+  border: 2px solid currentColor;
+  border-radius: var(--radius-pill);
+}
 .days [aria-current] { background: var(--color-ink); color: var(--color-white); }
+.days a:hover { background: var(--color-white); color: var(--color-ink); }
+/* Focus stays outside the circle and the selection ring inside it, so they never merge. */
+.days a:focus-visible { z-index: 1; outline-offset: 0; }
 
 /* The seven-day window as one band. It rounds where it starts, ends or meets the edge. */
 .days .soon { background-color: var(--color-tint); }
