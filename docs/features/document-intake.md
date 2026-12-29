@@ -7,7 +7,7 @@ Item detail shows saved rows, extracted facts and uncertainty reasons and lets D
 ## How to get there
 - `src/Household.Web/Pages/Index.cshtml(.cs)`: intake, notices, and the ordered calendar event/source read.
   `Note.cshtml(.cs)` shows saved notes without interpreting markup.
-- `src/Household.Web/Calendar/HomeCalendar.cs` and `Pages/_HomeCalendar.cshtml`: the Warsaw seven-day window, browsable month grid, and paged timeline from the selected day; `wwwroot/`: calendar styles, design tokens, and browser-local theme.
+- `src/Household.Web/Calendar/HomeCalendar.cs` and `Pages/_HomeCalendar.cshtml`: one card with the browsable Warsaw month grid above the paged timeline from the selected day; `wwwroot/`: calendar styles, design tokens, and browser-local theme.
 - `src/Household.Web/Pages/_UpcomingPayments.cshtml` and `wwwroot/payments.css`: the payments card.
   `IndexModel` loads it for every Home render and handles `Cofnij` on Home.
   A native paid mark shows its confirmation once after the redirect; an in-place confirmation stays on the current document across month changes and unpaid-list refreshes.
@@ -30,7 +30,7 @@ Item detail shows saved rows, extracted facts and uncertainty reasons and lets D
 ## Keep in mind
 - Save the original first and anchor relative dates to the saved instant in Europe/Warsaw.
   Draft changes apply in one save; the original stays unchanged, and manual rows on unread items do not change reading status.
-  Both calendar lists link dated events to item details even without extracted facts; undated events stay on the item.
+  The timeline links dated events to item details even without extracted facts; undated events stay on the item.
   A paid mark survives unless its date, amount or currency changes.
 - Only Daniel's approval adds a type; a suggestion is stored apart and never sent to the model.
   Typed and "Typ odrzucony" items stay out of the card.
