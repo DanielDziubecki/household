@@ -1,0 +1,34 @@
+/* Only for app-icon.html, which presents the icon and the notification text. Not part of the app. */
+.preview { display: grid; gap: var(--space-l); align-items: start; }
+.preview > * { min-width: 0; }
+.preview .card > p { margin-top: var(--space-s); color: var(--color-ink-soft); }
+.preview img { display: block; width: 100%; height: auto; }
+
+.sizes { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-l); margin-top: var(--space-l); }
+.sizes figure { margin: 0; }
+.sizes figcaption { margin-top: var(--space-s); font-size: var(--font-size-small); text-align: center; }
+.size-large { width: calc(var(--space-date) * 1.75); }
+.size-phone { width: calc(var(--space-touch) * 1.5); }
+.size-large img { border-radius: var(--radius-card); }
+.size-phone img { border-radius: var(--radius-control); }
+.size-phone.round img { border-radius: var(--radius-pill); }
+
+.alert {
+  display: flex;
+  align-items: center;
+  gap: var(--space-m);
+  margin-top: var(--space-l);
+  padding: var(--space-m);
+  border-radius: var(--radius-control);
+  background: var(--color-white);
+  box-shadow: var(--shadow-soft);
+}
+.alert .alert-icon { flex: none; width: var(--space-touch); }
+.alert img { border-radius: calc(var(--radius-control) / 2); }
+.alert strong { display: block; font-weight: var(--font-weight-semibold); }
+.alert div p { color: var(--color-ink-soft); font-size: var(--font-size-small); }
+
+@media (min-width: 60rem) {
+  .preview { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .preview .card { padding: var(--space-xl); }
+}
