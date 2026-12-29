@@ -1,0 +1,48 @@
+@inject IConfiguration Configuration
+@* home.js reads the state of this browser and shows the template with that name. Only the public push key belongs here. *@
+<section class="card notify" id="notifications" data-state="checking" data-public-key="@Configuration["Push:PublicKey"]" aria-labelledby="notify-label">
+  <div>
+    <h2 class="card-title" id="notify-label">Powiadomienia</h2>
+    <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0"/></svg></span>Sprawdzam…</p>
+    <p class="notify-about">Sprawdzam, czy ta przeglądarka ma włączone powiadomienia.</p>
+  </div>
+  <form method="post" action="/push/subscriptions" hidden>
+    @Html.AntiForgeryToken()
+    <button class="button" type="submit"><span></span></button>
+  </form>
+  <template data-notify="off" data-button="Włącz powiadomienia" data-busy="Włączam…" data-button-class="button-main">
+    <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0"/></svg></span>Wyłączone</p>
+    <p class="notify-about">Włącz, a damy znać, gdy we wspólnym kalendarzu pojawi się coś nowego. Powiadomienie nie pokazuje szczegółów.</p>
+    <p class="notify-scope">Dotyczy tylko tej przeglądarki.</p>
+  </template>
+  <template data-notify="on" data-button="Wyłącz powiadomienia" data-busy="Wyłączam…" data-button-class="button-quiet">
+    <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0"/></svg></span>Włączone</p>
+    <p class="notify-about">Damy znać, gdy we wspólnym kalendarzu pojawi się coś nowego. Powiadomienie nie pokazuje szczegółów.</p>
+    <p class="notify-scope">Dotyczy tylko tej przeglądarki. Na innych urządzeniach włączasz je osobno.</p>
+  </template>
+  <template data-notify="unknown" data-button="Sprawdź ponownie" data-busy="Sprawdzam…" data-button-class="button-quiet">
+    <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0"/></svg></span>Nie sprawdzono</p>
+    <p class="notify-about">Nie wiemy, czy ta przeglądarka ma włączone powiadomienia.</p>
+  </template>
+  <template data-notify="blocked">
+    <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0M4 3l16 18"/></svg></span>Zablokowane</p>
+    <p class="notify-about">Ta przeglądarka nie pozwala Household na powiadomienia. Zezwól na nie w ustawieniach przeglądarki lub telefonu, a potem wróć tutaj.</p>
+  </template>
+  <template data-notify="install">
+    <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 8v6M9 11h6"/></svg></span>Potrzebna aplikacja</p>
+    <p class="notify-about">Na iPhonie i iPadzie powiadomienia działają tylko w Household otwartym z ekranu początkowego.</p>
+    <ol class="steps">
+      <li><p>Stuknij <strong>Udostępnij</strong> <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8.5 6.5 12 3l3.5 3.5M8 10H6v11h12V10h-2"/></svg> w przeglądarce.</p></li>
+      <li><p>Wybierz <strong>Do ekranu początkowego</strong>.</p></li>
+      <li><p>Otwórz Household z nowej ikony i włącz powiadomienia w tym samym miejscu.</p></li>
+    </ol>
+  </template>
+  <template data-notify="unsupported">
+    <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0M4 3l16 18"/></svg></span>Niedostępne</p>
+    <p class="notify-about">Ta przeglądarka nie obsługuje powiadomień. Otwórz Household w innej, na przykład w aktualnym Chrome, Edge lub Firefoksie.</p>
+  </template>
+  <template data-notify="not-configured">
+    <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0M4 3l16 18"/></svg></span>Jeszcze niedostępne</p>
+    <p class="notify-about">Powiadomienia w Household nie są jeszcze skonfigurowane. Reszta aplikacji działa jak zwykle.</p>
+  </template>
+</section>

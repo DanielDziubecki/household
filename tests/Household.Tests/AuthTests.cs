@@ -170,11 +170,171 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         using var browser = new Browser(app);
 
         Assert.Contains("<h1>Zaloguj się</h1>", await browser.ReadAsync("/sign-in"), StringComparison.Ordinal);
-        foreach (var asset in new[] { "/tokens.css", "/home.css", "/sign-in.css", "/home.js", "/google-g.svg" })
+        foreach (var asset in new[] { "/tokens.css", "/home.css", "/sign-in.css", "/home.js", "/google-g.svg",
+            "/notify.css", "/notification-worker.js", "/household-192.png", "/household-512.png" })
         {
             Assert.NotEmpty(await browser.ReadAsync(asset));
         }
         Assert.Equal("OK", await browser.ReadAsync("/health"));
+    }
+
+    [Fact]
+    public async Task AnonymousManifestNamesHouseholdItsIconsAndHome()
+    {
+        using var app = CreateHost(new FakeGoogle());
+        using var browser = new Browser(app);
+
+        using var manifest = JsonDocument.Parse(await browser.ReadAsync("/manifest.webmanifest"));
+
+        Assert.Equal("Household", manifest.RootElement.GetProperty("name").GetString());
+        Assert.Equal("Household", manifest.RootElement.GetProperty("short_name").GetString());
+        Assert.Equal("/", manifest.RootElement.GetProperty("start_url").GetString());
+        Assert.Equal("standalone", manifest.RootElement.GetProperty("display").GetString());
+        Assert.Equal(["/household-192.png", "/household-512.png"],
+            manifest.RootElement.GetProperty("icons").EnumerateArray().Select(icon => icon.GetProperty("src").GetString()));
+        await AssertSignInRequiredAsync(browser);
+    }
+
+    [Fact]
+    public async Task HomeRendersOnlyThePublicPushKey()
+    {
+        const string publicValue = "invented-public-value";
+        const string privateValue = "invented-private-value";
+        using var app = CreateHost(new FakeGoogle(), settings: new() { ["Push:PublicKey"] = publicValue, ["Push:PrivateKey"] = privateValue });
+        using var browser = new Browser(app);
+        using var signedIn = await browser.SignInAsync();
+
+        var home = await browser.ReadAsync("/");
+
+        Assert.Contains($"data-public-key=\"{publicValue}\"", home, StringComparison.Ordinal);
+        Assert.DoesNotContain(privateValue, home, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SignedInAccountRegistersEachBrowserOnceAndRemovesOnlyTheChosenOne()
+    {
+        using var app = CreateHost(new FakeGoogle());
+        using var browser = new Browser(app);
+        using var signedIn = await browser.SignInAsync();
+        var token = await PushTokenAsync(browser);
+        var phone = PushEndpoint();
+        var laptop = PushEndpoint();
+
+        Assert.Equal((HttpStatusCode.OK, """{"registered":false}"""), await PushAsync(browser, token, "status", phone));
+        foreach (var endpoint in new[] { phone, laptop, phone })
+        {
+            Assert.Equal((HttpStatusCode.OK, """{"registered":true}"""), await PushAsync(browser, token, "enable", endpoint));
+        }
+        Assert.Single(await RegistrationsAsync(phone));
+        Assert.Equal((HttpStatusCode.OK, """{"registered":true}"""), await PushAsync(browser, token, "status", phone));
+        var home = await browser.ReadAsync("/");
+        foreach (var stored in new[] { phone, laptop, P256dh, AuthValue })
+        {
+            Assert.DoesNotContain(stored, home, StringComparison.Ordinal);
+        }
+
+        Assert.Equal((HttpStatusCode.OK, """{"registered":false}"""), await PushAsync(browser, token, "disable", phone));
+
+        Assert.Empty(await RegistrationsAsync(phone));
+        Assert.Equal((HttpStatusCode.OK, """{"registered":false}"""), await PushAsync(browser, token, "status", phone));
+        Assert.Equal((HttpStatusCode.OK, """{"registered":true}"""), await PushAsync(browser, token, "status", laptop));
+    }
+
+    [Fact]
+    public async Task SubscriptionRequestWithoutASessionTokenOrValidDataChangesNothing()
+    {
+        using var app = CreateHost(new FakeGoogle());
+        using var anonymous = new Browser(app);
+        var endpoint = PushEndpoint();
+        using var redirected = await anonymous.PostAsync("/push/subscriptions", PushFields("unused", "enable", endpoint));
+        Assert.Equal(HttpStatusCode.Redirect, redirected.StatusCode);
+        Assert.Equal("/sign-in", LocationOf(redirected));
+        Assert.Empty(await redirected.Content.ReadAsStringAsync(Ct));
+
+        using var browser = new Browser(app);
+        using var signedIn = await browser.SignInAsync();
+        var token = await PushTokenAsync(browser);
+        var kept = PushEndpoint();
+        await PushAsync(browser, token, "enable", kept);
+        var before = Assert.Single(await RegistrationsAsync(kept));
+
+        foreach (var changes in new Dictionary<string, string?>[]
+        {
+            new() { ["__RequestVerificationToken"] = null },
+            new() { ["__RequestVerificationToken"] = "forged" },
+            new() { ["operation"] = null },
+            new() { ["operation"] = "transfer" },
+            new() { ["endpoint"] = null },
+            new() { ["endpoint"] = "not-an-address" },
+            new() { ["endpoint"] = endpoint.Replace("https:", "http:", StringComparison.Ordinal) },
+            new() { ["endpoint"] = endpoint + new string('a', 2048) },
+            new() { ["p256dh"] = null },
+            new() { ["p256dh"] = AuthValue },
+            new() { ["auth"] = null },
+            new() { ["auth"] = "*not base64*" },
+            // The right number of characters, but not 65 and 16 bytes of unpadded base64url.
+            new() { ["p256dh"] = P256dh[..^4] + "    " },
+            new() { ["p256dh"] = P256dh[..^1] + "=" },
+            new() { ["auth"] = AuthValue[..^4] + "    " },
+            new() { ["auth"] = AuthValue[..^2] + "==" },
+            // The right length, but not an uncompressed point.
+            new() { ["p256dh"] = Base64Url(65, 7, first: 5) },
+        })
+        {
+            var fields = PushFields(token, "enable", endpoint);
+            foreach (var (name, value) in changes)
+            {
+                fields.Remove(name);
+                if (value is not null)
+                {
+                    fields[name] = value;
+                }
+            }
+            using var refused = await browser.PostAsync("/push/subscriptions", fields);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Empty(await refused.Content.ReadAsStringAsync(Ct));
+        }
+        foreach (var forged in new[] { "", "forged" })
+        {
+            Assert.Equal((HttpStatusCode.BadRequest, ""), await PushAsync(browser, forged, "disable", kept));
+        }
+
+        Assert.Empty(await RegistrationsAsync(endpoint));
+        Assert.Equal(before, Assert.Single(await RegistrationsAsync(kept)));
+    }
+
+    [Fact]
+    public async Task AnotherAccountCannotSeeTakeOverOrRemoveARegistration()
+    {
+        var google = new FakeGoogle();
+        using var app = CreateHost(google, $"{IntakeHost.AllowedEmail},{SecondEmail}");
+        using var owner = new Browser(app);
+        using var second = new Browser(app);
+        google.Answer("push-owner-subject", IntakeHost.AllowedEmail, true);
+        using var ownerIn = await owner.SignInAsync();
+        google.Answer("push-second-subject", SecondEmail, true);
+        using var secondIn = await second.SignInAsync();
+        var owned = PushEndpoint();
+        await PushAsync(owner, await PushTokenAsync(owner), "enable", owned);
+        var before = Assert.Single(await RegistrationsAsync(owned));
+        Assert.Equal("google:push-owner-subject", before.AccountKey);
+        var token = await PushTokenAsync(second);
+        var claimed = new Dictionary<string, string> { ["accountKey"] = before.AccountKey, ["AccountKey"] = before.AccountKey };
+
+        foreach (var operation in new[] { "status", "disable" })
+        {
+            var foreign = await PushAsync(second, token, operation, owned, claimed);
+            Assert.Equal(await PushAsync(second, token, operation, PushEndpoint(), claimed), foreign);
+            Assert.Equal((HttpStatusCode.OK, """{"registered":false}"""), foreign);
+        }
+        var otherKey = Base64Url(65, 9, first: 4);
+        Assert.Equal((HttpStatusCode.Conflict, ""), await PushAsync(second, token, "enable", owned, new(claimed) { ["p256dh"] = otherKey }));
+        Assert.Equal(before, Assert.Single(await RegistrationsAsync(owned)));
+
+        var own = PushEndpoint();
+        Assert.Equal((HttpStatusCode.OK, """{"registered":true}"""), await PushAsync(second, token, "enable", own, claimed));
+        Assert.Equal("google:push-second-subject", Assert.Single(await RegistrationsAsync(own)).AccountKey);
+        Assert.Equal((HttpStatusCode.OK, """{"registered":true}"""), await PushAsync(owner, await PushTokenAsync(owner), "status", owned));
     }
 
     [Fact]
@@ -357,12 +517,56 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         }
     }
 
-    private IntakeHost CreateHost(FakeGoogle google, string allowedEmails = IntakeHost.AllowedEmail, Action<IServiceCollection>? services = null) =>
+    private IntakeHost CreateHost(FakeGoogle google, string allowedEmails = IntakeHost.AllowedEmail, Action<IServiceCollection>? services = null,
+        Dictionary<string, string?>? settings = null) =>
         new(postgres.ConnectionString, collection =>
         {
             collection.Configure<GoogleOptions>(GoogleDefaults.AuthenticationScheme, options => options.BackchannelHttpHandler = google);
             services?.Invoke(collection);
-        }, new Dictionary<string, string?> { [AllowlistKey] = allowedEmails }, realSignIn: true);
+        }, new Dictionary<string, string?>(settings ?? []) { [AllowlistKey] = allowedEmails }, realSignIn: true);
+
+    private static string P256dh => Base64Url(65, 7, first: 4);
+
+    private static string AuthValue => Base64Url(16, 5);
+
+    private static string Base64Url(int length, byte fill, byte? first = null)
+    {
+        var bytes = Enumerable.Repeat(fill, length).ToArray();
+        bytes[0] = first ?? fill;
+        return WebEncoders.Base64UrlEncode(bytes);
+    }
+
+    private static string PushEndpoint() => $"https://push.example.test/{Guid.NewGuid():N}";
+
+    private static Dictionary<string, string> PushFields(string token, string operation, string endpoint) => new()
+    {
+        ["__RequestVerificationToken"] = token,
+        ["operation"] = operation,
+        ["endpoint"] = endpoint,
+        ["p256dh"] = P256dh,
+        ["auth"] = AuthValue,
+    };
+
+    private static async Task<string> PushTokenAsync(Browser browser) =>
+        SignOutForm().Match(await browser.ReadAsync("/")).Groups[1].Value;
+
+    private static async Task<(HttpStatusCode Status, string Body)> PushAsync(Browser browser, string token, string operation, string endpoint,
+        Dictionary<string, string>? changes = null)
+    {
+        var fields = PushFields(token, operation, endpoint);
+        foreach (var (name, value) in changes ?? [])
+        {
+            fields[name] = value;
+        }
+        using var response = await browser.PostAsync("/push/subscriptions", fields);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
+    }
+
+    private async Task<PushSubscription[]> RegistrationsAsync(string endpoint)
+    {
+        await using var database = new HouseholdDbContext(new DbContextOptionsBuilder<HouseholdDbContext>().UseNpgsql(postgres.ConnectionString).Options);
+        return await database.PushSubscriptions.AsNoTracking().Where(row => row.Endpoint == endpoint).ToArrayAsync(Ct);
+    }
 
     private static async Task AssertSignInRequiredAsync(Browser browser)
     {

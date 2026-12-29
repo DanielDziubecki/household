@@ -26,6 +26,7 @@
     <link rel="stylesheet" href="~/gmail-proof.css">
 }
 <link rel="stylesheet" href="~/intake.css">
+<link rel="stylesheet" href="~/notify.css">
 <partial name="_PageScripts" />
 </head>
 <body data-household-page>
@@ -45,6 +46,7 @@
       <nav class="jumps" aria-label="Na tej stronie">
         <a class="jump jump-payments" href="#payments">Płatności</a>
         <a class="jump" href="#intake">Dodaj</a>
+        <a class="jump jump-bell" href="#notifications"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0"/></svg><span class="vh">Powiadomienia</span></a>
       </nav>
       <form class="sign-out" method="post" action="/sign-out">
         @Html.AntiForgeryToken()
@@ -122,6 +124,7 @@
         }
       </div>
     </div>
+    <partial name="_Notifications" />
   </main>
 </div>
 </body>
