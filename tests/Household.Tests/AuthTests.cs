@@ -149,10 +149,10 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         {
             using var response = await browser.GetAsync(path);
             Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-            Assert.Equal("/sign-in", LocationOf(response));
+            Assert.Equal(path == $"/items/{saved.Id}" ? $"/sign-in?destination=%2Fitems%2F{saved.Id}" : "/sign-in", LocationOf(response));
             Assert.Empty(await response.Content.ReadAsStringAsync(Ct));
         }
-        foreach (var path in new[] { "/", $"/?handler=Pick&id={saved.Id}", $"/items/{saved.Id}/edit", $"/items/{saved.Id}/delete", "/sign-out" })
+        foreach (var path in new[] { "/", $"/?handler=Pick&id={saved.Id}", $"/items/{saved.Id}", $"/items/{saved.Id}/edit", $"/items/{saved.Id}/delete", "/sign-out" })
         {
             using var response = await browser.PostAsync(path, new() { ["note"] = "Nieproszona notatka" });
             Assert.Equal("/sign-in", LocationOf(response));
@@ -161,6 +161,49 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal(0, extractor.Calls);
         Assert.Equal(sourcesBefore, await database.Sources.IgnoreQueryFilters().CountAsync(Ct));
         Assert.Equal(note, await database.Sources.IgnoreQueryFilters().Where(source => source.Id == saved.Id).Select(source => source.Note).SingleAsync(Ct));
+    }
+
+    [Fact]
+    public async Task AProtectedItemOpensAfterGoogleSignInAndDirectlyWithASession()
+    {
+        using var app = CreateHost(new FakeGoogle());
+        using var browser = new Browser(app);
+        var id = Guid.NewGuid();
+        using var scope = app.Services.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
+        database.Sources.Add(new StoredSource { Id = id, Note = "Invented item", IntakeAt = DateTimeOffset.UtcNow });
+        await database.SaveChangesAsync(Ct);
+
+        var itemPath = $"/items/{id:D}";
+        using var refused = await browser.GetAsync(itemPath);
+        using var signedIn = await browser.SignInAsync(signInPath: LocationOf(refused));
+
+        Assert.Equal(itemPath, LocationOf(signedIn));
+        Assert.Contains("Bez tytułu", await browser.ReadAsync(itemPath), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("https://example.test/items/576cf492-1db2-41bb-858e-eb1163b01fec")]
+    [InlineData("//example.test")]
+    [InlineData("\\\\example.test")]
+    [InlineData("%2f%2fexample.test")]
+    [InlineData("%2fitems%2f576cf492-1db2-41bb-858e-eb1163b01fec")]
+    [InlineData("/items/576cf492-1db2-41bb-858e-eb1163b01fec\\\\edit")]
+    [InlineData("/items/576cf492-1db2-41bb-858e-eb1163b01fec/edit")]
+    [InlineData("/items/576cf492-1db2-41bb-858e-eb1163b01fec?handler=Share")]
+    [InlineData("/sources/576cf492-1db2-41bb-858e-eb1163b01fec")]
+    public async Task AnInvalidQueryOrPostedDestinationFallsBackToHome(string destination)
+    {
+        using var app = CreateHost(new FakeGoogle());
+        using var queryBrowser = new Browser(app);
+        var signInPath = QueryHelpers.AddQueryString("/sign-in", "destination", destination);
+        Assert.DoesNotContain("name=\"destination\"", await queryBrowser.ReadAsync(signInPath), StringComparison.Ordinal);
+        using var fromQuery = await queryBrowser.SignInAsync(signInPath: signInPath);
+        Assert.Equal("/", LocationOf(fromQuery));
+
+        using var formBrowser = new Browser(app);
+        using var fromForm = await formBrowser.SignInAsync(postedDestination: destination);
+        Assert.Equal("/", LocationOf(fromForm));
     }
 
     [Fact]
@@ -626,13 +669,22 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
             return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
         }
 
-        public async Task<HttpResponseMessage> StartSignInAsync() =>
-            await PostAsync("/sign-in", new() { ["__RequestVerificationToken"] = RequestToken().Match(await ReadAsync("/sign-in")).Groups[1].Value });
+        public async Task<HttpResponseMessage> StartSignInAsync(string path = "/sign-in", string? postedDestination = null)
+        {
+            var page = await ReadAsync(path);
+            var form = new Dictionary<string, string> { ["__RequestVerificationToken"] = RequestToken().Match(page).Groups[1].Value };
+            var field = Regex.Match(page, "name=\"destination\" value=\"([^\"]+)\"");
+            if ((postedDestination ?? (field.Success ? field.Groups[1].Value : null)) is { } destination)
+            {
+                form.Add("destination", destination);
+            }
+            return await PostAsync("/sign-in", form);
+        }
 
         /// <summary>Starts sign-in and returns the app's answer to Google's redirect back.</summary>
-        public async Task<HttpResponseMessage> SignInAsync(Func<string, string>? callback = null)
+        public async Task<HttpResponseMessage> SignInAsync(Func<string, string>? callback = null, string signInPath = "/sign-in", string? postedDestination = null)
         {
-            using var challenge = await StartSignInAsync();
+            using var challenge = await StartSignInAsync(signInPath, postedDestination);
             var state = Uri.EscapeDataString(QueryHelpers.ParseQuery(new Uri(LocationOf(challenge)).Query)["state"].ToString());
             return await GetAsync("/signin-google?" + (callback?.Invoke(state) ?? $"code=invented&state={state}"));
         }

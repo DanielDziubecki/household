@@ -16,10 +16,9 @@
       const response = await fetch(url, { mode: 'same-origin', cache: 'no-store',
         headers: { [header]: target }, ...options, signal: request.signal });
       request.signal.throwIfAborted();
-      const signIn = new URL('/sign-in', location.origin).href;
-      if (response.redirected && response.url === signIn) {
+      if (response.redirected && new URL(response.url).pathname === '/sign-in') {
         // Navigate with a GET, not a retry of the original request (which may be a POST).
-        location.assign(signIn);
+        location.assign(response.url);
         return null;
       }
       return { ok: response.ok, redirected: response.redirected, url: response.url, page: parser.parseFromString(await response.text(), 'text/html') };
