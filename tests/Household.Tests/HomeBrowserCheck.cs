@@ -411,15 +411,19 @@ internal static class HomeBrowserCheck
         var home = Assert.IsType<Uri>(client.BaseAddress);
         var signIn = new Uri(home, "/sign-in").AbsoluteUri;
         await page.GotoAsync(signIn);
-        async Task SignInAsync()
+        async Task SignInAsync(string expectedPath = "/")
         {
             var form = page.APIRequest.CreateFormData();
             form.Set("__RequestVerificationToken", await page.Locator("input[name=__RequestVerificationToken]").InputValueAsync());
+            if (expectedPath != "/")
+            {
+                form.Set("destination", await page.Locator("input[name=destination]").InputValueAsync());
+            }
             var challenge = await page.APIRequest.PostAsync(signIn, new() { Form = form, MaxRedirects = 0 });
             Assert.Equal(302, challenge.Status);
             var state = QueryHelpers.ParseQuery(new Uri(challenge.Headers["location"]).Query)["state"].ToString();
             await page.GotoAsync(new Uri(home, $"/signin-google?code=invented&state={Uri.EscapeDataString(state)}").AbsoluteUri);
-            await Assertions.Expect(page).ToHaveURLAsync(home.AbsoluteUri);
+            await Assertions.Expect(page).ToHaveURLAsync(new Uri(home, expectedPath).AbsoluteUri);
         }
         var google = page.GetByRole(AriaRole.Button, new() { Name = "Zaloguj się przez Google" });
         var pay = page.Locator("#payments").GetByRole(AriaRole.Button, new() { Name = "Oznacz jako zapłacone" });
@@ -446,6 +450,33 @@ internal static class HomeBrowserCheck
 
         await Assertions.Expect(pay).ToHaveCountAsync(unpaid);
         Assert.False(Assert.Single(posts).IsNavigationRequest);
+
+        await page.GetByRole(AriaRole.Link, new() { Name = "Zapisane" }).ClickAsync();
+        var item = page.Locator("main a[href^='/items/']").First;
+        var path = Assert.IsType<string>(await item.GetAttributeAsync("href"));
+        var itemUrl = new Uri(home, path).AbsoluteUri;
+        var reads = new ConcurrentQueue<IRequest>();
+        void RecordItemRequest(object? sender, IRequest request)
+        {
+            if (request.Url == itemUrl)
+            {
+                reads.Enqueue(request);
+            }
+        }
+        page.Request += RecordItemRequest;
+        try
+        {
+            await page.Context.ClearCookiesAsync(new() { Name = "Household.Session" });
+            await item.PressAsync("Enter");
+            await Assertions.Expect(google).ToBeVisibleAsync();
+            await Assertions.Expect(page.Locator("input[name=destination]")).ToHaveValueAsync(path);
+            Assert.False(Assert.Single(reads).IsNavigationRequest);
+        }
+        finally
+        {
+            page.Request -= RecordItemRequest;
+        }
+        await SignInAsync(path);
     }
 
     private static async Task CheckOversizedIntakeRecoveryAsync(IPage page, Uri home, string text, string previousItemUrl)

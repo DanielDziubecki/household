@@ -51,6 +51,10 @@
       }
       <form method="post" action="/sign-in">
         @Html.AntiForgeryToken()
+        @if (Model.Destination is { } destination)
+        {
+          <input type="hidden" name="destination" value="@destination">
+        }
         <button class="button button-main google" type="submit">
           <span class="google-mark"><img src="~/google-g.svg" alt=""></span>
           @button
