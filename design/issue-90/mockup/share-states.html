@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stany panelu udostępniania – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="share.css">
+</head>
+<body>
+<main class="page reading states">
+  <h1 class="vh">Stany panelu udostępniania</h1>
+
+  <div class="card">
+    <p class="label">Zapisywanie, gdy trwa dłużej niż 200 ms</p>
+    <section class="sharing" aria-labelledby="busy-title">
+      <svg class="pair" viewBox="0 0 40 24" aria-hidden="true"><circle cx="9" cy="12" r="8"/><circle class="away" cx="31" cy="12" r="7.250"/></svg>
+      <div class="sharing-text">
+        <h2 id="busy-title">Widzisz to tylko Ty</h2>
+        <p>Udostępnij, a druga osoba też to zobaczy i będzie mogła poprawiać dane.</p>
+      </div>
+      <form><button class="undo" type="submit" data-busy="Zapisuję…" aria-busy="true" aria-disabled="true"><span>Udostępnij</span></button></form>
+    </section>
+  </div>
+
+  <div class="card">
+    <p class="label">Nie udało się udostępnić</p>
+    <section class="sharing" aria-labelledby="failed-title">
+      <svg class="pair" viewBox="0 0 40 24" aria-hidden="true"><circle cx="9" cy="12" r="8"/><circle class="away" cx="31" cy="12" r="7.250"/></svg>
+      <div class="sharing-text">
+        <h2 id="failed-title">Widzisz to tylko Ty</h2>
+        <p>Udostępnij, a druga osoba też to zobaczy i będzie mogła poprawiać dane.</p>
+      </div>
+      <form><button class="undo" type="submit" data-busy="Zapisuję…"><span>Udostępnij</span></button></form>
+      <div class="action-problem" role="alert">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>
+        <div><strong>Nie udało się potwierdzić zmiany</strong><p>Spróbuj jeszcze raz albo odśwież stronę, aby zobaczyć aktualny stan.</p></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="card">
+    <p class="label">Pozycja udostępniona, przy kolejnym otwarciu</p>
+    <section class="sharing" aria-labelledby="shared-title">
+      <svg class="pair" viewBox="0 0 40 24" aria-hidden="true"><circle cx="14" cy="12" r="8"/><circle class="joined" cx="25" cy="12" r="9"/></svg>
+      <div class="sharing-text">
+        <h2 id="shared-title">Widzi to też druga osoba</h2>
+        <p>Może poprawiać dane i oznaczać płatności. Usunąć możesz tylko Ty.</p>
+      </div>
+      <form><button class="undo" type="submit" data-busy="Zapisuję…"><span>Przestań udostępniać</span></button></form>
+    </section>
+  </div>
+
+  <div class="card">
+    <p class="label">Nie udało się cofnąć udostępnienia</p>
+    <section class="sharing" aria-labelledby="unshare-failed-title">
+      <svg class="pair" viewBox="0 0 40 24" aria-hidden="true"><circle cx="14" cy="12" r="8"/><circle class="joined" cx="25" cy="12" r="9"/></svg>
+      <div class="sharing-text">
+        <h2 id="unshare-failed-title">Widzi to też druga osoba</h2>
+        <p>Może poprawiać dane i oznaczać płatności. Usunąć możesz tylko Ty.</p>
+      </div>
+      <form><button class="undo" type="submit" data-busy="Zapisuję…"><span>Przestań udostępniać</span></button></form>
+      <div class="action-problem" role="alert">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>
+        <div><strong>Nie udało się potwierdzić zmiany</strong><p>Spróbuj jeszcze raz albo odśwież stronę, aby zobaczyć aktualny stan.</p></div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

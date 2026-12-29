@@ -1,0 +1,461 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Npgsql;
+using Xunit;
+using static Household.Tests.OwnerPrivacyTests;
+
+namespace Household.Tests;
+
+/// <summary>Two signed-in accounts and the items one of them shares. "Aster" items belong to the sharer, "Birch" items to the other account.</summary>
+public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+{
+    private const string December = "/?month=2026-12";
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("sharing")]
+    public async Task SourceOwnerSharesAndUnsharesAnUnreadItemAndSeesEachConfirmationOnce(string? region)
+    {
+        using var home = await OpenAsync(householdOwnerShares: true);
+        var file = await SaveAsync(home.Sharer, upload: (await PngAsync(), "unread.png"));
+        AssertPanel(await home.Sharer.ReadAsync($"/items/{file}"), shared: false, confirmation: null);
+
+        foreach (var (shared, confirmation) in new[] { (true, "Udostępniono"), (false, "Cofnięto udostępnienie") })
+        {
+            using var response = await ShareAsync(home.Sharer, file, shared, region);
+            if (region is null)
+            {
+                Assert.Equal($"/items/{file}#sharing", response.Headers.Location?.OriginalString);
+                AssertPanel(await home.Sharer.ReadAsync($"/items/{file}"), shared, confirmation);
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                var updated = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
+                AssertPanel(updated, shared, confirmation);
+                Assert.DoesNotContain("item-title", updated, StringComparison.Ordinal);
+            }
+            AssertPanel(await home.Sharer.ReadAsync($"/items/{file}"), shared, confirmation: null);
+        }
+    }
+
+    [Fact]
+    public async Task SharingNeedsAnAntiforgeryTokenAndARequestedState()
+    {
+        using var home = await OpenAsync(householdOwnerShares: true);
+        var note = await SaveAsync(home.Sharer, "Aster typed");
+
+        using var withoutToken = await home.Sharer.PostAsync($"/items/{note}?handler=Share", new() { ["shared"] = "true" });
+        using var withoutState = await PostAsync(home.Sharer, $"/items/{note}?handler=Share");
+
+        Assert.Equal(HttpStatusCode.BadRequest, withoutToken.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, withoutState.StatusCode);
+        AssertPanel(await home.Sharer.ReadAsync($"/items/{note}"), shared: false, confirmation: null);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SharedFileAndNoteAppearForTheOtherAccountWhileOtherItemsStayPrivate(bool householdOwnerShares)
+    {
+        using var home = await OpenAsync(householdOwnerShares);
+        var bytes = await PngAsync();
+        var note = await SaveAsync(home.Sharer, "Aster untyped");
+        var file = await SaveAsync(home.Sharer, upload: (bytes, "shared.png"));
+        var privateNote = await SaveAsync(home.Sharer, "Aster typed");
+        var privateFile = await SaveAsync(home.Sharer, upload: (bytes, "private.png"));
+        var own = await SaveAsync(home.Other, "Birch typed");
+        await SetSharedAsync(home.Sharer, note, true);
+        await SetSharedAsync(home.Sharer, file, true);
+
+        var list = await home.Other.ReadAsync("/items");
+        Assert.Equal(new[] { note, file, own }.Order(), ListedItems(list).Order());
+        Assert.Contains("<option value=\"Podróże\"", list, StringComparison.Ordinal);
+        Assert.DoesNotContain("<option value=\"Zdrowie\"", list, StringComparison.Ordinal);
+        Assert.Equal([note], ListedItems(await home.Other.ReadAsync("/items?q=Aster")));
+        Assert.Empty(ListedItems(await home.Other.ReadAsync("/items?type=Zdrowie")));
+
+        var otherHome = await home.Other.ReadAsync(December);
+        foreach (var section in new[] { "week-label", "month-label", "payments-label", "untyped-label" })
+        {
+            Assert.Contains("Aster untyped", Section(otherHome, section), StringComparison.Ordinal);
+        }
+        Assert.Contains("Birch typed", otherHome, StringComparison.Ordinal);
+        Assert.DoesNotContain("Aster typed", otherHome, StringComparison.Ordinal);
+
+        Assert.Contains("Aster untyped", await home.Other.ReadAsync($"/items/{note}"), StringComparison.Ordinal);
+        Assert.Contains("Aster untyped", await home.Other.ReadAsync($"/notes/{note}"), StringComparison.Ordinal);
+        Assert.Equal("Aster untyped", await home.Other.ReadAsync($"/sources/{note}"));
+        await home.Other.ReadAsync($"/items/{file}");
+        using var original = await home.Other.GetAsync($"/sources/{file}");
+        Assert.Equal("image/png", original.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(bytes, await original.Content.ReadAsByteArrayAsync(Ct));
+        foreach (var path in new[] { $"/items/{privateNote}", $"/notes/{privateNote}", $"/sources/{privateNote}", $"/items/{privateFile}", $"/sources/{privateFile}" })
+        {
+            await AssertNotFoundAsync(home.Other, path);
+        }
+
+        await SetSharedAsync(home.Sharer, privateNote, true);
+        Assert.Contains("<option value=\"Zdrowie\"", await home.Other.ReadAsync("/items"), StringComparison.Ordinal);
+        Assert.Equal([privateNote], ListedItems(await home.Other.ReadAsync("/items?type=Zdrowie")));
+    }
+
+    [Fact]
+    public async Task OtherAccountCorrectsASharedItemAndBothSeeItWhileTheOriginalStays()
+    {
+        using var home = await OpenAsync(householdOwnerShares: true);
+        var note = await SaveAsync(home.Sharer, "Aster typed");
+        await SetSharedAsync(home.Sharer, note, true);
+        var editPath = $"/items/{note}/edit";
+
+        using var refused = await home.Other.SendAsync(HomeClient.CorrectionRequest(editPath, await home.Other.ReadAsync(editPath),
+            new() { ["type"] = "Nieznany typ", ["title"] = "Aster refused" }));
+        Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
+        Assert.Contains("Nie zapisano poprawek", WebUtility.HtmlDecode(await refused.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+        var unchanged = await home.Sharer.ReadAsync($"/items/{note}");
+        Assert.Contains("<span class=\"vh\">Typ: </span>Zdrowie", unchanged, StringComparison.Ordinal);
+        Assert.DoesNotContain("Aster refused", unchanged, StringComparison.Ordinal);
+
+        using var saved = await home.Other.SendAsync(HomeClient.CorrectionRequest(editPath, await home.Other.ReadAsync(editPath), new()
+        {
+            ["type"] = "Umowy",
+            ["title"] = "Aster corrected",
+            ["event-1-date"] = "30.12.2026",
+            ["payment-1-amount"] = "31,50",
+        }));
+        Assert.Equal($"/items/{note}", saved.Headers.Location?.OriginalString);
+        foreach (var reader in new[] { home.Sharer, home.Other })
+        {
+            var detail = await reader.ReadAsync($"/items/{note}");
+            foreach (var value in new[] { "<span class=\"vh\">Typ: </span>Umowy", "Aster corrected", "datetime=\"2026-12-30\"", "31,50\u00a0zł" })
+            {
+                Assert.Contains(value, detail, StringComparison.Ordinal);
+            }
+            Assert.Contains("datetime=\"2026-12-30\"", Section(await reader.ReadAsync(December), "week-label"), StringComparison.Ordinal);
+            Assert.Equal("Aster typed", await reader.ReadAsync($"/sources/{note}"));
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("types")]
+    public async Task OtherAccountPicksOnlyExistingTypesForASharedItem(string? region)
+    {
+        using var home = await OpenAsync(householdOwnerShares: true);
+        var note = await SaveAsync(home.Sharer, "Aster untyped");
+        await SetSharedAsync(home.Sharer, note, true);
+
+        using var refused = await PickAsync(home.Other, note, "Nieznany typ", region);
+        Assert.Contains("Tego typu nie ma na liście.", WebUtility.HtmlDecode(await refused.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+        Assert.Contains("Bez typu", await home.Sharer.ReadAsync($"/items/{note}"), StringComparison.Ordinal);
+
+        using var picked = await PickAsync(home.Other, note, "Podróże", region);
+        Assert.Equal(region is null ? HttpStatusCode.Redirect : HttpStatusCode.OK, picked.StatusCode);
+        foreach (var reader in new[] { home.Sharer, home.Other })
+        {
+            Assert.Contains("<span class=\"vh\">Typ: </span>Podróże", await reader.ReadAsync($"/items/{note}"), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task OnlyTheHouseholdOwnerAddsTypesEvenFromSharedItemsWithAValidSuggestion()
+    {
+        using var home = await OpenAsync(householdOwnerShares: true);
+        var shared = await SaveAsync(home.Sharer, "catalog owner workshop");
+        var own = await SaveAsync(home.Other, "catalog other workshop");
+        await SetSharedAsync(home.Sharer, shared, true);
+
+        foreach (var id in new[] { shared, own })
+        {
+            foreach (var handler in new[] { "Accept", "Approve" })
+            {
+                using var refused = await PostAsync(home.Other, $"/?handler={handler}&id={id}", "types",
+                    new() { ["name"] = "Invented direct type", ["description"] = "Invented direct description." });
+                Assert.Contains("Nie dodano typu. Wybierz jeden z listy.", WebUtility.HtmlDecode(await refused.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+            }
+            Assert.Contains("Bez typu", await home.Other.ReadAsync($"/items/{id}"), StringComparison.Ordinal);
+        }
+        var catalog = await home.Sharer.ReadAsync($"/items/{shared}/edit");
+        Assert.Contains("value=\"Umowy\"", catalog, StringComparison.Ordinal);
+        foreach (var name in new[] { "Owner workshop type", "Other workshop type", "Invented direct type" })
+        {
+            Assert.DoesNotContain($"value=\"{name}\"", catalog, StringComparison.Ordinal);
+        }
+
+        // The same suggestion is valid: only the role was missing.
+        using var accepted = await PostAsync(home.Sharer, $"/?handler=Accept&id={shared}");
+        Assert.Equal(HttpStatusCode.Redirect, accepted.StatusCode);
+        Assert.Contains("Owner workshop type", await home.Other.ReadAsync($"/items/{shared}"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OtherAccountMarksASharedPaymentPaidAndUndoesItFromHomeOrDetails()
+    {
+        using var home = await OpenAsync(householdOwnerShares: true);
+        var item = await SaveAsync(home.Sharer, "Aster typed");
+        var neighbor = await SaveAsync(home.Sharer, "Aster untyped");
+        await SetSharedAsync(home.Sharer, item, true);
+        await SetSharedAsync(home.Sharer, neighbor, true);
+        var payment = PaymentId(await home.Other.ReadAsync("/"), "Aster typed payment");
+        var neighborPayment = PaymentId(await home.Other.ReadAsync("/"), "Aster untyped payment");
+
+        foreach (var undoOnHome in new[] { true, false })
+        {
+            using var paid = await ChangePaymentAsync(home.Other, "Paid", payment, "payments");
+            var card = WebUtility.HtmlDecode(await paid.Content.ReadAsStringAsync(Ct));
+            Assert.Contains("Oznaczono jako zapłacone", card, StringComparison.Ordinal);
+            await AssertPaidAsync(item, true);
+            await AssertPaidAsync(neighbor, false);
+
+            using var undone = undoOnHome
+                ? await ChangePaymentAsync(home.Other, "UndoPaid", payment)
+                : await UndoOnDetailsAsync(home.Other, item, payment);
+            Assert.Equal(undoOnHome ? "/#payments" : $"/items/{item}#payment-{payment}", undone.Headers.Location?.OriginalString);
+            await AssertPaidAsync(item, false);
+            await AssertPaidAsync(neighbor, false);
+        }
+
+        using var neighborPaid = await ChangePaymentAsync(home.Other, "Paid", neighborPayment, "payments");
+        using var mismatched = await UndoOnDetailsAsync(home.Other, item, neighborPayment);
+        Assert.Equal(HttpStatusCode.NotFound, mismatched.StatusCode);
+        await AssertPaidAsync(neighbor, true);
+
+        async Task AssertPaidAsync(Guid id, bool expected)
+        {
+            foreach (var reader in new[] { home.Sharer, home.Other })
+            {
+                Assert.Equal(expected, IsPaid(await reader.ReadAsync($"/items/{id}")));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnlyTheSourceOwnerCanChangeSharingOrDelete(bool householdOwnerShares)
+    {
+        using var home = await OpenAsync(householdOwnerShares);
+        var note = await SaveAsync(home.Sharer, "Aster typed");
+        var file = await SaveAsync(home.Sharer, upload: (await PngAsync(), "shared.png"));
+        foreach (var id in new[] { note, file })
+        {
+            await SetSharedAsync(home.Sharer, id, true);
+            var detail = await home.Other.ReadAsync($"/items/{id}");
+            Assert.Contains("Popraw dane", detail, StringComparison.Ordinal);
+            foreach (var control in new[] { "id=\"sharing\"", "handler=Share", "Udostępnij", "Przestań udostępniać", "/delete", "Usuń" })
+            {
+                Assert.DoesNotContain(control, detail, StringComparison.Ordinal);
+            }
+
+            var before = Normalize(await home.Sharer.ReadAsync($"/items/{id}"), null);
+            await AssertMissingEquivalentAsync(target => home.Other.GetAsync($"/items/{target}/delete"), id, Guid.NewGuid());
+            await AssertMissingEquivalentAsync(target => PostAsync(home.Other, $"/items/{target}/delete"), id, Guid.NewGuid());
+            foreach (var region in new[] { null, "sharing" })
+            {
+                foreach (var shared in new[] { false, true })
+                {
+                    using var denied = await ShareAsync(home.Other, id, shared, region);
+                    Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+                }
+            }
+            Assert.Equal(before, Normalize(await home.Sharer.ReadAsync($"/items/{id}"), null));
+            await home.Other.ReadAsync($"/sources/{id}");
+        }
+
+        await SetSharedAsync(home.Sharer, file, false);
+        foreach (var id in new[] { note, file })
+        {
+            Assert.Contains("Tego nie można cofnąć.", await home.Sharer.ReadAsync($"/items/{id}/delete"), StringComparison.Ordinal);
+            using var deleted = await PostAsync(home.Sharer, $"/items/{id}/delete");
+            Assert.Equal("/items", deleted.Headers.Location?.OriginalString);
+            await AssertNotFoundAsync(home.Sharer, $"/items/{id}");
+            await AssertNotFoundAsync(home.Other, $"/items/{id}");
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UnsharingRemovesTheItemFromTheOtherAccountAndKeepsItsContents(bool householdOwnerShares)
+    {
+        using var home = await OpenAsync(householdOwnerShares);
+        var bytes = await PngAsync();
+        // The untyped note waits for a type and gets a paid payment; the typed one keeps an unpaid payment.
+        var untyped = await SaveAsync(home.Sharer, "Aster untyped");
+        var typed = await SaveAsync(home.Sharer, "Aster typed");
+        var file = await SaveAsync(home.Sharer, upload: (bytes, "shared.png"));
+        Guid[] all = [untyped, typed, file];
+        var emptyHome = Normalize(await home.Other.ReadAsync(December), null);
+        foreach (var id in all)
+        {
+            await SetSharedAsync(home.Sharer, id, true);
+        }
+        var otherHome = await home.Other.ReadAsync(December);
+        var paidPayment = PaymentId(otherHome, "Aster untyped payment");
+        var unpaidPayment = PaymentId(otherHome, "Aster typed payment");
+        var edit = await home.Other.ReadAsync($"/items/{untyped}/edit");
+        // The confirmation of this native mark still waits for the redirect when the item becomes private.
+        using var paid = await ChangePaymentAsync(home.Other, "Paid", paidPayment);
+        Assert.Equal("/#payments", paid.Headers.Location?.OriginalString);
+        Assert.NotNull(home.Other.PaymentConfirmationCookie);
+        var before = await ContentsAsync();
+
+        foreach (var id in all)
+        {
+            await SetSharedAsync(home.Sharer, id, false);
+        }
+
+        Assert.Equal(emptyHome, Normalize(await home.Other.ReadAsync(December), null));
+        Assert.Contains("Nic jeszcze nie zapisano", await home.Other.ReadAsync("/items"), StringComparison.Ordinal);
+        Assert.Empty(ListedItems(await home.Other.ReadAsync("/items?q=Aster")));
+        var missing = Guid.NewGuid();
+        foreach (var region in new[] { "calendar", "month", "payments", "types" })
+        {
+            using var response = await GetAsync(home.Other, December, region);
+            Assert.DoesNotContain("Aster", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        }
+        foreach (var id in all)
+        {
+            foreach (var path in new[] { "/items/{0}", "/items/{0}/edit", "/items/{0}/delete", "/notes/{0}", "/sources/{0}" })
+            {
+                await AssertMissingEquivalentAsync(target => home.Other.GetAsync(For(path, target)), id, missing);
+            }
+            foreach (var query in new[] { "/?submitted={0}", "/?assigned={0}" })
+            {
+                foreach (var region in new[] { null, "intake-feedback", "calendar", "month", "payments", "types" })
+                {
+                    await AssertMissingEquivalentAsync(target => GetAsync(home.Other, For(query, target), region), id, missing, normalizeId: false);
+                }
+            }
+        }
+
+        await AssertMissingEquivalentAsync(target => home.Other.SendAsync(HomeClient.CorrectionRequest($"/items/{target}/edit", edit,
+            new() { ["title"] = "Aster stale correction" })), untyped, missing);
+        foreach (var region in new[] { null, "types" })
+        {
+            await AssertMissingEquivalentAsync(target => PickAsync(home.Other, target, "Podróże", region), untyped, missing);
+        }
+        foreach (var region in new[] { null, "payments" })
+        {
+            await AssertMissingEquivalentAsync(target => ChangePaymentAsync(home.Other, "Paid", target, region), unpaidPayment, missing);
+            await AssertMissingEquivalentAsync(target => ChangePaymentAsync(home.Other, "UndoPaid", target, region), paidPayment, missing);
+        }
+        using var staleUndo = await UndoOnDetailsAsync(home.Other, untyped, paidPayment);
+        Assert.Equal(HttpStatusCode.NotFound, staleUndo.StatusCode);
+        Assert.Equal(emptyHome, Normalize(await home.Other.ReadAsync(December), null));
+
+        Assert.Equal(before, await ContentsAsync());
+        Assert.True(IsPaid(await home.Sharer.ReadAsync($"/items/{untyped}")));
+        Assert.False(IsPaid(await home.Sharer.ReadAsync($"/items/{typed}")));
+
+        // Everything the sharer can read about the items, without the panel that shows who sees them.
+        async Task<string[]> ContentsAsync()
+        {
+            var contents = new List<string> { Normalize(await home.Sharer.ReadAsync(December), null), await home.Sharer.ReadAsync("/items") };
+            foreach (var id in all)
+            {
+                var detail = await home.Sharer.ReadAsync($"/items/{id}");
+                contents.Add(Normalize(detail.Replace(Panel(detail), "", StringComparison.Ordinal), null));
+                using var original = await home.Sharer.GetAsync($"/sources/{id}");
+                contents.Add(Convert.ToBase64String(await original.Content.ReadAsByteArrayAsync(Ct)));
+            }
+            return [.. contents];
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NewFilesAndNotesStartPrivate(bool householdOwnerSaves)
+    {
+        using var home = await OpenAsync(householdOwnerSaves);
+        var note = await SaveAsync(home.Sharer, "Aster typed");
+        var file = await SaveAsync(home.Sharer, upload: (await PngAsync(), "new.png"));
+
+        Assert.Empty(ListedItems(await home.Other.ReadAsync("/items?q=Aster")));
+        foreach (var id in new[] { note, file })
+        {
+            AssertPanel(await home.Sharer.ReadAsync($"/items/{id}"), shared: false, confirmation: null);
+            await AssertNotFoundAsync(home.Other, $"/items/{id}");
+            await AssertNotFoundAsync(home.Other, $"/sources/{id}");
+        }
+    }
+
+    private sealed record TwoAccounts(IntakeHost App, AuthTests.Browser Sharer, AuthTests.Browser Other) : IDisposable
+    {
+        public void Dispose()
+        {
+            Sharer.Dispose();
+            Other.Dispose();
+            App.Dispose();
+        }
+    }
+
+    private async Task<TwoAccounts> OpenAsync(bool householdOwnerShares)
+    {
+        var google = new AuthTests.FakeGoogle();
+        var app = CreateHost(new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = $"sharing_{Guid.NewGuid():N}" }.ConnectionString, google);
+        var owner = new AuthTests.Browser(app);
+        var second = new AuthTests.Browser(app);
+        await SignInAsync(google, owner, OwnerSubject, IntakeHost.AllowedEmail);
+        await SignInAsync(google, second, SecondSubject, SecondEmail);
+        return householdOwnerShares ? new(app, owner, second) : new(app, second, owner);
+    }
+
+    private static Task<byte[]> PngAsync() => File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), Ct);
+
+    private static string For(string path, Guid id) => path.Replace("{0}", id.ToString(), StringComparison.Ordinal);
+
+    private static Task<HttpResponseMessage> ShareAsync(AuthTests.Browser browser, Guid id, bool shared, string? region = null) =>
+        PostAsync(browser, $"/items/{id}?handler=Share", region, new() { ["shared"] = shared ? "true" : "false" });
+
+    private static async Task SetSharedAsync(AuthTests.Browser browser, Guid id, bool shared)
+    {
+        using var response = await ShareAsync(browser, id, shared, "sharing");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private static Task<HttpResponseMessage> PickAsync(AuthTests.Browser browser, Guid id, string type, string? region) =>
+        PostAsync(browser, $"/?handler=Pick&id={id}", region, new() { ["type"] = type });
+
+    private static Task<HttpResponseMessage> UndoOnDetailsAsync(AuthTests.Browser browser, Guid id, Guid payment) =>
+        PostAsync(browser, $"/items/{id}?handler=UndoPaid", fields: new() { ["paymentId"] = payment.ToString() });
+
+    private static async Task AssertNotFoundAsync(AuthTests.Browser browser, string path)
+    {
+        using var response = await browser.GetAsync(path);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    private static bool IsPaid(string detail)
+    {
+        var card = Section(detail, "payments-label");
+        var isPaid = card.Contains("class=\"payment-paid\"", StringComparison.Ordinal);
+        Assert.NotEqual(isPaid, card.Contains("class=\"not-paid\"", StringComparison.Ordinal));
+        return isPaid;
+    }
+
+    private static Guid[] ListedItems(string list) => [.. Regex.Matches(list, "<h3><a href=\"/items/([0-9a-f-]{36})\"", RegexOptions.None, TimeSpan.FromSeconds(1))
+        .Select(match => Guid.Parse(match.Groups[1].Value))];
+
+    private static string Section(string html, string label) => Assert.Single(Regex.Matches(html,
+        $"<section[^>]*aria-labelledby=\"{label}\"[^>]*>.*?</section>", RegexOptions.Singleline, TimeSpan.FromSeconds(1))).Value;
+
+    private static string Panel(string html) => Section(html, "sharing-title");
+
+    private static void AssertPanel(string html, bool shared, string? confirmation)
+    {
+        var panel = Panel(html);
+        Assert.Contains(shared ? "Widzi to też druga osoba" : "Widzisz to tylko Ty", panel, StringComparison.Ordinal);
+        Assert.Contains(shared ? "<span>Przestań udostępniać</span>" : "<span>Udostępnij</span>", panel, StringComparison.Ordinal);
+        if (confirmation is null)
+        {
+            Assert.DoesNotContain("shared-now", panel, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Matches($"<p class=\"shared-now\">.*</svg>{confirmation}</p>", panel);
+        }
+    }
+}

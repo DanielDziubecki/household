@@ -2,7 +2,7 @@
 
 **A build without private items shows all saved data to every allowed account.**
 Keep only the configured household owner on the allowlist while such a build can serve.
-On the privacy-capable build, each account sees only its own items, and the configured owner also sees the items saved before cutover.
+On the privacy-capable build, each account sees only its own items and those the other account shares, and the configured owner also sees the items saved before cutover.
 Use only invented household data for setup and verification; the existing documents move separately in #64, only after the access and privacy checks below pass.
 Before that move, also rehearse a restore with [the restore checklist](RAILWAY_RESTORE.md).
 

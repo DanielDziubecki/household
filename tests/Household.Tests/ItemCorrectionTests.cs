@@ -197,7 +197,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         AssertContains(detail, $"href=\"{path}/edit\"");
         home = await ReadPageAsync(client, "/?month=2026-01", ct);
         Assert.All(payments.Append(newEvent), id => Assert.DoesNotContain(id, home, StringComparison.Ordinal));
-        Assert.Equal(otherBefore, await ReadPageAsync(client, other, ct));
+        Assert.Equal(WithoutRequestToken(otherBefore), WithoutRequestToken(await ReadPageAsync(client, other, ct)));
         Assert.Equal(original, await ReadPageAsync(client, notePath, ct));
     }
 
@@ -441,7 +441,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         AssertContains(returned, "Nie zapisano poprawek", $"href=\"#{errorKey}\"", error, "Nie zapisz tego tytułu", "Nie zapisz tego podsumowania");
         var field = key == "type" ? $"value=\"{value}\" selected" : $"name=\"{key}\" value=\"{value}\"";
         AssertContains(returned, field);
-        Assert.Equal(detail, await ReadPageAsync(client, path, ct));
+        Assert.Equal(WithoutRequestToken(detail), WithoutRequestToken(await ReadPageAsync(client, path, ct)));
         var after = await ReadPageAsync(client, "/", ct);
         foreach (var id in RowIds(detail, "event"))
         {
@@ -479,7 +479,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         AssertContains(WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct)), "tylko dla zdjęć bez wydarzeń i płatności");
-        Assert.Equal(before, await ReadPageAsync(client, path, ct));
+        Assert.Equal(WithoutRequestToken(before), WithoutRequestToken(await ReadPageAsync(client, path, ct)));
     }
 
     [Theory]
@@ -506,8 +506,8 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         AssertContains(WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct)), "Formularz zawiera wpis z innej pozycji.");
-        Assert.Equal(detail, await ReadPageAsync(client, path, ct));
-        Assert.Equal(otherDetail, await ReadPageAsync(client, other, ct));
+        Assert.Equal(WithoutRequestToken(detail), WithoutRequestToken(await ReadPageAsync(client, path, ct)));
+        Assert.Equal(WithoutRequestToken(otherDetail), WithoutRequestToken(await ReadPageAsync(client, other, ct)));
     }
 
     [Theory]
@@ -591,7 +591,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         AssertContains(WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct)), "Formularz zawiera wpis z innej pozycji.");
-        Assert.Equal(before, await ReadPageAsync(client, path, ct));
+        Assert.Equal(WithoutRequestToken(before), WithoutRequestToken(await ReadPageAsync(client, path, ct)));
     }
 
     [Theory]
@@ -636,7 +636,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         var returned = await response.Content.ReadAsStringAsync(ct);
         AssertContains(WebUtility.HtmlDecode(returned), "Nie zapisano poprawek", $"href=\"#{key}\"", $"id=\"{key}-wrong\">{error}",
             $"name=\"payment-2-remove\" value=\"{payment}\"", "Do usunięcia po zapisaniu:", "Zachowana nazwa robocza", "Zachowany tytuł roboczy");
-        Assert.Equal(before, await ReadPageAsync(client, path, ct));
+        Assert.Equal(WithoutRequestToken(before), WithoutRequestToken(await ReadPageAsync(client, path, ct)));
         Assert.Equal(home, WithoutRequestToken(await ReadPageAsync(client, "/?month=2026-01", ct)));
         using var retry = await HomeClient.PostCorrectionAsync(client, editPath, returned, new() { [key] = validValue }, ct);
         Assert.Equal(path, retry.RequestMessage?.RequestUri?.AbsolutePath);
@@ -663,7 +663,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
             new() { ["title"] = "Niechciany tytuł", [token] = "invalid" }, ct, omit: omitToken ? [token] : null);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal(before, await ReadPageAsync(client, path, ct));
+        Assert.Equal(WithoutRequestToken(before), WithoutRequestToken(await ReadPageAsync(client, path, ct)));
     }
 
     [Fact]
@@ -762,7 +762,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
             ["event-1-time"] = "",
         }, ct);
         AssertContains(WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct)), "Nie zapisano poprawek", "tylko dla zdjęć bez wydarzeń i płatności");
-        Assert.Equal(detail, await ReadPageAsync(client, path, ct));
+        Assert.Equal(WithoutRequestToken(detail), WithoutRequestToken(await ReadPageAsync(client, path, ct)));
     }
 
     [Theory]
