@@ -14,7 +14,7 @@ Paths are relative to `src/Household.Web/Pages/`.
 | `Index.cshtml` | Płatności, Dodaj | `#payments`, `#intake` | Browser | Native fragment, no reload |
 | `Index.cshtml` | Zobacz odczytane dane (type assigned by a native form) | `/items/{id}` | #59 | In place, page |
 | `_HomeCalendar.cshtml` | Previous and next month (when there is one) | `/?month=…#month` | #53 | In place, month |
-| `_HomeCalendar.cshtml` | Day number (day with events) | `#day-…` | Browser | Native fragment, no reload |
+| `_HomeCalendar.cshtml` | Day number, Dziś | `/?month=…&day=…#month` | #105 | In place, month |
 | `_EventSource.cshtml` | Szczegóły (event with details) | `/items/{id}` | #59 | In place, page |
 | `_EventSource.cshtml`, `_UpcomingPayments.cshtml`, `_UntypedItem.cshtml` | Pokaż źródło (note) | `/notes/{id}` | #59 | In place, page |
 | `_EventSource.cshtml`, `_UpcomingPayments.cshtml`, `_UntypedItem.cshtml` | Pokaż źródło (file) | `/sources/{id}` | Browser | **Native load**: original file |

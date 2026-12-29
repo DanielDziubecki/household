@@ -39,6 +39,7 @@ internal static class PageNavigationCheck
                 await InNewContextAsync(browser, page => CheckLinksAsync(page, home, dark: false, timings));
                 await InNewContextAsync(browser, page => CheckHistoryAsync(page, home, timings));
             }
+            await InNewContextAsync(browser, page => CheckDaySelectionAsync(page, home));
             await InNewContextAsync(browser, page => CheckReturnStateAsync(page, home));
             await InNewContextAsync(browser, page => CheckNativeLinksAsync(page, home));
             await InNewContextAsync(browser, page => CheckControlsAsync(page, home));
@@ -230,10 +231,10 @@ internal static class PageNavigationCheck
             """);
     }
 
-    /// <summary>What a history entry shows: its URL, scroll position, month and events, or search, type and rows.</summary>
+    /// <summary>What a history entry shows: its URL, scroll position, month, selected day and events, or search, type and rows.</summary>
     private static Task<string> EntryAsync(IPage page) => page.EvaluateAsync<string>("""
         () => JSON.stringify([location.href, Math.round(scrollY), document.title,
-            document.querySelector('#month-label')?.textContent, [...document.querySelectorAll('#month .row h3')].map(h3 => h3.textContent),
+            document.querySelector('#month-label')?.textContent, document.querySelector('#month .selected')?.dataset.day, [...document.querySelectorAll('#month .row h3')].map(h3 => h3.textContent),
             document.querySelector('#q')?.value, document.querySelector('#type')?.value, document.querySelector('#found p')?.textContent,
             [...document.querySelectorAll('.entry h3 a')].map(link => link.getAttribute('href'))], null, 1)
         """);
@@ -282,7 +283,9 @@ internal static class PageNavigationCheck
         var item = page.Locator("#item-title");
         var found = page.Locator("#found p");
         await LeaveAsync(150, Link("Następny miesiąc: styczeń 2027"), month.Filter(new() { HasText = "styczeń 2027" }));
-        await LeaveAsync(420, page.Locator("#month .days a").First, page.Locator("#month :target"));
+        await LeaveAsync(420, Link("5 stycznia, pokaż wydarzenia"), SelectedDay(page, "2027-01-05"));
+        await LeaveAsync(500, Link("Poprzedni miesiąc: grudzień 2026"), month.Filter(new() { HasText = "grudzień 2026" }));
+        await LeaveAsync(460, Link("Dziś"), SelectedDay(page, "2026-12-29"));
         await LeaveAsync(610, Link("Zapisane"), saved);
         await LeaveAsync(90, page.GetByRole(AriaRole.Button, new() { Name = "Szukaj" }), found.Filter(new() { HasText = "Znaleziono" }),
             () => page.GetByRole(AriaRole.Searchbox).FillAsync("pozycja 1"));
@@ -333,6 +336,73 @@ internal static class PageNavigationCheck
         await FollowAsync(page, null, "Filtered Zapisane → details", () => first.ClickAsync(), firstUrl, Title(firstTitle), firstTitle);
         await FollowAsync(page, timings, "Details → filtered Zapisane (Back)", () => GoAsync(page, -1), filtered, Title("Zapisane"), "Zapisane");
         await FollowAsync(page, timings, "Filtered Zapisane → details (Forward)", () => GoAsync(page, 1), firstUrl, Title(firstTitle), firstTitle);
+    }
+
+    private static ILocator SelectedDay(IPage page, string day) => page.Locator($"#month [data-day='{day}'].selected");
+
+    /// <summary>Picks days, arrows and "Dziś" with the keyboard, then walks the same views through history and a reload.</summary>
+    private static async Task CheckDaySelectionAsync(IPage page, Uri home)
+    {
+        await page.GotoAsync(home.AbsoluteUri);
+        await page.EvaluateAsync(MarkDocument);
+        var draft = page.GetByLabel("Wpisz notatkę");
+        await draft.FillAsync("Szkic przy kalendarzu");
+        await page.EvaluateAsync("() => window.besideMonth = ['#week', '#payments', '#note'].map(selector => document.querySelector(selector))");
+        var selected = page.Locator("#month .selected");
+        var label = page.Locator("#month-label");
+        var today = page.Locator("#month [data-direction=today]");
+        var entries = new List<string>();
+        ILocator Day(string day) => page.Locator($"#month [data-day='{day}']");
+
+        await PickAsync(Day("2026-12-20"), "/?month=2026-12&day=2026-12-20#month", "grudzień 2026", "2026-12-20", "Wybrano: 20 grudnia.");
+        // Today's cell and "Dziś" have one address, but focus stays on the one that was pressed.
+        await PickAsync(Day("2026-12-29"), "/?month=2026-12&day=2026-12-29#month", "grudzień 2026", "2026-12-29", "Wybrano: 29 grudnia.");
+        await PickAsync(page.Locator("#month [data-direction=next]"), "/?month=2027-01&day=2026-12-29#month", "styczeń 2027", null, "Wyświetlono: styczeń 2027.");
+        await PickAsync(today, "/?month=2026-12&day=2026-12-29#month", "grudzień 2026", "2026-12-29", "Wybrano: 29 grudnia.");
+        await PickAsync(page.Locator("#month [data-direction=previous]"), "/?month=2026-11&day=2026-12-29#month", "listopad 2026", null, "Wyświetlono: listopad 2026.");
+        await PickAsync(Day("2026-11-07"), "/?month=2026-11&day=2026-11-07#month", "listopad 2026", "2026-11-07", "Wybrano: 7 listopada.");
+        Assert.True(await page.EvaluateAsync<bool>(IsSameDocument));
+
+        for (var i = entries.Count - 2; i >= 0; i--)
+        {
+            await page.EvaluateAsync("() => history.back()");
+            await ExpectEntryAsync(page, entries[i]);
+            if (i == entries.Count - 3)
+            {
+                // The focused November day is not in December, so focus moves to the heading.
+                await Assertions.Expect(label).ToBeFocusedAsync();
+            }
+        }
+        Assert.True(await page.EvaluateAsync<bool>(IsSameDocument));
+        await Assertions.Expect(draft).ToHaveValueAsync("Szkic przy kalendarzu");
+        foreach (var entry in entries.Skip(1))
+        {
+            await page.EvaluateAsync("() => history.forward()");
+            await ExpectEntryAsync(page, entry);
+            await page.ReloadAsync();
+            await ExpectEntryAsync(page, entry);
+        }
+
+        async Task PickAsync(ILocator control, string url, string month, string? day, string status)
+        {
+            await control.FocusAsync();
+            var scroll = await HomeBrowserCheck.ScrollAsync(page);
+            Assert.True(scroll > 0);
+            await control.PressAsync("Enter");
+            await Assertions.Expect(page.Locator("#action-status")).ToHaveTextAsync(status);
+            await Assertions.Expect(page).ToHaveURLAsync(new Uri(home, url).AbsoluteUri);
+            await Assertions.Expect(label).ToHaveTextAsync(month);
+            await Assertions.Expect(selected).ToHaveCountAsync(day is null ? 0 : 1);
+            if (day is not null)
+            {
+                await Assertions.Expect(selected).ToHaveAttributeAsync("data-day", day);
+            }
+            await Assertions.Expect(control).ToBeFocusedAsync();
+            await HomeBrowserCheck.AssertScrollAsync(page, scroll);
+            await Assertions.Expect(draft).ToHaveValueAsync("Szkic przy kalendarzu");
+            Assert.True(await page.EvaluateAsync<bool>("() => window.besideMonth.every(node => node.isConnected)"));
+            entries.Add(await EntryAsync(page));
+        }
     }
 
     // "Wymyślona pozycja 1…" of the first type: multiples of 3 among 1, 10-19 and 100-199.
@@ -405,7 +475,7 @@ internal static class PageNavigationCheck
         await page.EvaluateAsync(MarkDocument);
         await page.GetByRole(AriaRole.Link, new() { Name = "Dzisiaj", Exact = true }).ClickAsync();
         await page.GetByRole(AriaRole.Link, new() { Name = "30 grudnia, pokaż wydarzenia" }).ClickAsync();
-        await Assertions.Expect(page.Locator("#day-2026-12-30:target")).ToBeInViewportAsync();
+        await Assertions.Expect(SelectedDay(page, "2026-12-30")).ToBeInViewportAsync();
         await page.GetByRole(AriaRole.Link, new() { Name = "Płatności", Exact = true }).ClickAsync();
         await Assertions.Expect(page.Locator("#payments:target")).ToBeInViewportAsync();
         Assert.True(await page.EvaluateAsync<bool>(IsSameDocument));
@@ -590,7 +660,18 @@ internal static class PageNavigationCheck
         await WeekLink(page, "Pokaż źródło", NoteTitle).ClickAsync();
         await Assertions.Expect(page.Locator(".note-text")).ToContainTextAsync(NoteTitle);
         await Link("Wróć do kalendarza").ClickAsync();
-        await Assertions.Expect(page.Locator("#month-label")).ToBeVisibleAsync();
+        var month = page.Locator("#month-label");
+        await Assertions.Expect(month).ToBeVisibleAsync();
+        await Link("30 grudnia, pokaż wydarzenia").ClickAsync();
+        await Assertions.Expect(SelectedDay(page, "2026-12-30")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#month .row .day").First).ToHaveTextAsync("30 grudnia");
+        await Link("Następny miesiąc: styczeń 2027").ClickAsync();
+        await Assertions.Expect(month).ToHaveTextAsync("styczeń 2027");
+        await Assertions.Expect(page.Locator("#month .selected")).ToHaveCountAsync(0);
+        await Link("Dziś").ClickAsync();
+        await Assertions.Expect(month).ToHaveTextAsync("grudzień 2026");
+        await Assertions.Expect(SelectedDay(page, "2026-12-29")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("#month .row .day").First).ToHaveTextAsync("29 grudnia");
     }
 
     /// <param name="timings">Null when scripts are off: the link then loads Home as a new document.</param>

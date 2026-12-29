@@ -1,0 +1,56 @@
+/* NEW in #105. Rules 1 and 2 go into calendar.css; rule 3 goes into feedback.css. */
+
+/* 1. "Dziś" beside the arrows: the same white pill, as wide as its word. */
+.month-head { flex-wrap: wrap; }
+.month-nav { margin-left: auto; }
+.month-nav .to-today {
+  width: auto;
+  min-width: var(--space-touch);
+  padding: 0 calc(var(--space-s) + var(--space-xs));
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+
+/* 2. Every day is a link. Three marks, three shapes, and one day can have all of them:
+      dot = has events, ring = selected, filled circle = today.
+      This replaces ".days a", ".days a::after", ".days a:hover", ".days a:focus-visible"
+      and ".days [aria-current]". Keep this order: today's fill must win over the selected day's. */
+.days .has-events { font-weight: var(--font-weight-semibold); }
+.days .has-events::after {
+  content: "";
+  position: absolute;
+  bottom: var(--space-s);
+  width: var(--space-xs);
+  height: var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: currentColor;
+}
+.days .selected { background: var(--color-white); }
+.days .selected::before {
+  content: "";
+  position: absolute;
+  inset: var(--space-xs);
+  border: 2px solid currentColor;
+  border-radius: var(--radius-pill);
+}
+.days [aria-current] { background: var(--color-ink); color: var(--color-white); }
+.days a:hover { background: var(--color-white); color: var(--color-ink); }
+/* Focus stays outside the circle and the selection ring inside it, so they never merge. */
+.days a:focus-visible { z-index: 1; outline-offset: 0; }
+
+/* 3. A picked day that is still loading: an open ring turns where the selection ring will be.
+      It appears after 200 ms, like the other progress rings. */
+.days a[aria-busy="true"] { cursor: progress; }
+.days a[aria-busy="true"]::before {
+  content: "";
+  position: absolute;
+  inset: var(--space-xs);
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-pill);
+  animation: busy-in 1ms linear 200ms both, busy-turn 800ms linear 200ms infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .days a[aria-busy="true"]::before { animation: busy-in 1ms linear 200ms both; }
+}

@@ -142,6 +142,15 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         Assert.DoesNotContain("Wybierz typ", emptyHome, StringComparison.Ordinal);
         Assert.Contains("Nic jeszcze nie zapisano.", emptyHome, StringComparison.Ordinal);
         Assert.Contains("Nie ma niezapłaconych płatności z terminem.", emptyHome, StringComparison.Ordinal);
+        // Aster's events are on 28 December.
+        const string eventMarker = "28 grudnia, wybrany, pokaż wydarzenia";
+        const string selectedDay = "/?month=2026-12&day=2026-12-28";
+        Assert.Contains(eventMarker, WebUtility.HtmlDecode(await owner.ReadAsync(selectedDay)), StringComparison.Ordinal);
+        var emptyDay = WebUtility.HtmlDecode(await second.ReadAsync(selectedDay));
+        Assert.Contains("28 grudnia, wybrany", emptyDay, StringComparison.Ordinal);
+        Assert.DoesNotContain("Aster", emptyDay, StringComparison.Ordinal);
+        Assert.DoesNotContain("pokaż wydarzenia", emptyDay, StringComparison.Ordinal);
+        Assert.DoesNotContain("has-events", emptyDay, StringComparison.Ordinal);
         Assert.Contains("Nic jeszcze nie zapisano", await second.ReadAsync("/items"), StringComparison.Ordinal);
         var birch = await SaveEntriesAsync(second, "Birch", "Podróże", bytes);
         covered.Add("POST /Index");

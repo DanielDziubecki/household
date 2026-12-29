@@ -39,22 +39,23 @@
   }
 </section>
 
-<section class="card month" id="month" aria-labelledby="month-label" data-month="@HomeCalendar.MonthQuery(Model.Month)">
+<section class="card month" id="month" aria-labelledby="month-label" data-month="@HomeCalendar.MonthQuery(Model.Month)" data-selected-day="@(Model.SelectedDay is { } selectedDay ? HomeCalendar.IsoDate(selectedDay) : null)">
   <div class="month-head">
     <h2 id="month-label" tabindex="-1">@HomeCalendar.MonthName(Model.Month) <span>@Model.Month.Year</span></h2>
     <nav class="month-nav" aria-label="Zmiana miesiąca">
+      <a class="to-today" href="@HomeCalendar.DayLink(Model.Today)" data-region="month" data-day-label="@HomeCalendar.DayLabel(Model.Today)" data-direction="today"><span>Dziś</span></a>
       @if (Model.PreviousMonth is { } previous)
       {
-          <a href="/?month=@HomeCalendar.MonthQuery(previous)#month" aria-label="Poprzedni miesiąc: @HomeCalendar.MonthLabel(previous)" data-region="month" data-month-label="@HomeCalendar.MonthLabel(previous)" data-direction="previous"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></a>
+          <a href="@Model.MonthLink(previous)" aria-label="Poprzedni miesiąc: @HomeCalendar.MonthLabel(previous)" data-region="month" data-month-label="@HomeCalendar.MonthLabel(previous)" data-direction="previous"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></a>
       }
       @if (Model.NextMonth is { } next)
       {
-          <a href="/?month=@HomeCalendar.MonthQuery(next)#month" aria-label="Następny miesiąc: @HomeCalendar.MonthLabel(next)" data-region="month" data-month-label="@HomeCalendar.MonthLabel(next)" data-direction="next"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></a>
+          <a href="@Model.MonthLink(next)" aria-label="Następny miesiąc: @HomeCalendar.MonthLabel(next)" data-region="month" data-month-label="@HomeCalendar.MonthLabel(next)" data-direction="next"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></a>
       }
     </nav>
   </div>
   <table class="days">
-    <caption class="vh">Dni miesiąca, linki prowadzą do wydarzeń na liście poniżej</caption>
+    <caption class="vh">Dni miesiąca. Wybierz dzień, aby zobaczyć wydarzenia od tego dnia do końca miesiąca.</caption>
     <thead><tr><th scope="col" aria-label="poniedziałek">pn</th><th scope="col" aria-label="wtorek">wt</th><th scope="col" aria-label="środa">śr</th><th scope="col" aria-label="czwartek">cz</th><th scope="col" aria-label="piątek">pt</th><th scope="col" aria-label="sobota">sb</th><th scope="col" aria-label="niedziela">nd</th></tr></thead>
     <tbody>
       @for (var start = 1 - Model.LeadingBlanks; start <= Model.DaysInMonth; start += 7)
@@ -70,17 +71,19 @@
 
               var date = Model.Month.AddDays(day - 1);
               var today = date == Model.Today;
-              var current = today ? "date" : null;
-              var label = HomeCalendar.DayLabel(date) + (today ? ", dzisiaj" : "");
+              var selected = date == Model.SelectedDay;
+              var hasEvents = Model.MonthEvents.Any(item => item.Date == date);
+              var classes = (hasEvents, selected) switch
+              {
+                  (true, true) => "has-events selected",
+                  (true, false) => "has-events",
+                  (false, true) => "selected",
+                  _ => null,
+              };
+              var dayLabel = HomeCalendar.DayLabel(date);
+              var label = dayLabel + (today ? ", dzisiaj" : "") + (selected ? ", wybrany" : "") + (hasEvents ? ", pokaż wydarzenia" : "");
               <td class="@(Model.InWeek(date) ? "soon" : null)">
-                @if (Model.MonthEvents.Any(item => item.Date == date))
-                {
-                    <a href="#day-@HomeCalendar.IsoDate(date)" aria-current="@current" aria-label="@label, pokaż wydarzenia">@day</a>
-                }
-                else
-                {
-                    <span aria-current="@current" aria-label="@(today ? label : null)">@day</span>
-                }
+                <a class="@classes" href="@HomeCalendar.DayLink(date)" aria-current="@(today ? "date" : null)" aria-label="@label" data-region="month" data-day="@HomeCalendar.IsoDate(date)" data-day-label="@dayLabel">@day</a>
               </td>
           }
           </tr>
@@ -91,9 +94,13 @@
   {
       <p class="key">Najbliższe 7 dni</p>
   }
-  @if (Model.MonthEvents.Count > 0)
+  @if (Model.ListedEvents.Count > 0)
   {
-      <ul><partial name="_EventRows" model="(Model.MonthEvents.AsEnumerable(), Model, true)" /></ul>
+      <ul><partial name="_EventRows" model="(Model.ListedEvents.AsEnumerable(), Model, true)" /></ul>
+  }
+  else if (Model.MonthEvents.Count > 0)
+  {
+      <p class="none">Od tego dnia do końca miesiąca nie ma wydarzeń.</p>
   }
   else
   {

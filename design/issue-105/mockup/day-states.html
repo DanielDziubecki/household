@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stany dnia – arkusz pomocniczy</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="days.css">
+<link rel="stylesheet" href="sheet.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Stany dnia</h1>
+      <p class="today">Arkusz do porównania, nie ekran aplikacji</p>
+    </div>
+  </header>
+  <main class="home">
+    <div class="events">
+      <section class="card sheet" aria-labelledby="states-label">
+        <h2 class="card-title" id="states-label">Trzy znaki, trzy kształty</h2>
+        <p class="intro">Kropka to wydarzenia, obwódka to wybrany dzień, pełne koło to dzisiaj.</p>
+        <table class="days states">
+          <thead><tr><th scope="col">Dzień</th><th scope="col">Co oznacza</th></tr></thead>
+          <tbody>
+            <tr><td><a href="#states-label" aria-label="9 grudnia">9</a></td><td>Zwykły dzień</td></tr>
+            <tr><td><a class="has-events" href="#states-label" aria-label="15 grudnia, pokaż wydarzenia">15</a></td><td>Są wydarzenia</td></tr>
+            <tr><td><a class="selected" href="#states-label" aria-label="20 grudnia, wybrany">20</a></td><td>Wybrany, bez wydarzeń</td></tr>
+            <tr><td><a class="has-events selected" href="#states-label" aria-label="28 grudnia, wybrany, pokaż wydarzenia">28</a></td><td>Wybrany, są wydarzenia</td></tr>
+            <tr><td><a href="#states-label" aria-current="date" aria-label="29 grudnia, dzisiaj">29</a></td><td>Dzisiaj, bez wydarzeń</td></tr>
+            <tr><td><a class="has-events" href="#states-label" aria-current="date" aria-label="29 grudnia, dzisiaj, pokaż wydarzenia">29</a></td><td>Dzisiaj, są wydarzenia</td></tr>
+            <tr><td><a class="has-events selected" href="#states-label" aria-current="date" aria-label="29 grudnia, dzisiaj, wybrany, pokaż wydarzenia">29</a></td><td>Dzisiaj, wybrany, są wydarzenia</td></tr>
+            <tr><td><a class="show-focus" href="#states-label" aria-label="10 grudnia">10</a></td><td>Fokus klawiatury, niewybrany</td></tr>
+            <tr><td><a class="selected show-focus" href="#states-label" aria-label="20 grudnia, wybrany">20</a></td><td>Fokus klawiatury, wybrany</td></tr>
+            <tr><td><a class="has-events" href="#states-label" aria-busy="true" aria-label="15 grudnia, pokaż wydarzenia">15</a></td><td>Wczytuje się po wybraniu</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+    <div class="side">
+      <section class="card sheet" aria-labelledby="problem-label">
+        <h2 class="card-title" id="problem-label">Gdy dzień się nie wczyta</h2>
+        <p class="intro">Komunikat pojawia się pod nagłówkiem miesiąca. Miesiąc, wybrany dzień i lista zostają bez zmian.</p>
+        <div class="month-head">
+          <h3 class="card-title">Grudzień 2026</h3>
+          <nav class="month-nav" aria-label="Zmiana miesiąca">
+            <a class="to-today" href="#problem-label"><span>Dziś</span></a>
+            <a href="#problem-label" aria-label="Poprzedni miesiąc: listopad 2026"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></a>
+            <a href="#problem-label" aria-label="Następny miesiąc: styczeń 2027"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></a>
+          </nav>
+        </div>
+        <div class="action-problem" role="alert">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>
+          <div><strong>Nie udało się wczytać: 15 grudnia</strong><p>Wyświetlany miesiąc się nie zmienił. Spróbuj jeszcze raz.</p></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+</body>
+</html>
