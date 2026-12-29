@@ -54,7 +54,7 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         Assert.Contains("Zapisano: Wymyślony termin", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
         Assert.DoesNotContain("Przegląd roweru:", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
 
-        var calendar = await client.GetStringAsync(new Uri("/?month=2027-02", UriKind.Relative), ct);
+        var calendar = await client.GetStringAsync(new Uri("/?month=2027-02&day=2027-02-01", UriKind.Relative), ct);
         Assert.Contains("<h3>Wymyślony termin</h3>", WebUtility.HtmlDecode(calendar), StringComparison.Ordinal);
         var link = Assert.Single(Regex.Matches(calendar, "href=\"(/notes/[^\"]+)\"", RegexOptions.None, TimeSpan.FromSeconds(1))
             .Select(match => match.Groups[1].Value).Distinct());
@@ -82,7 +82,7 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath(fixture), ct);
         var home = await HomeClient.SubmitAsync(client, note, (bytes, fixture), ct);
         Assert.Contains("Zapisano: Wymyślony termin", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
-        var calendar = await client.GetStringAsync(new Uri("/?month=2027-02", UriKind.Relative), ct);
+        var calendar = await client.GetStringAsync(new Uri("/?month=2027-02&day=2027-02-01", UriKind.Relative), ct);
         Assert.Contains("<h3>Wymyślony termin</h3>", WebUtility.HtmlDecode(calendar), StringComparison.Ordinal);
         var link = HomeClient.SourceId(calendar);
         using var original = await client.GetAsync(new Uri($"/sources/{link:D}", UriKind.Relative), ct);

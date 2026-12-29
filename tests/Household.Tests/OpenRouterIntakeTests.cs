@@ -756,7 +756,7 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
     {
         var text = WebUtility.HtmlDecode(home);
         Assert.Contains("Nic jeszcze nie zapisano.", text, StringComparison.Ordinal);
-        Assert.Contains("W wybranym miesiącu nie ma wydarzeń.", text, StringComparison.Ordinal);
+        Assert.Contains("Od wybranego dnia nie ma wydarzeń.", text, StringComparison.Ordinal);
     }
 
     private static void AssertPrivate(CaptureLogs logs, byte[] bytes, RouterTransport transport)
