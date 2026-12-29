@@ -10,8 +10,9 @@ namespace Household.Web.Push;
 public static partial class SharedEventAlertText
 {
     private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
+    // Upper case only: in lower case many codes are ordinary words, such as "nad" (NAD) or "top" (TOP).
     private static readonly HashSet<string> CurrencyCodes = CultureInfo.GetCultures(CultureTypes.SpecificCultures)
-        .Select(culture => new RegionInfo(culture.Name).ISOCurrencySymbol).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        .Select(culture => new RegionInfo(culture.Name).ISOCurrencySymbol).ToHashSet(StringComparer.Ordinal);
 
     public static string? Compose(Guid itemId, IEnumerable<CalendarEvent> events, DateTimeOffset now)
     {
@@ -45,7 +46,9 @@ public static partial class SharedEventAlertText
             && !Words().Matches(name).Any(word => CurrencyCodes.Contains(word.Value));
     }
 
-    [GeneratedRegex(@"\b(?:zł|złot(?:y|e|ych|ego|emu|ym|ymi)|złotów\w+|grosz\w*|euro|cent(?:s|a|y|ów|em|ami|ach)?|dolar\w*|dollars?|funt\w*|pounds?|frank\w*|francs?|koron(?:a|y|ę|ie|ą|ami|ach)?|jen(?:y|a|ów|em|ami|ach)?|yen|yuan|juan\w*|rubel|rubl\w*|rupe\w*)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:zł|złot(?:y|e|ych|ego|emu|ym|ymi)|złotów\w+|grosz\w*|euro|cent(?:s|a|y|ów|em|ami|ach)?|dolar\w*|dollars?|funt\w*|pounds?|francs?|koron(?:a|y|ę|ie|ą|ami|ach)?|jen(?:y|a|ów|em|ami|ach)?|yen|yuan|juan\w*|rubel|rubl\w*|rupe\w*|pln|eur|usd|gbp|chf|czk|sek|nok|dkk|huf|uah|jpy|cny|cad|aud"
+        // A capital letter alone is the first name: "Urodziny Franka".
+        + @"|(?-i:frank(?:i|a|ów|owi|om|iem|ach|ami|u)?|FRANK(?:I|A|ÓW|OWI|OM|IEM|ACH|AMI|U)?))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CurrencyWord();
 
     [GeneratedRegex(@"\b[A-Za-z]{3}\b", RegexOptions.CultureInvariant)]
