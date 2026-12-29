@@ -33,6 +33,9 @@ public sealed class SharedEventAlertTextTests
     [InlineData("Wpłata w eur")]
     [InlineData("Zwrot jednej złotówki")]
     [InlineData("Składka w CHF")]
+    [InlineData("Zaliczka w ILS")]
+    [InlineData("Rata pięćset franków")]
+    [InlineData("Dopłata jednego franka")]
     [InlineData("Składka £")]
     [InlineData("Zebranie 3b")]
     [InlineData("To jest długa nazwa wydarzenia, która przekracza sześćdziesiąt znaków")]
@@ -45,10 +48,15 @@ public sealed class SharedEventAlertTextTests
         Assert.DoesNotContain(name, payload.ToString(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void AWordThatOnlyStartsLikeACurrencyNameIsNotHidden()
+    [Theory]
+    [InlineData("Zajęcia w centrum")]
+    [InlineData("Wyjazd nad morze")]
+    [InlineData("Spacer nad Wisłą")]
+    [InlineData("Urodziny Franka")]
+    [InlineData("Wyjazd do Frankfurtu")]
+    public void AnOrdinaryNameThatOnlyResemblesACurrencyIsShown(string name)
     {
-        Assert.Equal("Zajęcia w centrum", Compose(Event("Zajęcia w centrum", 19)).GetProperty("title").GetString());
+        Assert.Equal(name, Compose(Event(name, 19)).GetProperty("title").GetString());
     }
 
     [Fact]
