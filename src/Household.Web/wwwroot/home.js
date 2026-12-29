@@ -1,23 +1,22 @@
 const root = document.documentElement;
-const theme = document.querySelector('.theme');
-const dark = document.getElementById('theme-dark');
-const light = document.getElementById('theme-light');
 
 function syncThemeControl() {
   const isDark = root.dataset.theme === 'dark';
-  dark.checked = isDark;
-  light.checked = !isDark;
+  document.getElementById('theme-dark').checked = isDark;
+  document.getElementById('theme-light').checked = !isDark;
 }
 
-syncThemeControl();
-window.addEventListener('pageshow', syncThemeControl);
-theme.addEventListener('change', (event) => {
-  root.dataset.theme = event.target.value;
-  try { localStorage.setItem('household-theme', root.dataset.theme); } catch { /* Optional storage. */ }
-});
+function setUpTheme() {
+  syncThemeControl();
+  document.querySelector('.theme').addEventListener('change', (event) => {
+    root.dataset.theme = event.target.value;
+    try { localStorage.setItem('household-theme', root.dataset.theme); } catch { /* Optional storage. */ }
+  });
+}
 
-const input = document.getElementById('file');
-if (input) {
+function setUpIntake() {
+  const input = document.getElementById('file');
+  if (!input) return;
   const fileName = document.getElementById('file-name');
   const note = document.getElementById('note');
   const form = input.form;
@@ -143,6 +142,8 @@ if (input) {
         outcome.untyped === 'true' && addUntyped(outcome.source),
       ]);
     } catch {
+      // The user has left this Home, and its templates went with it.
+      if (!form.isConnected) return;
       status.textContent = '';
       showFeedback(template('unconfirmed-intake-problem'));
     } finally {
@@ -151,3 +152,13 @@ if (input) {
     }
   });
 }
+
+function setUpPage() {
+  setUpTheme();
+  setUpIntake();
+}
+
+setUpPage();
+window.addEventListener('pageshow', syncThemeControl);
+// region-fetch.js replaced the page without loading a new document.
+document.addEventListener('household:page', setUpPage);

@@ -1,12 +1,11 @@
 (() => {
-  const status = document.getElementById('action-status');
-  if (!status || !window.fetch || !window.DOMParser || !history.pushState) return;
+  if (!window.fetch || !window.DOMParser || !history.pushState) return;
 
   const header = 'X-Household-Region';
   const parser = new DOMParser();
   const byId = id => document.getElementById(id);
 
-  async function loadRegion(url, id, { signal, timeout = 15_000, ...options } = {}) {
+  async function load(url, target, { signal, timeout = 15_000, ...options } = {}) {
     const request = new AbortController();
     const abort = () => request.abort();
     if (signal?.aborted) abort();
@@ -15,7 +14,7 @@
     const deadline = timeout && setTimeout(abort, timeout);
     try {
       const response = await fetch(url, { mode: 'same-origin', cache: 'no-store',
-        headers: { [header]: id }, ...options, signal: request.signal });
+        headers: { [header]: target }, ...options, signal: request.signal });
       request.signal.throwIfAborted();
       const signIn = new URL('/sign-in', location.origin).href;
       if (response.redirected && response.url === signIn) {
@@ -23,15 +22,20 @@
         location.assign(signIn);
         return null;
       }
-      if (!response.ok) throw new Error('Region request failed');
-      const html = parser.parseFromString(await response.text(), 'text/html');
-      const region = html.getElementById(id);
-      if (!region) throw new Error('Missing region');
-      return region;
+      return { ok: response.ok, page: parser.parseFromString(await response.text(), 'text/html') };
     } finally {
       clearTimeout(deadline);
       signal?.removeEventListener('abort', abort);
     }
+  }
+
+  async function loadRegion(url, id, options) {
+    const loaded = await load(url, id, options);
+    if (!loaded) return null;
+    if (!loaded.ok) throw new Error('Region request failed');
+    const region = loaded.page.getElementById(id);
+    if (!region) throw new Error('Missing region');
+    return region;
   }
 
   function preserveScroll(update) {
@@ -81,20 +85,50 @@
     });
   }
 
-  let monthSearch = location.search;
+  // Every history entry has its own scroll position. Entries of one visit share a page and differ only in a region.
+  // `savedList` is the Zapisane entry the shown item was opened from.
+  const newId = () => Math.random().toString(36).slice(2);
+  const scrollKey = entry => `household-scroll-${entry.id}`;
+  let here = history.state?.visit ? history.state : { id: newId(), visit: newId(), index: 0, savedList: null };
+  let shownVisit = here.visit;
+  let settled = true;
+  let pageRequest;
+  let monthSearch;
   let monthRequest;
   let monthVersion = 0;
   let calendarSource;
+  let savedView;
 
   function syncIntakeJump() {
     const link = document.querySelector('#intake-feedback [data-intake-event]');
     if (link) link.hidden = link.dataset.intakeEvent !== calendarSource || !byId('event-new');
   }
 
-  function visitUrl(url, state = null) {
+  function rememberScroll() {
+    // While Back or Forward still loads, the scroll position belongs to the page being left.
+    if (!settled) return;
+    try { sessionStorage.setItem(scrollKey(here), window.scrollY); } catch { /* Optional storage. */ }
+  }
+
+  function showPosition(entry) {
+    let top = null;
+    try { top = sessionStorage.getItem(scrollKey(entry)); } catch { /* Optional storage. */ }
+    const anchor = top === null && location.hash && byId(decodeURIComponent(location.hash.slice(1)));
+    if (anchor) anchor.scrollIntoView({ behavior: 'instant' });
+    else window.scrollTo({ top: Number(top), behavior: 'instant' });
+    settled = true;
+  }
+
+  function pushEntry(url, visit, savedList) {
+    here = { id: newId(), visit, index: here.index + 1, savedList };
+    history.pushState(here, '', url);
+    settled = true;
+  }
+
+  function visitUrl(url) {
     if (url.href === location.href) return;
-    history.scrollRestoration = 'manual';
-    history.pushState(state, '', url);
+    pageRequest?.abort();
+    pushEntry(url, shownVisit, here.savedList);
   }
 
   function jumpToEvent(event) {
@@ -108,15 +142,17 @@
     monthVersion++;
     const action = { request, done: showMonth(url, control, fromHistory, request) };
     monthRequest = action;
-    void action.done.finally(() => {
+    return action.done.finally(() => {
       if (monthRequest === action) monthRequest = null;
     });
   }
 
   async function showMonth(url, control, fromHistory, request) {
+    const status = byId('action-status');
     const current = byId('month');
     const targetId = control && url.hash === '#event-new' ? 'event-new' : null;
     if (targetId && byId(targetId)) {
+      rememberScroll();
       visitUrl(url);
       monthSearch = url.search;
       jumpToEvent(byId(targetId));
@@ -137,6 +173,7 @@
       if (targetId && !event) throw new Error('Missing event');
       const heading = next.querySelector('#month-label');
       if (!heading) throw new Error('Missing month heading');
+      rememberScroll();
       replace(current, next, () => next.querySelector(`[data-direction="${direction}"]`) || heading);
       syncIntakeJump();
       if (!fromHistory) visitUrl(url);
@@ -225,6 +262,7 @@
   window.householdRegions = { loadRegion, loadUntyped, preserveScroll, refresh, refreshCalendar, setBusy };
 
   async function changePayment(form, control, url, current) {
+    const status = byId('action-status');
     const { paymentAction, title } = form.dataset;
     const paid = paymentAction === 'paid';
     const data = new FormData(form, control);
@@ -264,8 +302,8 @@
     void request.finally(() => paymentRequests.delete(current.id));
   });
 
-  const typeRegion = byId('types');
-  if (typeRegion) {
+  function bindTypes(typeRegion) {
+    const status = byId('action-status');
     const itemIn = (region, id) => [...region.querySelectorAll('article[data-type-item]')]
       .find(item => item.dataset.typeItem === id);
 
@@ -361,20 +399,18 @@
     if (!plainLink(event, link)) return;
     if (!byId('month')) return;
     event.preventDefault();
-    if (!monthRequest) navigateMonth(new URL(link.href), link);
+    if (!monthRequest) void navigateMonth(new URL(link.href), link);
   });
 
-  const searchForm = byId('saved-search');
-  if (searchForm) {
+  function bindSavedSearch(searchForm) {
+    const status = byId('action-status');
     const query = byId('q');
     const type = byId('type');
     let renderedUrl = location.href;
-    let renderedEntry = history.state?.savedEntry ?? 0;
+    let renderedIndex = here.index;
     let searchRequest;
-    history.replaceState({ savedEntry: renderedEntry }, '');
-    history.scrollRestoration = 'manual';
 
-    async function showSaved(url, control, clearLink, historyEntry) {
+    async function showSaved(url, control, clearLink, historyIndex) {
       const request = new AbortController();
       searchRequest = request;
       const found = byId('found');
@@ -400,6 +436,7 @@
         const active = document.activeElement;
         const needsFocus = found.contains(active) || results.contains(active);
         const selectedType = nextType?.value ?? '';
+        rememberScroll();
         preserveScroll(() => {
           found.replaceWith(nextFound);
           results.replaceWith(nextResults);
@@ -412,13 +449,13 @@
           if (fallback) fallback.tabIndex = -1;
           focusNearby(nextCount || fallback);
         }
-        if (historyEntry !== undefined) renderedEntry = historyEntry;
-        else if (url.href !== location.href) visitUrl(url, { savedEntry: ++renderedEntry });
+        if (historyIndex === undefined) visitUrl(url);
+        renderedIndex = here.index;
         renderedUrl = url.href;
         status.textContent = `${nextCount?.textContent.trim() || 'Wszystkie zapisane: 0'}.`;
       } catch {
         if (request.signal.aborted) return;
-        if (historyEntry !== undefined && historyEntry !== renderedEntry) history.go(renderedEntry - historyEntry);
+        if (historyIndex !== undefined && historyIndex !== renderedIndex) history.go(renderedIndex - historyIndex);
         status.textContent = '';
         showError(clearLink?.parentElement || finder, clearLink ? (clearLink.closest('.found') || clearLink) : searchForm,
           clearLink ? 'Nie udało się wyczyścić' : 'Nie udało się wyszukać',
@@ -441,33 +478,171 @@
       void showSaved(url, event.submitter || searchForm.querySelector('button'));
     });
 
-    document.addEventListener('click', event => {
+    searchForm.closest('main').addEventListener('click', event => {
       const link = event.target.closest('a[data-clear-saved]');
       if (!plainLink(event, link)) return;
       event.preventDefault();
       if (!searchRequest) void showSaved(new URL(link.href), link, link);
     });
 
-    window.addEventListener('popstate', event => {
-      if (searchRequest) {
+    return {
+      stop() {
+        if (!searchRequest) return;
         searchRequest.abort();
         searchRequest = null;
         status.textContent = '';
-      }
-      const entry = event.state?.savedEntry ?? 0;
-      if (location.href !== renderedUrl || entry !== renderedEntry) void showSaved(new URL(location.href), null, null, entry);
-    });
+      },
+      async restore(url, index) {
+        if (url.href !== renderedUrl || index !== renderedIndex) await showSaved(url, null, null, index);
+      },
+    };
   }
 
-  if (byId('month')) {
-    window.addEventListener('popstate', () => {
-      if (monthRequest) {
-        monthRequest.request.abort();
-        monthVersion++;
-        monthRequest = null;
-        status.textContent = '';
+  // Page styles stay in the document and are switched on and off, so a page never shows without its own.
+  const styles = new Map([...document.querySelectorAll('link[rel="stylesheet"]')]
+    .map(link => [link.href, { link, ready: Promise.resolve() }]));
+
+  async function loadStyles(page) {
+    const wanted = [];
+    for (const { href } of page.querySelectorAll('link[rel="stylesheet"]')) {
+      if (!styles.has(href)) {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.media = 'not all';
+        link.href = href;
+        const ready = new Promise((resolve, reject) => {
+          link.onload = resolve;
+          link.onerror = () => {
+            styles.delete(href);
+            link.remove();
+            reject(new Error('Missing styles'));
+          };
+        });
+        styles.set(href, { link, ready });
+        // Keep the page's own order: shared styles, page styles, feedback.
+        const previous = styles.get(wanted.at(-1))?.link;
+        if (previous) previous.after(link);
+        else document.head.append(link);
       }
-      if (location.search !== monthSearch) navigateMonth(new URL(location.href), null, true);
-    });
+      wanted.push(href);
+    }
+    await Promise.all(wanted.map(href => styles.get(href).ready));
+    return wanted;
   }
+
+  function useStyles(wanted) {
+    for (const [href, { link }] of styles) {
+      if (!link.sheet) continue;
+      link.sheet.disabled = !wanted.includes(href);
+      if (wanted.includes(href)) link.sheet.media.mediaText = 'all';
+    }
+  }
+
+  function bindPage() {
+    monthSearch = location.search;
+    // An intake may still be refreshing the calendar of the page before: make it read this page's month.
+    monthVersion++;
+    calendarSource = null;
+    if (byId('types')) bindTypes(byId('types'));
+    savedView = byId('saved-search') ? bindSavedSearch(byId('saved-search')) : null;
+  }
+
+  function stopRegionRequests() {
+    savedView?.stop();
+    if (!monthRequest) return;
+    monthRequest.request.abort();
+    monthVersion++;
+    monthRequest = null;
+    byId('action-status').textContent = '';
+  }
+
+  // Replaces the whole page. An `entry` means Back or Forward: the browser has already changed the URL.
+  async function showPage(url, { entry, savedList = null }) {
+    pageRequest?.abort();
+    stopRegionRequests();
+    const request = new AbortController();
+    pageRequest = request;
+    try {
+      const loaded = await load(url, 'page', { signal: request.signal });
+      if (!loaded || request.signal.aborted) return;
+      const { page } = loaded;
+      if (!page.body.hasAttribute('data-household-page')) throw new Error('Not a Household page');
+      const wanted = await loadStyles(page);
+      if (request.signal.aborted) return;
+      if (!entry) {
+        rememberScroll();
+        pushEntry(url, newId(), savedList);
+      }
+      shownVisit = here.visit;
+      useStyles(wanted);
+      document.title = page.title;
+      document.body.replaceChildren(...page.body.childNodes);
+      bindPage();
+      document.dispatchEvent(new Event('household:page'));
+      showPosition(here);
+    } catch {
+      if (request.signal.aborted) return;
+      if (entry) location.reload();
+      else location.assign(url);
+    } finally {
+      if (pageRequest === request) pageRequest = null;
+    }
+  }
+
+  const pagePath = /^\/(?:items(?:\/[^/]+(?:\/(?:edit|delete))?)?|notes\/[^/]+)?$/;
+  const itemIdIn = url => url.pathname.match(/^\/items\/([^/]+)/)?.[1];
+  const isSamePage = (one, other) => one.pathname === other.pathname && one.search === other.search;
+
+  function savedListFor(url) {
+    if (!itemIdIn(url)) return null;
+    if (location.pathname === '/items') return { url: location.pathname + location.search, scrollY: window.scrollY };
+    return itemIdIn(location) === itemIdIn(url) ? here.savedList : null;
+  }
+
+  // A native anchor scrolls before it reports a new entry, so note the position before the click takes effect.
+  document.addEventListener('click', event => {
+    if (event.target.closest('a')) rememberScroll();
+  }, true);
+
+  document.addEventListener('click', event => {
+    const link = event.target.closest('a[href]');
+    if (!plainLink(event, link)) return;
+    const url = new URL(link.href);
+    if (!pagePath.test(url.pathname) || (url.hash && isSamePage(url, location))) return;
+    event.preventDefault();
+    void showPage(url, { savedList: savedListFor(url) });
+  });
+
+  window.addEventListener('popstate', async event => {
+    if (!event.state?.visit) {
+      // A native anchor on this page: the browser has scrolled to it already.
+      here = { ...here, id: newId(), index: here.index + 1 };
+      history.replaceState(here, '');
+      return;
+    }
+    rememberScroll();
+    pageRequest?.abort();
+    stopRegionRequests();
+    const entry = event.state;
+    const url = new URL(location.href);
+    here = entry;
+    settled = false;
+    if (entry.visit !== shownVisit) {
+      await showPage(url, { entry });
+      return;
+    }
+    if (savedView) await savedView.restore(url, entry.index);
+    else if (byId('month') && url.search !== monthSearch) await navigateMonth(url, null, true);
+    if (here === entry && !settled) showPosition(entry);
+  });
+
+  window.addEventListener('pagehide', rememberScroll);
+  history.scrollRestoration = 'manual';
+  // A reload, or Back from an original file.
+  if (history.state?.visit) showPosition(here);
+  history.replaceState(here, '');
+  bindPage();
+
+  // For the delete confirmation: the Zapisane URL and scroll position its item was opened from, or null.
+  window.householdPages = { savedListReturn: () => here.savedList && { ...here.savedList } };
 })();
