@@ -1,0 +1,49 @@
+@model Household.Web.Pages.TypeRegion
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@{
+    var assigned = Model.Assigned;
+    var refused = Model.List.Refused;
+    var outcome = assigned is not null ? "assigned" : refused is not null ? "refused" : null;
+    var item = assigned?.SourceId ?? refused?.SourceId;
+}
+<div id="types" data-type-outcome="@outcome" data-type-item="@item">
+  @if (Model.List.Items.Count > 0)
+  {
+      <partial name="_UntypedItems" model="Model.List" />
+  }
+  @if (assigned is not null)
+  {
+      var heading = $"Przypisano typ: {assigned.TypeName}";
+      var announcement = $"Przypisano typ {assigned.TypeName}: {assigned.Title}.";
+      <div class="@(Model.List.Items.Count > 0 ? "assigned" : "notice")" data-type-confirmation="@announcement">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
+        <div>
+          @if (Model.List.Items.Count > 0)
+          {
+              <h3>@heading</h3>
+          }
+          else
+          {
+              <h2>@heading</h2>
+          }
+          <p>@assigned.Title</p>
+          @if (assigned.IsNewType)
+          {
+              <p class="assigned-new">Nowy typ jest na liście i będzie używany przy kolejnych dokumentach.</p>
+          }
+          @if (Model.List.Items.Count == 0)
+          {
+              <a href="/items/@assigned.SourceId">Zobacz odczytane dane</a>
+          }
+        </div>
+        @if (Model.List.Items.Count > 0)
+        {
+            <a href="/items/@assigned.SourceId">Zobacz odczytane dane</a>
+        }
+      </div>
+  }
+  @if (refused is not null && !Model.List.Items.Any(item => item.SourceId == refused.SourceId))
+  {
+      <p class="wrong" role="alert" data-type-refusal>Ten element nie czeka już na typ. Odśwież stronę, aby zobaczyć aktualny stan.</p>
+  }
+</div>

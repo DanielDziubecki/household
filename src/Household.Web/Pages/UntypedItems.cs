@@ -16,6 +16,8 @@ public sealed record UntypedItem(Guid SourceId, string? SavedTitle, DateTimeOffs
 
 /// <summary>What Daniel sent and why it was refused, so the same form reopens with it.</summary>
 public sealed record RefusedType(Guid SourceId, string? Name = null, string? Description = null,
-    string? NameProblem = null, string? DescriptionProblem = null, string? ChoiceProblem = null);
+    string? NameProblem = null, string? DescriptionProblem = null, string? ChoiceProblem = null, string? Choice = null, string? AcceptProblem = null);
+
+public sealed record TypeRegion(UntypedItems List, AssignedTypeNotice? Assigned = null);
 
 public sealed record AssignedTypeNotice(Guid SourceId, string TypeName, string Title, bool IsNewType);

@@ -18,7 +18,9 @@
 <link rel="stylesheet" href="~/theme.css">
 <link rel="stylesheet" href="~/home.css">
 <link rel="stylesheet" href="~/items.css">
+<link rel="stylesheet" href="~/feedback.css">
 <script src="~/home.js" defer></script>
+<script src="~/region-fetch.js" defer></script>
 </head>
 <body>
 <div class="page">
@@ -37,18 +39,11 @@
     </div>
   </header>
   <main>
-    @if (!Model.HasSources)
-    {
-        <section class="card nothing" aria-labelledby="nothing-title">
-          <h2 id="nothing-title">Nic jeszcze nie zapisano</h2>
-          <p>Tu pojawi się każdy dodany dokument, zdjęcie i notatka, także te, których nie uda się odczytać.</p>
-          <a class="button button-main" href="/#intake">Dodaj notatkę lub dokument</a>
-        </section>
-    }
-    else
+    <p class="vh" role="status" id="action-status"></p>
+    @if (Model.HasSources)
     {
     <section class="card finder" aria-label="Szukaj i filtruj">
-      <form role="search" action="/items" method="get">
+      <form id="saved-search" role="search" action="/items" method="get">
         <div>
           <label for="q">Szukaj <span>w tytułach, streszczeniach, osobach i notatkach</span></label>
           <input type="search" id="q" name="q" value="@Model.SearchText" autocomplete="off">
@@ -64,25 +59,36 @@
             <option value="@ItemsModel.NoType" selected="@(Model.SelectedType == ItemsModel.NoType)">@ItemsModel.NoType</option>
           </select></span>
         </div>
-        <button class="button button-main" type="submit">Szukaj</button>
+        <button class="button button-main" type="submit" data-busy="Szukam…"><span>Szukaj</span></button>
       </form>
-      @if (Model.Rows.Count > 0)
-      {
-          <div class="found">
-            <p>@(Model.HasFilters ? "Znaleziono" : "Wszystkie zapisane"): @Model.Rows.Count</p>
-            @if (Model.HasFilters)
-            {
-                <a class="clear" href="/items">Wyczyść</a>
-            }
-          </div>
-      }
+      <div id="found" class="found">
+        <p tabindex="-1">@(Model.HasFilters ? "Znaleziono" : "Wszystkie zapisane"): @Model.Rows.Count</p>
+        @if (Model.HasFilters && Model.Rows.Count > 0)
+        {
+            <a class="clear" href="/items" data-clear-saved><span>Wyczyść</span></a>
+        }
+      </div>
     </section>
-    @if (Model.Rows.Count == 0)
+    }
+    else
+    {
+        <div id="found" hidden></div>
+    }
+    <div id="results">
+    @if (!Model.HasSources)
+    {
+        <section class="card nothing" aria-labelledby="nothing-title">
+          <h2 id="nothing-title">Nic jeszcze nie zapisano</h2>
+          <p>Tu pojawi się każdy dodany dokument, zdjęcie i notatka, także te, których nie uda się odczytać.</p>
+          <a class="button button-main" href="/#intake">Dodaj notatkę lub dokument</a>
+        </section>
+    }
+    else if (Model.Rows.Count == 0)
     {
         <section class="card saved nothing" aria-labelledby="nothing-title">
           <h2 id="nothing-title">Nic nie pasuje</h2>
           <p>@(string.IsNullOrWhiteSpace(Model.SearchText) ? null : $"Szukany tekst: „{Model.SearchText.Trim()}”. ")Typ: @(Model.SelectedType.Length == 0 ? "Wszystkie typy" : Model.SelectedType).</p>
-          <a class="clear" href="/items">Wyczyść i pokaż wszystkie</a>
+          <a class="clear" href="/items" data-clear-saved><span>Wyczyść i pokaż wszystkie</span></a>
         </section>
     }
     else
@@ -116,7 +122,7 @@
       }
     </div>
     }
-    }
+    </div>
   </main>
 </div>
 </body>

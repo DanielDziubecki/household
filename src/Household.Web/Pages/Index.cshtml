@@ -122,9 +122,9 @@
     <template id="mixed-intake-problem">
       <partial name="_IntakeProblem" model="IndexModel.MixedIntakeProblem" />
     </template>
-    @if (Model.Untyped is { Items.Count: > 0 } untyped)
+    @if (Model.Untyped is { } untyped)
     {
-        <partial name="_UntypedItems" model="untyped" />
+        <partial name="_TypeRegion" model="new TypeRegion(untyped)" />
     }
     <div class="home">
       <partial name="_HomeCalendar" model="Model.Calendar" />

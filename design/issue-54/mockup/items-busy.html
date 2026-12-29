@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zapisane – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="items.css">
+<link rel="stylesheet" href="feedback.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Zapisane</h1>
+      <p class="today">Dokumenty, zdjęcia i notatki</p>
+    </div>
+    <div class="controls">
+      <a class="back" href="home-last.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Dzisiaj</a>
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+
+  <main>
+    <p class="vh" role="status" id="action-status">Szukam…</p>
+    <section class="card finder" aria-label="Szukaj i filtruj">
+      <form role="search">
+        <div>
+          <label for="q">Szukaj <span>w tytułach, streszczeniach, osobach i notatkach</span></label>
+          <input type="search" id="q" name="q" value="figi" autocomplete="off">
+        </div>
+        <div>
+          <label for="type">Typ</label>
+          <span class="pick"><select id="type" name="type">
+            <option value="">Wszystkie typy</option>
+            <option>Gwarancje i zakupy</option>
+            <option>Rachunki i płatności</option>
+            <option>Szkoła i przedszkole</option>
+            <option selected>Zwierzęta domowe</option>
+            <option>Bez typu</option>
+          </select></span>
+        </div>
+        <button class="button button-main show-focus" type="submit" data-busy="Szukam…" aria-busy="true" aria-disabled="true"><span>Szukaj</span></button>
+      </form>
+      <div class="found" id="found"><p tabindex="-1">Wszystkie zapisane: 6</p></div>
+    </section>
+
+    <div id="results">
+      <div class="card saved">
+        <section class="period" aria-labelledby="m-2026-12">
+          <h2 id="m-2026-12">grudzień <span>2026</span></h2>
+          <ul>
+            <li class="entry">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>
+              <div>
+                <h3><a href="#results" aria-describedby="i1">Kurs posłuszeństwa dla Figi</a></h3>
+                <p class="meta" id="i1">Plik, dodano <time datetime="2026-12-27T08:14">27 grudnia, 8:14</time></p>
+              </div>
+              <p class="kind"><span class="vh">Typ: </span>Zwierzęta domowe</p>
+            </li>
+            <li class="entry">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>
+              <div>
+                <h3><a href="#results" class="untitled" aria-describedby="i2 s2">Bez tytułu</a></h3>
+                <p class="meta" id="i2">Plik, dodano <time datetime="2026-12-22T21:05">22 grudnia, 21:05</time></p>
+              </div>
+              <p class="kind kind-none"><span class="vh">Typ: </span>Bez typu</p>
+              <p class="state" id="s2"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>Model zwrócił błędną odpowiedź</p>
+            </li>
+            <li class="entry">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM12.5 7.5l4 4"/></svg>
+              <div>
+                <h3><a href="#results" aria-describedby="i3">Zebranie w sprawie wycieczki klasy 3b do Torunia i lista rzeczy, które trzeba zabrać</a></h3>
+                <p class="meta" id="i3">Notatka, dodano <time datetime="2026-12-14T18:20">14 grudnia, 18:20</time></p>
+              </div>
+              <p class="kind"><span class="vh">Typ: </span>Szkoła i przedszkole</p>
+            </li>
+          </ul>
+        </section>
+        <section class="period" aria-labelledby="m-2026-10">
+          <h2 id="m-2026-10">październik <span>2026</span></h2>
+          <ul>
+            <li class="entry">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>
+              <div>
+                <h3><a href="#results" aria-describedby="i4">Szczepienie Figi przeciw wściekliźnie</a></h3>
+                <p class="meta" id="i4">Plik, dodano <time datetime="2026-10-24T10:02">24 października, 10:02</time></p>
+              </div>
+              <p class="kind"><span class="vh">Typ: </span>Zwierzęta domowe</p>
+            </li>
+            <li class="entry">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>
+              <div>
+                <h3><a href="#results" aria-describedby="i5">Prąd, rozliczenie za wrzesień i październik</a></h3>
+                <p class="meta" id="i5">Plik, dodano <time datetime="2026-10-19T17:44">19 października, 17:44</time></p>
+              </div>
+              <p class="kind"><span class="vh">Typ: </span>Rachunki i płatności</p>
+            </li>
+            <li class="entry">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>
+              <div>
+                <h3><a href="#results" aria-describedby="i6">Paragon za pralkę</a></h3>
+                <p class="meta" id="i6">Plik, dodano <time datetime="2026-10-03T12:10">3 października, 12:10</time></p>
+              </div>
+              <p class="kind"><span class="vh">Typ: </span>Gwarancje i zakupy</p>
+            </li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

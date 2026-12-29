@@ -80,3 +80,84 @@ button.pay-button[aria-busy="true"]::before { left: calc(50% - var(--space-xl) -
 /* 3. Done. Where focus goes when the pressed control is gone. */
 .month-head h2:focus-visible { border-radius: var(--space-xs); }
 .item-payments .row:focus-visible { border-radius: var(--space-xs); outline-offset: var(--space-s); }
+
+/* Search, clear and type actions. */
+.button-main[data-busy], .clear { position: relative; }
+.clear[aria-busy="true"] {
+  background: var(--color-ink);
+  color: var(--color-white);
+  cursor: progress;
+}
+.button-main[data-busy][aria-busy="true"] {
+  background: var(--color-white);
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 2px var(--color-ink);
+  cursor: progress;
+}
+:is(.button-main[data-busy], .clear)[aria-busy="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: var(--space-l);
+  height: var(--space-l);
+  margin: auto;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-pill);
+  animation: busy-in 1ms linear 200ms both, busy-turn 800ms linear 200ms infinite;
+}
+button.button-main[data-busy][aria-busy="true"]::before {
+  right: auto;
+  left: calc(50% - var(--space-xl) - var(--space-m));
+  width: var(--space-m);
+  height: var(--space-m);
+}
+.button-main[data-busy][aria-busy="true"]::after {
+  content: attr(data-busy);
+  content: attr(data-busy) / "";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-left: var(--space-l);
+  animation: busy-in 1ms linear 200ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.button-main[data-busy], .clear)[aria-busy="true"]::before { animation: busy-in 1ms linear 200ms both; }
+}
+
+.finder > .action-problem, .nothing > .action-problem, .fields > .action-problem { margin-top: var(--space-m); }
+.choices > .action-problem { width: 100%; }
+
+.assigned {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 var(--space-m);
+  margin-top: var(--space-l);
+  padding: var(--space-l);
+  border-radius: var(--radius-control);
+  background: var(--color-white);
+  box-shadow: inset 0 0 0 1px var(--color-tint);
+}
+.assigned > div { min-width: 0; overflow-wrap: anywhere; }
+.assigned h3 {
+  margin-bottom: var(--space-xs);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+}
+.assigned .assigned-new { color: var(--color-ink-soft); font-size: var(--font-size-small); }
+.assigned a {
+  grid-column: 2;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space-touch);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+}
+.assigned a:focus-visible, .found p:focus-visible { border-radius: var(--space-xs); }
+@media (min-width: 60rem) {
+  .assigned { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+  .assigned a { grid-column: 3; }
+}

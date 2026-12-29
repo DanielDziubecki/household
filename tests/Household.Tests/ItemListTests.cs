@@ -97,20 +97,35 @@ public sealed class ItemListTests : IAsyncLifetime
     {
         using var app = new IntakeHost(_postgres.ConnectionString);
         using var client = app.CreateClient();
-        var match = await SaveAsync(app, Intake, title: "Wizyta Figi", type: "Zwierzęta domowe");
-        var uncertain = await SaveAsync(app, Intake, SourceStatus.Uncertain, title: "Podróż Figi", type: "Podróże");
-        var other = await SaveAsync(app, Intake, title: "Spotkanie", type: "Zwierzęta domowe");
+        var match = await SaveAsync(app, Intake.AddMinutes(3), title: "Wizyta Figi", type: "Zwierzęta domowe");
+        var uncertain = await SaveAsync(app, Intake.AddMinutes(2), SourceStatus.Uncertain, title: "Podróż Figi", type: "Podróże");
+        var other = await SaveAsync(app, Intake.AddMinutes(1), title: "Spotkanie", type: "Zwierzęta domowe");
         var failed = await SaveAsync(app, Intake, SourceStatus.InvalidOutput);
+
+        foreach (var (query, type, ids) in new (string, string, Guid[])[]
+        {
+            ("figi", "", [match, uncertain]),
+            ("", "Zwierzęta domowe", [match, other]),
+            ("figi", "Zwierzęta domowe", [match]),
+        })
+        {
+            var view = WebUtility.HtmlDecode(await ReadAsync(client, Query(query, type)));
+            Assert.Equal(ids, ListedIds(view));
+            Assert.Contains($"name=\"q\" value=\"{query}\"", view, StringComparison.Ordinal);
+            Assert.Matches($"<option[^>]*selected[^>]*>{(type.Length == 0 ? "Wszystkie typy" : type)}</option>", view);
+            Assert.Contains($"Znaleziono: {ids.Length}", view, StringComparison.Ordinal);
+        }
 
         var filtered = WebUtility.HtmlDecode(await ReadAsync(client, Query("figi", "Zwierzęta domowe")));
         Assert.Equal(match, Assert.Single(ListedIds(filtered)));
         Assert.Contains("value=\"figi\"", filtered, StringComparison.Ordinal);
         Assert.Matches("<option[^>]*selected[^>]*>Zwierzęta domowe</option>", filtered);
-        var clear = Assert.Single(Regex.Matches(filtered, "href=\"([^\"]+)\">Wyczyść</a>", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        var clear = Assert.Single(Regex.Matches(filtered, "href=\"([^\"]+)\"[^>]*>(?:<span>)?Wyczyść(?:</span>)?</a>", RegexOptions.None, TimeSpan.FromSeconds(1)));
         Assert.Equal("/items", clear.Groups[1].Value);
 
         var cleared = WebUtility.HtmlDecode(await ReadAsync(client, clear.Groups[1].Value));
-        Assert.Equal(new[] { match, uncertain, other, failed }.Order(), ListedIds(cleared).Order());
+        Assert.Equal([match, uncertain, other, failed], ListedIds(cleared));
+        Assert.Contains("Wszystkie zapisane: 4", cleared, StringComparison.Ordinal);
         Assert.Contains("name=\"q\" value=\"\"", cleared, StringComparison.Ordinal);
         Assert.Matches("<option[^>]*selected[^>]*>Wszystkie typy</option>", cleared);
     }
@@ -130,7 +145,8 @@ public sealed class ItemListTests : IAsyncLifetime
         Assert.Empty(ListedIds(noMatch));
         Assert.Contains("Nic nie pasuje", noMatch, StringComparison.Ordinal);
         Assert.Contains("Szukany tekst: „rower”. Typ: Ubezpieczenia.", noMatch, StringComparison.Ordinal);
-        Assert.Contains("href=\"/items\">Wyczyść i pokaż wszystkie", noMatch, StringComparison.Ordinal);
+        Assert.Matches("href=\"/items\"[^>]*>(?:<span>)?Wyczyść i pokaż wszystkie", noMatch);
+        Assert.Contains("Znaleziono: 0", noMatch, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -36,15 +36,20 @@ internal static partial class HomeClient
 
     /// <summary>Submits one of the item's own type forms from the given Home page, with its antiforgery token.</summary>
     public static async Task<string> PostTypeFormAsync(HttpClient client, string home, string handler, Guid sourceId,
-        Dictionary<string, string> fields, CancellationToken cancellationToken)
+        Dictionary<string, string> fields, CancellationToken cancellationToken, bool enhanced = false)
     {
         var form = Assert.Single(TypeForm().Matches(home), match =>
             match.Value.Contains(sourceId.ToString("D"), StringComparison.Ordinal) && match.Value.Contains($"handler={handler}", StringComparison.Ordinal));
         var token = RequestToken().Match(form.Value).Groups[1].Value;
         Assert.NotEmpty(token);
         using var content = new FormUrlEncodedContent(fields.Append(new("__RequestVerificationToken", token)));
-        using var response = await client.PostAsync(new Uri(WebUtility.HtmlDecode(form.Groups[1].Value), UriKind.Relative), content, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(WebUtility.HtmlDecode(form.Groups[1].Value), UriKind.Relative)) { Content = content };
+        if (enhanced)
+        {
+            request.Headers.Add("X-Household-Region", "types");
+        }
+        using var response = await client.SendAsync(request, cancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await response.Content.ReadAsStringAsync(cancellationToken);
     }
 
