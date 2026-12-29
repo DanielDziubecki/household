@@ -2,12 +2,7 @@
 @using Household.Web.Calendar
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 @{
-    var noticedEvent = Model.Calendar.JustAdded;
-    var monthNotice = noticedEvent is not null && !Model.Calendar.InWeek(noticedEvent.Date);
-    var noticeHref = monthNotice && noticedEvent is not null
-        ? $"/?month={HomeCalendar.MonthQuery(noticedEvent.Date)}&submitted={noticedEvent.SourceId:D}#{HomeCalendar.NewEventAnchor}"
-        : $"#{HomeCalendar.NewEventAnchor}";
-    var noticeMonth = monthNotice && noticedEvent is not null ? HomeCalendar.MonthLabel(noticedEvent.Date) : null;
+    var jump = Model.IntakeJump;
 }
 <div id="intake-feedback" class="intake-feedback" data-source="@Model.SubmittedSource"
      data-keep-note="@(Model.NoteText is null ? null : "true")" data-calendar="@(Model.RefreshCalendar ? "true" : null)"
@@ -36,25 +31,21 @@
           }
           <p>Typ: @saved.TypeLabel. Wydarzenia: @saved.EventCount. Płatności: @saved.PaymentCount.</p>
           <a href="/items/@saved.Item.SourceId">Zobacz odczytane dane</a>
-          @if (Model.IsIntakeRegionRequest && Model.RefreshCalendar)
+          @if (jump is not null)
           {
-              <a href="#event-new" data-intake-event="@saved.Item.SourceId" hidden>Przejdź do wydarzenia</a>
-          }
-          else if (noticedEvent is not null)
-          {
-              <a href="@noticeHref" data-region="@(monthNotice ? "month" : null)" data-month-label="@noticeMonth">Przejdź do wydarzenia</a>
+              <a href="@jump.Href" data-region="month" data-intake-event="@jump.Event.SourceId">Przejdź do wydarzenia</a>
           }
         </div>
       </div>
   }
-  else if (noticedEvent is { } added)
+  else if (jump is not null)
   {
       <div class="notice" role="status">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
         <div>
           <h2>Dodano do kalendarza</h2>
-          <p>@added.Title, @Model.Calendar.DateLabel(added), @HomeCalendar.TimeLabel(added)</p>
-          <a href="@noticeHref" data-region="@(monthNotice ? "month" : null)" data-month-label="@noticeMonth">Przejdź do wydarzenia</a>
+          <p>@jump.Event.Title, @Model.Calendar.DateLabel(jump.Event), @HomeCalendar.TimeLabel(jump.Event)</p>
+          <a href="@jump.Href" data-region="month" data-intake-event="@jump.Event.SourceId">Przejdź do wydarzenia</a>
         </div>
       </div>
   }

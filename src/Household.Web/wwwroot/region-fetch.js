@@ -107,9 +107,9 @@
   let calendarSource;
   let savedView;
 
-  function syncIntakeJump() {
-    const link = document.querySelector('#intake-feedback [data-intake-event]');
-    if (link) link.hidden = link.dataset.intakeEvent !== calendarSource || !byId('event-new');
+  function intakeTarget(region, source) {
+    const row = region.querySelector('#event-new');
+    return row?.dataset.eventSource === source ? row : null;
   }
 
   function rememberScroll() {
@@ -145,6 +145,31 @@
     event.scrollIntoView();
   }
 
+  function appendEvents(current, next, control, status) {
+    const list = current.querySelector('.timeline');
+    const rows = [...next.querySelector('.timeline').children];
+    const added = rows.slice(list.children.length);
+    // Do not mix two different lists if the saved events changed while the page was open.
+    if (!added.length || [...list.children].some((row, i) => row.id !== rows[i].id)) throw new Error('Timeline changed');
+    const replacement = next.querySelector('[data-more]');
+    const arrows = [...current.querySelectorAll('.month-nav [data-month-label]')]
+      .map(arrow => [arrow, sameMonthControl(next, arrow).getAttribute('href')]);
+    const url = new URL(location.href);
+    url.searchParams.set('shown', next.dataset.shown);
+    preserveScroll(() => {
+      list.append(...added);
+      if (replacement) control.replaceWith(replacement);
+      else control.remove();
+      current.dataset.shown = next.dataset.shown;
+      for (const [arrow, href] of arrows) arrow.setAttribute('href', href);
+      added[0].tabIndex = -1;
+      added[0].focus({ preventScroll: true });
+    });
+    history.replaceState(here, '', url);
+    monthSearch = url.search;
+    status.textContent = `Pokazano kolejne wydarzenia: ${added.length}.`;
+  }
+
   // The same arrow, "Dziś" or day in a new month card. "Dziś" and today's cell have one address, so href can't tell them apart.
   function sameMonthControl(region, control) {
     const { direction, day } = control?.dataset ?? {};
@@ -165,43 +190,64 @@
   async function showMonth(url, control, fromHistory, request) {
     const status = byId('action-status');
     const current = byId('month');
-    const targetId = control && url.hash === '#event-new' ? 'event-new' : null;
-    if (targetId && byId(targetId)) {
-      rememberScroll();
-      visitUrl(url);
-      monthSearch = url.search;
-      jumpToEvent(byId(targetId));
+    const source = control?.dataset.intakeEvent;
+    const existing = source && intakeTarget(document, source);
+    if (existing) {
+      jumpToEvent(existing);
       return;
     }
 
+    const more = control?.hasAttribute('data-more');
     const dayLabel = control?.dataset.dayLabel;
     const label = dayLabel || control?.dataset.monthLabel;
-    current.querySelector('.action-problem')?.remove();
+    const error = current.querySelector('.action-problem');
+    if (error) preserveScroll(() => error.remove());
     setBusy(control, true);
-    status.textContent = label ? `Wczytuję: ${label}…` : 'Wczytuję miesiąc…';
+    status.textContent = more ? 'Wczytuję kolejne wydarzenia…' : label ? `Wczytuję: ${label}…` : 'Wczytuję miesiąc…';
     try {
       const destination = new URL(url);
-      if (calendarSource) destination.searchParams.set('submitted', calendarSource);
-      const next = await loadRegion(destination, 'month', { signal: request.signal });
-      if (!next || request.signal.aborted) return;
-      const event = targetId && next.querySelector('#event-new');
-      if (targetId && !event) throw new Error('Missing event');
+      const params = destination.searchParams;
+      if (calendarSource && !params.has('submitted')) {
+        // An in-place receipt is not a native receipt URL: `/` still means the Warsaw defaults.
+        if (!params.has('month') && !params.has('day')) {
+          params.set('month', new URL(current.querySelector('[data-direction="today"]').href).searchParams.get('month'));
+        }
+        params.set('submitted', calendarSource);
+      }
+      const nextSource = params.get('submitted');
+      const swapWeek = !more && (source || nextSource !== (calendarSource ?? null));
+      const region = await loadRegion(destination, swapWeek ? 'calendar' : 'month', { signal: request.signal });
+      if (!region || request.signal.aborted) return;
+      const next = swapWeek ? region.querySelector('#month') : region;
+      if (more) {
+        appendEvents(current, next, control, status);
+        return;
+      }
+      const target = source && intakeTarget(region, source);
+      if (source && !target) throw new Error('Missing event');
       const heading = next.querySelector('#month-label');
       if (!heading) throw new Error('Missing month heading');
       rememberScroll();
+      if (swapWeek) {
+        refreshMarkup(byId('week'), region.querySelector('#week'), 'week-label');
+        calendarSource = nextSource;
+      }
       const active = document.activeElement;
       replace(current, next, () => sameMonthControl(next, control) || sameMonthControl(next, active) || heading);
-      syncIntakeJump();
       if (!fromHistory) visitUrl(url);
       monthSearch = url.search;
-      if (event) jumpToEvent(event);
+      if (target) jumpToEvent(target);
       status.textContent = dayLabel ? `Wybrano: ${dayLabel}.` : `Wyświetlono: ${heading.textContent.trim()}.`;
     } catch {
       if (request.signal.aborted) return;
       status.textContent = '';
-      showError(current, current.querySelector('.month-head'),
-        label ? `Nie udało się wczytać: ${label}` : 'Nie udało się wczytać miesiąca',
-        'Wyświetlany miesiąc się nie zmienił. Spróbuj jeszcze raz.');
+      if (more) {
+        showError(current, control, 'Nie udało się wczytać kolejnych wydarzeń', 'Lista się nie zmieniła. Spróbuj jeszcze raz.');
+      } else {
+        showError(current, current.querySelector('.month-head'),
+          label ? `Nie udało się wczytać: ${label}` : 'Nie udało się wczytać miesiąca',
+          'Wyświetlany miesiąc się nie zmienił. Spróbuj jeszcze raz.');
+      }
     } finally {
       setBusy(control, false);
     }
@@ -225,8 +271,8 @@
         while (monthRequest) await monthRequest.done;
         version = monthVersion;
         const url = new URL(location.href);
-        const { month, selectedDay } = byId('month').dataset;
-        url.search = new URLSearchParams({ month, submitted: sourceId, ...(selectedDay && { day: selectedDay }) });
+        const { month, selectedDay, shown } = byId('month').dataset;
+        url.search = new URLSearchParams({ month, submitted: sourceId, ...(selectedDay && { day: selectedDay }), shown });
         next = await loadRegion(url, 'calendar');
         if (!next) return;
       } while (version !== monthVersion);
@@ -234,7 +280,6 @@
       for (const id of ['week', 'month']) {
         refreshMarkup(byId(id), next.querySelector(`#${id}`), `${id}-label`, anchorIntake);
       }
-      syncIntakeJump();
     } catch { /* The saved result is still available from its item link. */ }
   }
 
@@ -625,7 +670,7 @@
     monthSearch = location.search;
     // An intake may still be refreshing the calendar of the page before: make it read this page's month.
     monthVersion++;
-    calendarSource = null;
+    calendarSource = document.querySelector('#intake-feedback [data-intake-event]')?.dataset.intakeEvent;
     if (byId('types')) bindTypes(byId('types'));
     savedView = byId('saved-search') ? bindSavedSearch(byId('saved-search')) : null;
   }

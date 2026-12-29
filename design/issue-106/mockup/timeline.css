@@ -1,0 +1,62 @@
+/* NEW in #106. Rules 1 to 3 go at the end of calendar.css, rule 4 into feedback.css. */
+
+/* 1. One quiet line says where the list starts. It takes over the list's top border. */
+.from { margin-top: var(--space-m); padding-top: var(--space-l); border-top: 1px solid var(--color-tint); }
+.month .from + ul { margin-top: 0; border-top: 0; }
+.from + .none { margin-top: var(--space-xs); padding-top: 0; border-top: 0; }
+
+/* 2. The first event: still a list row, but full width and one type step below the seven-day card's lead. */
+.row.lead { display: block; margin-top: 0; padding-top: var(--space-s); }
+.row.lead:not(:last-child) { padding-bottom: var(--space-m); }
+.row.lead h3 {
+  margin-bottom: var(--space-s);
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-tight);
+}
+.row.lead .when { margin-bottom: var(--space-xs); font-size: var(--font-size-body); }
+/* The row that receives focus after "Pokaż więcej" or "Przejdź do wydarzenia". */
+.month .row:focus-visible { border-radius: var(--space-xs); outline-offset: var(--space-s); }
+
+@media (min-width: 60rem) {
+  .row.lead h3 { font-size: var(--font-size-display); font-weight: var(--font-weight-medium); }
+  .row.lead.gone h3 { font-weight: var(--font-weight-regular); }
+  .row.lead .when { font-size: var(--font-size-title); }
+}
+
+/* 3. "Pokaż więcej": the white pill of the month arrows, as wide as the list it continues. */
+.more {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  min-height: calc(var(--space-touch) + var(--space-s));
+  margin-top: var(--space-l);
+  padding: 0 var(--space-l);
+  border-radius: var(--radius-pill);
+  background: var(--color-white);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+.more .icon { width: var(--space-l); height: var(--space-l); }
+.more:hover { background: var(--color-ink); color: var(--color-white); }
+
+/* 4. Loading and failure. In feedback.css add ".more" to the two shared ":is(.month-nav a, …)" busy rules
+      and to the reduced-motion one, instead of repeating them; only the last rule here is new. */
+.more[aria-busy="true"] { background: var(--color-ink); color: var(--color-white); cursor: progress; }
+.more[aria-busy="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: var(--space-l);
+  height: var(--space-l);
+  margin: auto;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-pill);
+  animation: busy-in 1ms linear 200ms both, busy-turn 800ms linear 200ms infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .more[aria-busy="true"]::before { animation: busy-in 1ms linear 200ms both; }
+}
+.more + .action-problem { margin-top: var(--space-m); margin-bottom: 0; }

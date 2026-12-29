@@ -8,8 +8,9 @@ public sealed class HomeCalendar
     private static readonly TimeZoneInfo Warsaw = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
 
     public const string NewEventAnchor = "event-new";
+    private const int BatchSize = 10;
 
-    public HomeCalendar(DateOnly today, string? requestedMonth, string? requestedDay, IReadOnlyList<EventView> events, EventView? justAdded)
+    public HomeCalendar(DateOnly today, string? requestedMonth, string? requestedDay, IReadOnlyList<EventView> events, EventView? justAdded, int? requestedShown = null)
     {
         Today = today;
         WeekEnd = today.AddDays(Math.Min(6, DateOnly.MaxValue.DayNumber - today.DayNumber));
@@ -17,12 +18,18 @@ public sealed class HomeCalendar
         HasEvents = events.Count > 0;
         WeekEvents = events.Where(item => InWeek(item.Date)).ToArray();
         SelectedDay = DateOnly.TryParseExact(requestedDay, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
-        var fallback = SelectedDay ?? justAdded?.Date ?? today;
+        var fallback = SelectedDay ?? today;
         Month = DateOnly.TryParseExact(requestedMonth + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var month)
             ? month : new DateOnly(fallback.Year, fallback.Month, 1);
         MonthEvents = events.Where(item => item.Date.Year == Month.Year && item.Date.Month == Month.Month).ToArray();
-        ListedEvents = SelectedDay is { } start && start >= Month && start <= Month.AddDays(DaysInMonth - 1)
-            ? MonthEvents.Where(item => item.Date >= start).ToArray() : MonthEvents;
+        Shown = Math.Max(BatchSize, requestedShown.GetValueOrDefault());
+        var timeline = events.Where(item => item.Date >= TimelineStart).ToArray();
+        ListedEvents = timeline.Take(Shown).ToArray();
+        if (timeline.Length > Shown)
+        {
+            var nextShown = Shown + Math.Min(BatchSize, int.MaxValue - Shown);
+            MoreLink = $"/?month={MonthQuery(Month)}{DayQuery}&shown={nextShown}{(JustAdded is { } added ? $"&submitted={added.SourceId:D}" : "")}#month";
+        }
     }
 
     public bool HasEvents { get; }
@@ -35,8 +42,12 @@ public sealed class HomeCalendar
     public DateOnly? SelectedDay { get; }
     /// <summary>Every event of the month, for the day markers.</summary>
     public IReadOnlyList<EventView> MonthEvents { get; }
-    /// <summary>The month's events from the selected day on, or all of them when that day is in another month.</summary>
+    public DateOnly TimelineStart => SelectedDay ?? Today;
+    public string TimelineLabel => TimelineStart == Today ? "Wydarzenia od dzisiaj" :
+        $"Wydarzenia od {TimelineStart.ToString(TimelineStart.Year == Today.Year ? "d MMMM" : "d MMMM yyyy", Polish)}";
     public IReadOnlyList<EventView> ListedEvents { get; }
+    public int Shown { get; }
+    public string? MoreLink { get; }
     public DateOnly? PreviousMonth => Month == DateOnly.MinValue ? null : Month.AddMonths(-1);
     public DateOnly? NextMonth => Month.Year == 9999 && Month.Month == 12 ? null : Month.AddMonths(1);
     public int DaysInMonth => DateTime.DaysInMonth(Month.Year, Month.Month);
@@ -51,7 +62,8 @@ public sealed class HomeCalendar
     public string RowAnchor(EventView item, bool isMonth) => item == JustAdded && isMonth != InWeek(item.Date)
         ? NewEventAnchor : $"{(isMonth ? "event" : "week-event")}-{item.Id:D}";
 
-    public string MonthLink(DateOnly month) => $"/?month={MonthQuery(month)}{(SelectedDay is { } day ? $"&day={IsoDate(day)}" : "")}#month";
+    private string DayQuery => SelectedDay is { } day ? $"&day={IsoDate(day)}" : "";
+    public string MonthLink(DateOnly month) => $"/?month={MonthQuery(month)}{DayQuery}{(Shown > BatchSize ? $"&shown={Shown}" : "")}#month";
     public static string DayLink(DateOnly day) => $"/?month={MonthQuery(day)}&day={IsoDate(day)}#month";
 
     public static string MonthName(DateOnly month) => Polish.DateTimeFormat.GetMonthName(month.Month);
