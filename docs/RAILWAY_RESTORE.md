@@ -1,24 +1,26 @@
 # Back up and restore PostgreSQL on Railway
 
 Walk this checklist once after [the first deployment](SIGN_IN_AND_RAILWAY.md) and before any real household data is imported.
-It turns on Railway's daily backups, proves with invented records that one can be restored, and leaves an empty database for the import.
+It confirms the daily backup schedule that `.railway/railway.ts` sets, proves with invented records that one can be restored, and leaves an empty database for the import.
 
 **Never use this checklist once real data is in the database: it restores over the data and then deletes it.**
 If a check fails, stop there, leave everything as it is, [record the result](#record-the-result) and do not import real data.
 
-## 1. Check the plan and turn on daily backups
+## 1. Check the plan and confirm daily backups
 
 - [ ] In the Railway project `household`, environment `production`, open the `postgres` service and find the backups of its volume.
 - [ ] Check that this project offers both a **daily** backup schedule and a **restore** action for a backup.
       If either is missing, record **blocked** and stop; do not change the Railway plan without deciding that separately.
-- [ ] Turn on the daily schedule and check that it shows as active.
+- [ ] Check that the daily schedule shows as active; it comes from `.railway/railway.ts`, so there is nothing to turn on here.
+      If it is not active, record **blocked** and stop.
 
 ## 2. Save invented records
 
 - [ ] Sign in to the hosted app and check that **Zapisane** and Home hold nothing real.
       If you see anything real, or are not sure, record **blocked** and stop.
 - [ ] Do not merge or deploy app changes until the rehearsal is over, and ask the other allowed person not to add anything.
-- [ ] Open a shell in the database container with `railway ssh --service postgres --environment production`, then run `psql -U "$PGUSER" -d "$PGDATABASE"`.
+- [ ] Open a shell in the database container with `railway ssh --service postgres --environment production`, then run `psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"`.
+      The user and the database are both `household`.
       Do not add a public domain or TCP proxy for this.
 - [ ] Note the migration and sign-in key row IDs privately, as the baseline for step 5.
       Never select the `Xml` column: it holds key material.
