@@ -32,7 +32,8 @@ public static partial class SharedEventAlertText
         });
     }
 
-    private static bool IsSafeName(string name)
+    /// <summary>False for a name that may hold an amount or copied text; a push then shows a generic name.</summary>
+    internal static bool IsSafeName(string name)
     {
         var characters = 0;
         foreach (var rune in name.EnumerateRunes())

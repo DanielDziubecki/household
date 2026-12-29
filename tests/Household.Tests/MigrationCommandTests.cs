@@ -258,6 +258,50 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal(before, await ContentAsync(connection));
     }
 
+    [Fact]
+    public async Task ReminderMigrationKeepsBrowsersOptedInAcceptsTheOldInsertAndRefusesASecondClaimAndRollsBack()
+    {
+        const string previous = "20261229180549_AddSharedEventAlerts";
+        var database = postgres.NewDatabase();
+        await using var context = new HouseholdDbContext(new DbContextOptionsBuilder<HouseholdDbContext>().UseNpgsql(database).Options);
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync(previous, Ct);
+        await using var connection = new NpgsqlConnection(database);
+        await connection.OpenAsync(Ct);
+        await SeedBeforeAlertsAsync(connection);
+        var content = await ContentAsync(connection);
+        var browsers = await BrowsersAsync(connection);
+        var columns = await ColumnsAsync(connection);
+
+        Assert.Equal(0, (await RunAppAsync(database, migrate: true)).ExitCode);
+
+        Assert.Equal(content, await ContentAsync(connection));
+        await using var oldInsert = new NpgsqlCommand("""
+            INSERT INTO push_subscriptions ("Endpoint", "AccountKey", "P256dh", "Auth", "VerifiedEmail")
+            VALUES ('https://push.example.test/old-app', 'google:invented-owner', 'invented-point', 'invented-auth', 'ola@example.test')
+            """, connection);
+        await oldInsert.ExecuteNonQueryAsync(Ct);
+        Assert.Equal(2, await context.PushSubscriptions.CountAsync(row => row.RemindersEnabled, Ct));
+        await using var claim = new NpgsqlCommand("""
+            INSERT INTO reminder_claims ("AccountKey", "SendDate") VALUES ('google:invented-owner', '2027-01-18')
+            """, connection);
+        await claim.ExecuteNonQueryAsync(Ct);
+        var duplicate = await Assert.ThrowsAsync<PostgresException>(() => claim.ExecuteNonQueryAsync(Ct));
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, duplicate.SqlState);
+        await context.PushSubscriptions.Where(row => row.Endpoint == "https://push.example.test/old-app").ExecuteDeleteAsync(Ct);
+
+        await migrator.MigrateAsync(previous, Ct);
+        Assert.Equal(columns, await ColumnsAsync(connection));
+        Assert.Equal(content, await ContentAsync(connection));
+        Assert.Equal(browsers, await BrowsersAsync(connection));
+    }
+
+    private static async Task<string?> BrowsersAsync(NpgsqlConnection connection)
+    {
+        await using var command = new NpgsqlCommand("SELECT jsonb_agg(to_jsonb(p))::text FROM push_subscriptions p", connection);
+        return await command.ExecuteScalarAsync(Ct) as string;
+    }
+
     internal static async Task<Guid> SeedBeforeAlertsAsync(NpgsqlConnection connection)
     {
         var privateDated = Guid.NewGuid();

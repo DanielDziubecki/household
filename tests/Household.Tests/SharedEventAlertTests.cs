@@ -477,7 +477,7 @@ public sealed class SharedEventAlertTests(PostgresFixture postgres) : IClassFixt
     {
         using var response = await PostAsync(browser, "/push/subscriptions", fields: new() { ["endpoint"] = endpoint, ["operation"] = operation });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return (await response.Content.ReadAsStringAsync(Ct)) == "{\"registered\":true}";
+        return (await response.Content.ReadAsStringAsync(Ct)) == "{\"registered\":true,\"reminders\":true}";
     }
 
     private sealed class WaitingExtractor : IEventExtractor

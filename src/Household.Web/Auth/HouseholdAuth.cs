@@ -27,7 +27,7 @@ public static partial class HouseholdAuth
 
     public static string? InvalidLegacyOwnerMessage(IConfiguration configuration)
     {
-        var owner = configuration[LegacyOwnerEmailKey]?.Trim();
+        var owner = LegacyOwnerEmail(configuration);
         return MailAddress.TryCreate(owner, out var address)
             && string.Equals(address.Address, owner, StringComparison.Ordinal)
             && AllowedEmails(configuration).Contains(address.Address, StringComparer.OrdinalIgnoreCase)
@@ -118,12 +118,14 @@ public static partial class HouseholdAuth
     internal static string[] AllowedEmails(IConfiguration configuration) =>
         [.. (configuration[AllowedEmailsKey] ?? "").Split(',', StringSplitOptions.TrimEntries).Where(email => email.Contains('@'))];
 
+    internal static string? LegacyOwnerEmail(IConfiguration configuration) => configuration[LegacyOwnerEmailKey]?.Trim();
+
     internal static VerifiedAccount? RequestAccount(HttpContext? context) =>
         context?.User.Identity?.IsAuthenticated == true && IsAllowed(context, context.User)
             && context.User.FindFirstValue(ClaimTypes.NameIdentifier) is { Length: > 0 } subject
             && context.User.FindFirstValue(ClaimTypes.Email) is { } email
             ? new($"google:{subject}", email.ToLowerInvariant(), string.Equals(email,
-                context.RequestServices.GetRequiredService<IConfiguration>()[LegacyOwnerEmailKey]?.Trim(), StringComparison.OrdinalIgnoreCase))
+                LegacyOwnerEmail(context.RequestServices.GetRequiredService<IConfiguration>()), StringComparison.OrdinalIgnoreCase))
             : null;
 
     private static bool IsAllowed(HttpContext context, ClaimsPrincipal? principal) =>

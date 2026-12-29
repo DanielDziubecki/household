@@ -266,10 +266,10 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal((HttpStatusCode.OK, """{"registered":false}"""), await PushAsync(browser, token, "status", phone));
         foreach (var endpoint in new[] { phone, laptop, phone })
         {
-            Assert.Equal((HttpStatusCode.OK, """{"registered":true}"""), await PushAsync(browser, token, "enable", endpoint));
+            Assert.Equal((HttpStatusCode.OK, """{"registered":true,"reminders":true}"""), await PushAsync(browser, token, "enable", endpoint));
         }
         Assert.Single(await RegistrationsAsync(phone));
-        Assert.Equal((HttpStatusCode.OK, """{"registered":true}"""), await PushAsync(browser, token, "status", phone));
+        Assert.Equal((HttpStatusCode.OK, """{"registered":true,"reminders":true}"""), await PushAsync(browser, token, "status", phone));
         var home = await browser.ReadAsync("/");
         foreach (var stored in new[] { phone, laptop, P256dh, AuthValue })
         {
@@ -280,7 +280,32 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
 
         Assert.Empty(await RegistrationsAsync(phone));
         Assert.Equal((HttpStatusCode.OK, """{"registered":false}"""), await PushAsync(browser, token, "status", phone));
-        Assert.Equal((HttpStatusCode.OK, """{"registered":true}"""), await PushAsync(browser, token, "status", laptop));
+        Assert.Equal((HttpStatusCode.OK, """{"registered":true,"reminders":true}"""), await PushAsync(browser, token, "status", laptop));
+    }
+
+    [Fact]
+    public async Task EachBrowserKeepsItsOwnReminderChoiceUntilItIsTurnedOff()
+    {
+        const string on = """{"registered":true,"reminders":true}""";
+        const string off = """{"registered":true,"reminders":false}""";
+        using var app = CreateHost(new FakeGoogle());
+        using var browser = new Browser(app);
+        using var signedIn = await browser.SignInAsync();
+        var token = await PushTokenAsync(browser);
+        var phone = PushEndpoint();
+        var laptop = PushEndpoint();
+        await PushAsync(browser, token, "enable", phone);
+        await PushAsync(browser, token, "enable", laptop);
+
+        Assert.Equal((HttpStatusCode.OK, off), await PushAsync(browser, token, "reminders", phone, new() { ["reminders"] = "false" }));
+
+        Assert.Equal((HttpStatusCode.OK, off), await PushAsync(browser, token, "status", phone));
+        Assert.Equal((HttpStatusCode.OK, on), await PushAsync(browser, token, "status", laptop));
+        Assert.Equal((HttpStatusCode.OK, off), await PushAsync(browser, token, "enable", phone));
+        Assert.Equal((HttpStatusCode.OK, on), await PushAsync(browser, token, "reminders", phone, new() { ["reminders"] = "true" }));
+        await PushAsync(browser, token, "reminders", phone, new() { ["reminders"] = "false" });
+        await PushAsync(browser, token, "disable", phone);
+        Assert.Equal((HttpStatusCode.OK, on), await PushAsync(browser, token, "enable", phone));
     }
 
     [Fact]
@@ -340,6 +365,12 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         foreach (var forged in new[] { "", "forged" })
         {
             Assert.Equal((HttpStatusCode.BadRequest, ""), await PushAsync(browser, forged, "disable", kept));
+            Assert.Equal((HttpStatusCode.BadRequest, ""), await PushAsync(browser, forged, "reminders", kept, new() { ["reminders"] = "false" }));
+        }
+        Assert.Equal((HttpStatusCode.BadRequest, ""), await PushAsync(browser, token, "reminders", kept));
+        foreach (var invalid in new[] { "", "off", "0", " false" })
+        {
+            Assert.Equal((HttpStatusCode.BadRequest, ""), await PushAsync(browser, token, "reminders", kept, new() { ["reminders"] = invalid }));
         }
 
         Assert.Empty(await RegistrationsAsync(endpoint));
@@ -362,9 +393,9 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         var before = Assert.Single(await RegistrationsAsync(owned));
         Assert.Equal("google:push-owner-subject", before.AccountKey);
         var token = await PushTokenAsync(second);
-        var claimed = new Dictionary<string, string> { ["accountKey"] = before.AccountKey, ["AccountKey"] = before.AccountKey };
+        var claimed = new Dictionary<string, string> { ["accountKey"] = before.AccountKey, ["AccountKey"] = before.AccountKey, ["reminders"] = "false" };
 
-        foreach (var operation in new[] { "status", "disable" })
+        foreach (var operation in new[] { "status", "reminders", "disable" })
         {
             var foreign = await PushAsync(second, token, operation, owned, claimed);
             Assert.Equal(await PushAsync(second, token, operation, PushEndpoint(), claimed), foreign);
@@ -375,9 +406,9 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal(before, Assert.Single(await RegistrationsAsync(owned)));
 
         var own = PushEndpoint();
-        Assert.Equal((HttpStatusCode.OK, """{"registered":true}"""), await PushAsync(second, token, "enable", own, claimed));
+        Assert.Equal((HttpStatusCode.OK, """{"registered":true,"reminders":true}"""), await PushAsync(second, token, "enable", own, claimed));
         Assert.Equal("google:push-second-subject", Assert.Single(await RegistrationsAsync(own)).AccountKey);
-        Assert.Equal((HttpStatusCode.OK, """{"registered":true}"""), await PushAsync(owner, await PushTokenAsync(owner), "status", owned));
+        Assert.Equal((HttpStatusCode.OK, """{"registered":true,"reminders":true}"""), await PushAsync(owner, await PushTokenAsync(owner), "status", owned));
     }
 
     [Fact]
