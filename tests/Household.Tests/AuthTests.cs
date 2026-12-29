@@ -397,6 +397,9 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
 
         public DateTimeOffset? SessionExpires { get; private set; }
 
+        /// <summary>Every request sent to the app, including those inside the helpers.</summary>
+        public int RequestsSent { get; private set; }
+
         public Task<HttpResponseMessage> GetAsync(string path) => SendAsync(new HttpRequestMessage(HttpMethod.Get, path));
 
         public Task<HttpResponseMessage> PostAsync(string path, Dictionary<string, string>? fields = null) =>
@@ -433,6 +436,7 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
                 {
                     request.Headers.Add("Cookie", string.Join("; ", _cookies.Select(cookie => $"{cookie.Key}={cookie.Value}")));
                 }
+                RequestsSent++;
                 var response = await _client.SendAsync(request, Ct);
                 foreach (var header in response.Headers.TryGetValues("Set-Cookie", out var values) ? values : [])
                 {
