@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.Text;
+using Household.Web.Auth;
 using Household.Web.Data;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +23,7 @@ public static class PushSubscriptionEndpoints
             {
                 return Results.BadRequest();
             }
-            if (database.AccountKey is not { } account)
+            if (HouseholdAuth.RequestAccount(context) is not { } account)
             {
                 return Results.Unauthorized();
             }
@@ -35,11 +36,14 @@ public static class PushSubscriptionEndpoints
             }
 
             // Another account's registration looks the same as a missing one.
-            var own = database.PushSubscriptions.Where(row => row.Endpoint == endpoint && row.AccountKey == account);
+            var own = database.PushSubscriptions.Where(row => row.Endpoint == endpoint && row.AccountKey == account.Key);
             switch (form["operation"].ToString())
             {
                 case "status":
-                    return Registered(await own.AnyAsync(cancellationToken));
+                    // Existing opted-in browsers acquire a verified email on their next signed-in status check.
+                    var existing = await own.Select(row => new { row.VerifiedEmail }).SingleOrDefaultAsync(cancellationToken);
+                    return Registered(existing is not null && (existing.VerifiedEmail == account.Email
+                        || await own.ExecuteUpdateAsync(set => set.SetProperty(row => row.VerifiedEmail, account.Email), cancellationToken) == 1));
                 case "disable":
                     await own.ExecuteDeleteAsync(cancellationToken);
                     return Registered(false);
@@ -51,8 +55,9 @@ public static class PushSubscriptionEndpoints
                         return Results.BadRequest();
                     }
                     var saved = await database.Database.ExecuteSqlAsync($"""
-                        INSERT INTO push_subscriptions ("Endpoint", "AccountKey", "P256dh", "Auth") VALUES ({endpoint}, {account}, {p256dh}, {auth})
-                        ON CONFLICT ("Endpoint") DO UPDATE SET "P256dh" = excluded."P256dh", "Auth" = excluded."Auth"
+                        INSERT INTO push_subscriptions ("Endpoint", "AccountKey", "P256dh", "Auth", "VerifiedEmail")
+                        VALUES ({endpoint}, {account.Key}, {p256dh}, {auth}, {account.Email})
+                        ON CONFLICT ("Endpoint") DO UPDATE SET "P256dh" = excluded."P256dh", "Auth" = excluded."Auth", "VerifiedEmail" = excluded."VerifiedEmail"
                         WHERE push_subscriptions."AccountKey" = excluded."AccountKey"
                         """, cancellationToken);
                     return saved == 1 ? Registered(true) : Results.Conflict();

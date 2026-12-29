@@ -158,6 +158,9 @@ namespace Household.Web.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("VerifiedEmail")
+                        .HasColumnType("text");
+
                     b.HasKey("Endpoint");
 
                     b.ToTable("push_subscriptions", (string)null);
@@ -191,6 +194,9 @@ namespace Household.Web.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("text")
                         .HasDefaultValue("legacy-owner");
+
+                    b.Property<DateTimeOffset?>("SharedEventAlertClaimedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Status")
                         .IsRequired()

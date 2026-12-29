@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.WebUtilities;
 using Xunit;
 
 namespace Household.Tests;
@@ -201,6 +203,56 @@ public sealed class RailwayBootstrapTests : IDisposable
         Assert.DoesNotContain(Calls(), call => call.StartsWith("variable set", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task MissingPushPairIsGeneratedAndSentOnlyOverStdinBeforeDeploymentApproval()
+    {
+        var result = await RunBootstrapAsync(applyExit: 0, applyOutput: ApplySucceeded, input: ["n"], pushVariables: "");
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("No deployment requested.", result.Stderr, StringComparison.Ordinal);
+        Assert.DoesNotContain(Calls(), call => call.StartsWith("redeploy", StringComparison.Ordinal));
+        var publicValue = Sent("Push__PublicKey");
+        var privateValue = Sent("Push__PrivateKey");
+        Assert.Matches("^[A-Za-z0-9_-]+$", publicValue);
+        Assert.Matches("^[A-Za-z0-9_-]+$", privateValue);
+        var point = WebEncoders.Base64UrlDecode(publicValue);
+        var scalar = WebEncoders.Base64UrlDecode(privateValue);
+        Assert.Equal(65, point.Length);
+        Assert.Equal(4, point[0]);
+        Assert.Equal(32, scalar.Length);
+        using var signer = ECDsa.Create(new ECParameters { Curve = ECCurve.NamedCurves.nistP256, D = scalar });
+        using var verifier = ECDsa.Create(new ECParameters { Curve = ECCurve.NamedCurves.nistP256, Q = new() { X = point[1..33], Y = point[33..] } });
+        Assert.True(verifier.VerifyData("Household"u8, signer.SignData("Household"u8, HashAlgorithmName.SHA256), HashAlgorithmName.SHA256));
+        Assert.Equal(["Push__PublicKey", "Push__PrivateKey"], Calls()
+            .Where(call => call.StartsWith("variable set Push__", StringComparison.Ordinal))
+            .Select(call =>
+            {
+                Assert.EndsWith(" --stdin --skip-deploys --service app --environment production", call, StringComparison.Ordinal);
+                return call.Split(' ')[2];
+            }));
+        AssertNotShown([publicValue, privateValue], result);
+
+        var rerun = await RunBootstrapAsync(applyExit: 0, applyOutput: ApplySucceeded, keepVariables: true);
+
+        Assert.Equal(0, rerun.ExitCode);
+        Assert.Equal(2, Calls().Count(call => call.StartsWith("variable set Push__", StringComparison.Ordinal)));
+        AssertNotShown([publicValue, privateValue], rerun);
+    }
+
+    [Theory]
+    [InlineData("Push__PublicKey", "Push__PrivateKey")]
+    [InlineData("Push__PrivateKey", "Push__PublicKey")]
+    public async Task HalfSetPushPairStopsBeforeDeploymentAndNamesOnlyTheMissingSetting(string present, string missing)
+    {
+        var value = string.Join('-', "invented", "present");
+        var result = await RunBootstrapAsync(applyExit: 0, applyOutput: ApplySucceeded, pushVariables: $",\"{present}\":\"{value}\"");
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains($"Missing {missing}", result.Stderr, StringComparison.Ordinal);
+        Assert.DoesNotContain(Calls(), call => call.StartsWith("redeploy", StringComparison.Ordinal) || call.StartsWith("variable set Push__", StringComparison.Ordinal));
+        AssertNotShown([value], result);
+    }
+
     private string Sent(string key) => File.ReadAllText(Path.Combine(_stubs, $"{key}.stdin"));
 
     private void AssertNotShown(string[] secrets, (int ExitCode, string Stdout, string Stderr) result) =>
@@ -213,7 +265,8 @@ public sealed class RailwayBootstrapTests : IDisposable
     private static string[] Lines(string output) => output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
     private async Task<(int ExitCode, string Stdout, string Stderr)> RunBootstrapAsync(int applyExit, string applyOutput, string proxies = """{"proxies":[]}""",
-        string? variables = null, string[]? input = null, string? arguments = null, bool keepVariables = false, string proofVariables = "")
+        string? variables = null, string[]? input = null, string? arguments = null, bool keepVariables = false, string proofVariables = "",
+        string pushVariables = "\"Push__PublicKey\":null,\"Push__PrivateKey\":null")
     {
         AddCommand("railway", RailwayStub);
         AddCommand("node", NodeStub);
@@ -227,7 +280,7 @@ public sealed class RailwayBootstrapTests : IDisposable
             await File.WriteAllTextAsync(
                 Path.Combine(_stubs, "variables.json"),
                 variables ?? """{"Authentication__Google__ClientId":"set","Authentication__Google__ClientSecret":null,"Authentication__AllowedEmails":"one@example.com,two@example.com","Authentication__LegacyOwnerEmail":"one@example.com","OpenRouter__ApiKey":null"""
-                    + proofVariables + "}",
+                    + proofVariables + (pushVariables.Length == 0 ? "" : "," + pushVariables.TrimStart(',')) + "}",
                 Ct);
         }
 

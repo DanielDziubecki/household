@@ -1,4 +1,4 @@
-// Shows a generic alert and opens the item it is about. It caches nothing and handles no requests.
+// Shows a shared event alert and opens the item it is about. It caches nothing and handles no requests.
 const itemPath = /^\/items\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 function itemAddress(value) {
@@ -11,13 +11,14 @@ function itemAddress(value) {
 }
 
 self.addEventListener('push', event => {
-  let itemUrl;
-  try { itemUrl = event.data?.json()?.itemUrl; } catch { /* The alert is the same without a link. */ }
-  event.waitUntil(self.registration.showNotification('Nowość we wspólnym kalendarzu', {
-    body: 'Otwórz Household, aby zobaczyć szczegóły.',
+  let payload;
+  try { payload = event.data?.json(); } catch { /* An older or malformed payload gets the generic text. */ }
+  const hasText = typeof payload?.title === 'string' && payload.title && typeof payload?.body === 'string' && payload.body;
+  event.waitUntil(self.registration.showNotification(hasText ? payload.title : 'Nowość we wspólnym kalendarzu', {
+    body: hasText ? payload.body : 'Otwórz Household, aby zobaczyć szczegóły.',
     icon: '/household-192.png',
     lang: 'pl',
-    data: { itemUrl },
+    data: { itemUrl: payload?.itemUrl },
   }));
 });
 
