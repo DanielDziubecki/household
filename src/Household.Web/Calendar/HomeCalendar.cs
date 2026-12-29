@@ -13,10 +13,8 @@ public sealed class HomeCalendar
     public HomeCalendar(DateOnly today, string? requestedMonth, string? requestedDay, IReadOnlyList<EventView> events, EventView? justAdded, int? requestedShown = null)
     {
         Today = today;
-        WeekEnd = today.AddDays(Math.Min(6, DateOnly.MaxValue.DayNumber - today.DayNumber));
         JustAdded = justAdded;
         HasEvents = events.Count > 0;
-        WeekEvents = events.Where(item => InWeek(item.Date)).ToArray();
         SelectedDay = DateOnly.TryParseExact(requestedDay, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
         var fallback = SelectedDay ?? today;
         Month = DateOnly.TryParseExact(requestedMonth + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var month)
@@ -34,9 +32,7 @@ public sealed class HomeCalendar
 
     public bool HasEvents { get; }
     public DateOnly Today { get; }
-    public DateOnly WeekEnd { get; }
     public EventView? JustAdded { get; }
-    public IReadOnlyList<EventView> WeekEvents { get; }
     public DateOnly Month { get; }
     /// <summary>The day in the URL. It stays selected while another month is shown.</summary>
     public DateOnly? SelectedDay { get; }
@@ -54,13 +50,9 @@ public sealed class HomeCalendar
     public int LeadingBlanks => ((int)Month.DayOfWeek + 6) % 7;
 
     public string TodayLabel => Today.ToString("dddd, d MMMM yyyy", Polish);
-    public string WeekRange => $"{DayLabel(Today)} – {DayLabel(WeekEnd)}";
-    public bool MonthOverlapsWeek => Month <= WeekEnd && Month.AddDays(DaysInMonth - 1) >= Today;
-    public bool InWeek(DateOnly date) => date >= Today && date <= WeekEnd;
     public string DateLabel(EventView item) => item.Date.ToString(item.Date.Year == Today.Year ? "dddd, d MMMM" : "dddd, d MMMM yyyy", Polish);
     public bool IsNew(EventView item) => item.SourceId == JustAdded?.SourceId;
-    public string RowAnchor(EventView item, bool isMonth) => item == JustAdded && isMonth != InWeek(item.Date)
-        ? NewEventAnchor : $"{(isMonth ? "event" : "week-event")}-{item.Id:D}";
+    public string RowAnchor(EventView item) => item == JustAdded ? NewEventAnchor : $"event-{item.Id:D}";
 
     private string DayQuery => SelectedDay is { } day ? $"&day={IsoDate(day)}" : "";
     public string MonthLink(DateOnly month) => $"/?month={MonthQuery(month)}{DayQuery}{(Shown > BatchSize ? $"&shown={Shown}" : "")}#month";

@@ -260,7 +260,7 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
     private static async Task AssertEmptyCalendarAsync(HttpClient client, CancellationToken ct)
     {
         var calendar = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/", UriKind.Relative), ct));
-        Assert.Contains("Nic jeszcze nie zapisano.", calendar, StringComparison.Ordinal);
+        Assert.Contains("Nie ma jeszcze żadnych wydarzeń.", calendar, StringComparison.Ordinal);
         Assert.DoesNotContain("Pokaż źródło", calendar, StringComparison.Ordinal);
     }
 

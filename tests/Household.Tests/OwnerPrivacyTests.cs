@@ -140,7 +140,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         var emptyHome = await second.ReadAsync("/?month=2026-12");
         Assert.DoesNotContain("Aster", emptyHome, StringComparison.Ordinal);
         Assert.DoesNotContain("Wybierz typ", emptyHome, StringComparison.Ordinal);
-        Assert.Contains("Nic jeszcze nie zapisano.", emptyHome, StringComparison.Ordinal);
+        Assert.Contains("Nie ma jeszcze żadnych wydarzeń.", emptyHome, StringComparison.Ordinal);
         Assert.Contains("Nie ma niezapłaconych płatności z terminem.", emptyHome, StringComparison.Ordinal);
         // Aster's events are on 28 December.
         const string eventMarker = "28 grudnia, wybrany, pokaż wydarzenia";
@@ -295,7 +295,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         };
         foreach (var (query, id, text) in receipts)
         {
-            foreach (var region in new[] { null, "intake-feedback", "calendar", "month", "payments", "types" })
+            foreach (var region in new[] { null, "intake-feedback", "month", "payments", "types" })
             {
                 using var visible = await GetAsync(owner, WithId(query, id), region);
                 Assert.Contains(text, WebUtility.HtmlDecode(await visible.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
@@ -305,7 +305,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
 
         using var picked = await PostAsync(owner, $"/?handler=Pick&id={successful}", fields: new() { ["type"] = "Zdrowie" });
         var assigned = Assert.IsType<Uri>(picked.Headers.Location).OriginalString;
-        foreach (var region in new[] { null, "types", "calendar", "payments" })
+        foreach (var region in new[] { null, "types", "month", "payments" })
         {
             using var visible = await GetAsync(owner, assigned, region);
             Assert.Contains("Przypisano typ: Zdrowie", WebUtility.HtmlDecode(await visible.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
@@ -340,7 +340,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
 
     private static async Task AssertListsAsync(AuthTests.Browser browser, SavedEntries owned, SavedEntries other)
     {
-        foreach (var region in new[] { null, "calendar", "month", "payments", "types" })
+        foreach (var region in new[] { null, "month", "payments", "types" })
         {
             using var response = await GetAsync(browser, "/?month=2026-12&day=2026-12-28&shown=200", region);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -348,7 +348,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
             Assert.DoesNotContain(other.Marker, home, StringComparison.Ordinal);
             Assert.DoesNotContain(other.Untyped.ToString(), home, StringComparison.Ordinal);
             Assert.DoesNotContain("Pokaż więcej", home, StringComparison.Ordinal);
-            foreach (var section in new[] { "week-label", "month-label", "payments-label", "untyped-label" })
+            foreach (var section in new[] { "month-label", "payments-label", "untyped-label" })
             {
                 var card = Regex.Match(home, $"<section[^>]*aria-labelledby=\"{section}\"[^>]*>.*?</section>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)).Value;
                 Assert.Contains($"{owned.Marker} untyped", card, StringComparison.Ordinal);

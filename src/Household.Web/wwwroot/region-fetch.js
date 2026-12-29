@@ -144,17 +144,33 @@
     event.scrollIntoView();
   }
 
-  function appendEvents(current, next, control, status) {
+  function showMore(current, next, control, status) {
+    const heading = next.querySelector('#month-label');
+    if (!heading) throw new Error('Missing month heading');
+    const url = new URL(location.href);
+    url.searchParams.set('shown', next.dataset.shown);
     const list = current.querySelector('.timeline');
-    const rows = [...next.querySelector('.timeline').children];
-    const added = rows.slice(list.children.length);
-    // Do not mix two different lists if the saved events changed while the page was open.
-    if (!added.length || [...list.children].some((row, i) => row.id !== rows[i].id)) throw new Error('Timeline changed');
+    const shown = [...list.children].map(row => row.id);
+    const rows = [...next.querySelectorAll('.timeline > .row')];
+    if (rows.length > shown.length && shown.every((id, i) => id === rows[i].id)) {
+      appendEvents(current, next, control, list, rows.slice(shown.length));
+      status.textContent = `Pokazano kolejne wydarzenia: ${rows.length - shown.length}.`;
+    } else {
+      // The saved events changed while the page was open: show the new card rather than mix two different lists.
+      // Focus goes to the first row after those that were already shown.
+      const row = rows[rows.findLastIndex(({ id }) => shown.includes(id)) + 1] || rows.at(-1);
+      if (row) row.tabIndex = -1;
+      replace(current, next, () => row || heading);
+      status.textContent = '';
+    }
+    history.replaceState(here, '', url);
+    monthSearch = url.search;
+  }
+
+  function appendEvents(current, next, control, list, added) {
     const replacement = next.querySelector('[data-more]');
     const arrows = [...current.querySelectorAll('.month-nav [data-month-label]')]
       .map(arrow => [arrow, sameMonthControl(next, arrow).getAttribute('href')]);
-    const url = new URL(location.href);
-    url.searchParams.set('shown', next.dataset.shown);
     preserveScroll(() => {
       list.append(...added);
       if (replacement) control.replaceWith(replacement);
@@ -164,9 +180,6 @@
       added[0].tabIndex = -1;
       added[0].focus({ preventScroll: true });
     });
-    history.replaceState(here, '', url);
-    monthSearch = url.search;
-    status.textContent = `Pokazano kolejne wydarzenia: ${added.length}.`;
   }
 
   // The same arrow, "Dziś" or day in a new month card. "Dziś" and today's cell have one address, so href can't tell them apart.
@@ -214,23 +227,18 @@
         params.set('submitted', calendarSource);
       }
       const nextSource = params.get('submitted');
-      const swapWeek = !more && (source || nextSource !== (calendarSource ?? null));
-      const region = await loadRegion(destination, swapWeek ? 'calendar' : 'month', { signal: request.signal });
-      if (!region || request.signal.aborted) return;
-      const next = swapWeek ? region.querySelector('#month') : region;
+      const next = await loadRegion(destination, 'month', { signal: request.signal });
+      if (!next || request.signal.aborted) return;
       if (more) {
-        appendEvents(current, next, control, status);
+        showMore(current, next, control, status);
         return;
       }
-      const target = source && intakeTarget(region, source);
+      const target = source && intakeTarget(next, source);
       if (source && !target) throw new Error('Missing event');
       const heading = next.querySelector('#month-label');
       if (!heading) throw new Error('Missing month heading');
       rememberScroll();
-      if (swapWeek) {
-        refreshMarkup(byId('week'), region.querySelector('#week'), 'week-label');
-        calendarSource = nextSource;
-      }
+      calendarSource = nextSource;
       const active = document.activeElement;
       replace(current, next, () => sameMonthControl(next, control) || sameMonthControl(next, active) || heading);
       if (!fromHistory) visitUrl(url);
@@ -272,13 +280,11 @@
         const url = new URL(location.href);
         const { month, selectedDay, shown } = byId('month').dataset;
         url.search = new URLSearchParams({ month, submitted: sourceId, ...(selectedDay && { day: selectedDay }), shown });
-        next = await loadRegion(url, 'calendar');
+        next = await loadRegion(url, 'month');
         if (!next) return;
       } while (version !== monthVersion);
       calendarSource = sourceId;
-      for (const id of ['week', 'month']) {
-        refreshMarkup(byId(id), next.querySelector(`#${id}`), `${id}-label`, anchorIntake);
-      }
+      refreshMarkup(byId('month'), next, 'month-label', anchorIntake);
     } catch { /* The saved result is still available from its item link. */ }
   }
 
