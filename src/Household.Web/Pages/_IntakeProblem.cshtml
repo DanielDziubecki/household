@@ -4,7 +4,10 @@
   <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@Model.Path"/></svg>
   <div>
     <h2>@Model.Title</h2>
-    <p class="outcome">Nie dodano wydarzenia.</p>
+    @if (!Model.CheckSavedItems)
+    {
+        <p class="outcome">Nie dodano wydarzenia.</p>
+    }
     <p>@Model.Body</p>
     @if (Model.Detail is not null)
     {
@@ -21,9 +24,9 @@
             <a href="/sources/@sourceId">Pokaż zapisany plik</a>
         }
     }
-    else if (Model.ReturnToForm)
+    else if (Model.CheckSavedItems)
     {
-        <a href="#intake">Wróć do formularza</a>
+        <a href="/items">Otwórz Zapisane</a>
     }
   </div>
 </div>

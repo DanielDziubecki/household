@@ -6,12 +6,13 @@
   const parser = new DOMParser();
   const byId = id => document.getElementById(id);
 
-  async function loadRegion(url, id, { signal, ...options } = {}) {
+  async function loadRegion(url, id, { signal, timeout = 15_000, ...options } = {}) {
     const request = new AbortController();
     const abort = () => request.abort();
     if (signal?.aborted) abort();
     signal?.addEventListener('abort', abort, { once: true });
-    const deadline = setTimeout(abort, 15_000);
+    // A reading has no deadline here: the server bounds it and reports its own timeout.
+    const deadline = timeout && setTimeout(abort, timeout);
     try {
       const response = await fetch(url, { mode: 'same-origin', cache: 'no-store',
         headers: { [header]: id }, ...options, signal: request.signal });
@@ -82,6 +83,13 @@
 
   let monthSearch = location.search;
   let monthRequest;
+  let monthVersion = 0;
+  let calendarSource;
+
+  function syncIntakeJump() {
+    const link = document.querySelector('#intake-feedback [data-intake-event]');
+    if (link) link.hidden = link.dataset.intakeEvent !== calendarSource || !byId('event-new');
+  }
 
   function visitUrl(url, state = null) {
     if (url.href === location.href) return;
@@ -95,7 +103,17 @@
     event.scrollIntoView();
   }
 
-  async function showMonth(url, control, fromHistory = false) {
+  function navigateMonth(url, control, fromHistory = false) {
+    const request = new AbortController();
+    monthVersion++;
+    const action = { request, done: showMonth(url, control, fromHistory, request) };
+    monthRequest = action;
+    void action.done.finally(() => {
+      if (monthRequest === action) monthRequest = null;
+    });
+  }
+
+  async function showMonth(url, control, fromHistory, request) {
     const current = byId('month');
     const targetId = control && url.hash === '#event-new' ? 'event-new' : null;
     if (targetId && byId(targetId)) {
@@ -107,19 +125,20 @@
 
     const direction = control?.dataset.direction || document.activeElement?.dataset.direction;
     const label = control?.dataset.monthLabel;
-    const request = new AbortController();
-    monthRequest = request;
     current.querySelector('.action-problem')?.remove();
     setBusy(control, true);
     status.textContent = label ? `Wczytuję: ${label}…` : 'Wczytuję miesiąc…';
     try {
-      const next = await loadRegion(url, 'month', { signal: request.signal });
+      const destination = new URL(url);
+      if (calendarSource) destination.searchParams.set('submitted', calendarSource);
+      const next = await loadRegion(destination, 'month', { signal: request.signal });
       if (!next || request.signal.aborted) return;
       const event = targetId && next.querySelector('#event-new');
       if (targetId && !event) throw new Error('Missing event');
       const heading = next.querySelector('#month-label');
       if (!heading) throw new Error('Missing month heading');
       replace(current, next, () => next.querySelector(`[data-direction="${direction}"]`) || heading);
+      syncIntakeJump();
       if (!fromHistory) visitUrl(url);
       monthSearch = url.search;
       if (event) jumpToEvent(event);
@@ -132,8 +151,37 @@
         'Wyświetlany miesiąc się nie zmienił. Spróbuj jeszcze raz.');
     } finally {
       setBusy(control, false);
-      if (monthRequest === request) monthRequest = null;
     }
+  }
+
+  function refreshMarkup(current, next, heading) {
+    if (current.isEqualNode(next)) return;
+    const active = document.activeElement;
+    const key = active?.getAttribute('data-direction') || active?.getAttribute('href');
+    replace(current, next, () => byId(active?.id) || (key && [...next.querySelectorAll('a')].find(link =>
+      key === link.dataset.direction || key === link.getAttribute('href'))) || byId(heading));
+  }
+
+  async function refreshCalendar(sourceId) {
+    try {
+      let next;
+      let version;
+      do {
+        // The URL may have no month query; use the actual month, not the new event's month.
+        // A navigation that overlaps this read owns the month; reread for its chosen view.
+        while (monthRequest) await monthRequest.done;
+        version = monthVersion;
+        const url = new URL(location.href);
+        url.search = new URLSearchParams({ month: byId('month').dataset.month, submitted: sourceId });
+        next = await loadRegion(url, 'calendar');
+        if (!next) return;
+      } while (version !== monthVersion);
+      calendarSource = sourceId;
+      for (const id of ['week', 'month']) {
+        refreshMarkup(byId(id), next.querySelector(`#${id}`), `${id}-label`);
+      }
+      syncIntakeJump();
+    } catch { /* The saved result is still available from its item link. */ }
   }
 
   const paymentRequests = new Map();
@@ -153,15 +201,28 @@
         next = await loadRegion(url, id);
         if (!next) return true;
       } while (version !== homePaymentVersion);
-      const current = byId(id);
-      const activeId = document.activeElement?.id;
-      replace(current, next, () => byId(activeId) || byId('payments-label'));
+      refreshMarkup(byId(id), next, 'payments-label');
       return true;
     } catch {
       return false;
     }
   }
-  window.householdRegions = { refresh };
+  let typeRequest;
+  let typeVersion = 0;
+
+  // A type action replaces the whole card. Read a new item only when none is running, and again if one started meanwhile,
+  // so neither answer undoes the other.
+  async function loadUntyped(url) {
+    let next;
+    let version;
+    do {
+      while (typeRequest) await typeRequest;
+      version = typeVersion;
+      next = await loadRegion(url, 'untyped');
+    } while (next && version !== typeVersion);
+    return next;
+  }
+  window.householdRegions = { loadRegion, loadUntyped, preserveScroll, refresh, refreshCalendar, setBusy };
 
   async function changePayment(form, control, url, current) {
     const { paymentAction, title } = form.dataset;
@@ -205,7 +266,6 @@
 
   const typeRegion = byId('types');
   if (typeRegion) {
-    let changingType = false;
     const itemIn = (region, id) => [...region.querySelectorAll('article[data-type-item]')]
       .find(item => item.dataset.typeItem === id);
 
@@ -274,7 +334,7 @@
           'Spróbuj jeszcze raz albo odśwież stronę, aby zobaczyć aktualny stan.');
       } finally {
         setBusy(control, false);
-        changingType = false;
+        typeRequest = null;
       }
     }
 
@@ -285,9 +345,9 @@
       const item = form.closest('article[data-type-item]');
       if (!item || url.origin !== location.origin) return;
       event.preventDefault();
-      if (changingType) return;
-      changingType = true;
-      void changeType(form, event.submitter || form.querySelector('button'), url, item);
+      if (typeRequest) return;
+      typeVersion++;
+      typeRequest = changeType(form, event.submitter || form.querySelector('button'), url, item);
     });
   }
 
@@ -301,7 +361,7 @@
     if (!plainLink(event, link)) return;
     if (!byId('month')) return;
     event.preventDefault();
-    if (!monthRequest) void showMonth(new URL(link.href), link);
+    if (!monthRequest) navigateMonth(new URL(link.href), link);
   });
 
   const searchForm = byId('saved-search');
@@ -402,11 +462,12 @@
   if (byId('month')) {
     window.addEventListener('popstate', () => {
       if (monthRequest) {
-        monthRequest.abort();
+        monthRequest.request.abort();
+        monthVersion++;
         monthRequest = null;
         status.textContent = '';
       }
-      if (location.search !== monthSearch) void showMonth(new URL(location.href), null, true);
+      if (location.search !== monthSearch) navigateMonth(new URL(location.href), null, true);
     });
   }
 })();

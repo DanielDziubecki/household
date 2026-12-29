@@ -1,0 +1,57 @@
+/* Top: a page opened at this strip still shows the note's button. Bottom: air on a phone. */
+.intake-feedback { scroll-margin-top: calc(var(--space-xxl) * 4); scroll-margin-bottom: var(--space-l); }
+.intake-feedback > * { margin: var(--space-m) 0 0; }
+
+/* Progress and every outcome share one shape. */
+.intake-progress, .intake-feedback .notice {
+  display: flex;
+  gap: var(--space-s);
+  padding: var(--space-m);
+  border-radius: var(--radius-control);
+  background: var(--color-tint);
+  box-shadow: none;
+}
+.intake-feedback .problem { background: var(--color-attention); }
+.intake-feedback .icon { width: var(--space-l); height: var(--space-l); }
+.intake-feedback .notice h2, .intake-progress strong {
+  display: block;
+  margin: 0;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-text);
+}
+.intake-feedback p { font-size: var(--font-size-small); }
+.intake-feedback p + p { margin-top: var(--space-xs); }
+
+.intake-progress > div { min-width: 0; }
+.intake-progress p { color: var(--color-ink-soft); }
+.intake-progress .what { color: var(--color-ink); overflow-wrap: anywhere; }
+.intake-progress .what.quote { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.intake-progress .ring {
+  flex: none;
+  width: var(--space-l);
+  height: var(--space-l);
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-pill);
+  animation: busy-turn 800ms linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .intake-progress .ring { animation: none; } }
+
+/* The button keeps its size and focus while reading. */
+.intake .button-main { position: relative; }
+.intake .button-main[aria-busy="true"] {
+  background: var(--color-tint);
+  color: var(--color-ink-soft);
+  cursor: progress;
+}
+.intake .button-main[aria-busy="true"] > span { opacity: 0; animation: none; }
+.intake .button-main[aria-busy="true"]::after {
+  content: attr(data-reading);
+  content: attr(data-reading) / "";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.intake-feedback [hidden] { display: none; }

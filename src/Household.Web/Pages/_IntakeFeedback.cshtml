@@ -1,0 +1,65 @@
+@model Household.Web.Pages.IndexModel
+@using Household.Web.Calendar
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@{
+    var noticedEvent = Model.Calendar.JustAdded;
+    var monthNotice = noticedEvent is not null && !Model.Calendar.InWeek(noticedEvent.Date);
+    var noticeHref = monthNotice && noticedEvent is not null
+        ? $"/?month={HomeCalendar.MonthQuery(noticedEvent.Date)}&submitted={noticedEvent.SourceId:D}#{HomeCalendar.NewEventAnchor}"
+        : $"#{HomeCalendar.NewEventAnchor}";
+    var noticeMonth = monthNotice && noticedEvent is not null ? HomeCalendar.MonthLabel(noticedEvent.Date) : null;
+}
+<div id="intake-feedback" class="intake-feedback" data-source="@Model.SubmittedSource"
+     data-keep-note="@(Model.NoteText is null ? null : "true")" data-calendar="@(Model.RefreshCalendar ? "true" : null)"
+     data-payments="@(Model.RefreshPayments ? "true" : null)" data-untyped="@(Model.RefreshUntyped ? "true" : null)">
+  @if (Model.SavedItem is { } saved)
+  {
+      <div class="@(saved.IsUncertain ? "notice problem" : "notice")" role="@(saved.IsUncertain ? "alert" : Model.IsIntakeRegionRequest ? null : "status")">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="@(saved.IsUncertain ? "M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8v.1" : "m8 12.5 2.7 2.7L16 9.5")"/></svg>
+        <div>
+          @if (saved.IsUncertain)
+          {
+              <h2>Część danych jest niepewna</h2>
+              @if (saved.EventCount == 0)
+              {
+                  <p class="outcome">Nie dodano wydarzenia.</p>
+              }
+              <p>Powody są podane w odczytanych danych.</p>
+              @if (Model.NoteText is not null)
+              {
+                  <p>Treść notatki jest nadal w polu: popraw ją i dodaj jeszcze raz.</p>
+              }
+          }
+          else
+          {
+              <h2>Zapisano: @(saved.Item.Title ?? "Bez tytułu")</h2>
+          }
+          <p>Typ: @saved.TypeLabel. Wydarzenia: @saved.EventCount. Płatności: @saved.PaymentCount.</p>
+          <a href="/items/@saved.Item.SourceId">Zobacz odczytane dane</a>
+          @if (Model.IsIntakeRegionRequest && Model.RefreshCalendar)
+          {
+              <a href="#event-new" data-intake-event="@saved.Item.SourceId" hidden>Przejdź do wydarzenia</a>
+          }
+          else if (noticedEvent is not null)
+          {
+              <a href="@noticeHref" data-region="@(monthNotice ? "month" : null)" data-month-label="@noticeMonth">Przejdź do wydarzenia</a>
+          }
+        </div>
+      </div>
+  }
+  else if (noticedEvent is { } added)
+  {
+      <div class="notice" role="status">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
+        <div>
+          <h2>Dodano do kalendarza</h2>
+          <p>@added.Title, @Model.Calendar.DateLabel(added), @HomeCalendar.TimeLabel(added)</p>
+          <a href="@noticeHref" data-region="@(monthNotice ? "month" : null)" data-month-label="@noticeMonth">Przejdź do wydarzenia</a>
+        </div>
+      </div>
+  }
+  else if (Model.Notice is { } notice)
+  {
+      <partial name="_IntakeProblem" model="notice" />
+  }
+</div>

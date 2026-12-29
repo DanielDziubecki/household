@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Household.Web.Data;
 using Household.Web.Extraction;
 using Microsoft.Extensions.DependencyInjection;
+using SkiaSharp;
 using Xunit;
 
 namespace Household.Tests;
@@ -23,6 +24,8 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         using var client = host.CreateClient();
         var home = await client.GetStringAsync(new Uri("/", UriKind.Relative), ct);
         Assert.Contains("<template id=\"mixed-intake-problem\">", home, StringComparison.Ordinal);
+        Assert.Contains("<template id=\"oversized-intake-problem\">", home, StringComparison.Ordinal);
+        Assert.Contains("<template id=\"unconfirmed-intake-problem\">", home, StringComparison.Ordinal);
 
         var visible = WebUtility.HtmlDecode(HomeClient.WithoutIntakeTemplate(home));
         Assert.DoesNotContain("role=\"alert\"", visible, StringComparison.Ordinal);
@@ -148,6 +151,89 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         await AssertEmptyCalendarAsync(client, ct);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MultipartIntakeRejectsInvalidTokensAndInputsBeforeSavingOrReading(bool enhanced)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var extractor = new InventedExtractor(SourceStatus.Succeeded);
+        await using var host = new IntakeHost(_postgres.ConnectionString, services => services.AddSingleton<IEventExtractor>(extractor));
+        using var client = host.CreateClient();
+        var home = await client.GetStringAsync(new Uri("/", UriKind.Relative), ct);
+        foreach (var omit in new[] { true, false })
+        {
+            using var request = HomeClient.IntakeRequest(home, Note, null, enhanced, token: "invalid", omitToken: omit);
+            using var response = await client.SendAsync(request, ct);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        var image = await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct);
+        var damaged = await File.ReadAllBytesAsync(HomeClient.FixturePath("damaged.pdf"), ct);
+        var unsupported = await File.ReadAllBytesAsync(HomeClient.FixturePath("unsupported.heic"), ct);
+        using var wide = new SKBitmap(5000, 4001);
+        wide.Erase(SKColors.White);
+        using var encoded = wide.Encode(SKEncodedImageFormat.Png, 100);
+        Assert.InRange(encoded.Size, 1, 10 * 1024 * 1024);
+        (string? Note, (byte[], string)? File, string Reason)[] cases =
+        [
+            (Note, (image, "image.png"), "Wybierz plik albo notatkę"),
+            ("   ", null, "Nie ma czego dodać"),
+            (null, ([], "empty.pdf"), "Nie można odczytać pliku"),
+            (null, (new byte[10 * 1024 * 1024 + 1], "oversized.pdf"), "Plik przekracza 10 MiB."),
+            (null, (unsupported, "image.heic"), "ma nieobsługiwany format"),
+            (null, (damaged, "damaged.pdf"), "jest uszkodzony"),
+            (null, (encoded.ToArray(), "wide.png"), "Zdjęcie przekracza 20 megapikseli."),
+        ];
+        foreach (var (note, file, reason) in cases)
+        {
+            using var request = HomeClient.IntakeRequest(home, note, file, enhanced);
+            using var response = await client.SendAsync(request, ct);
+            response.EnsureSuccessStatusCode();
+            var html = await response.Content.ReadAsStringAsync(ct);
+            Assert.Equal(enhanced, html.TrimStart().StartsWith("<div id=\"intake-feedback\"", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(reason, WebUtility.HtmlDecode(enhanced ? html : HomeClient.WithoutIntakeTemplate(html)), StringComparison.Ordinal);
+            if (note == Note)
+            {
+                if (enhanced)
+                {
+                    Assert.Contains("data-keep-note=\"true\"", html, StringComparison.Ordinal);
+                }
+                else
+                {
+                    AssertNoteRetained(html);
+                }
+            }
+        }
+        Assert.Equal(0, extractor.Readings);
+        var list = await client.GetStringAsync(new Uri("/items", UriKind.Relative), ct);
+        Assert.DoesNotContain("href=\"/items/", list, StringComparison.Ordinal);
+
+        using var valid = HomeClient.IntakeRequest(home, Note, null, enhanced);
+        using var saved = await client.SendAsync(valid, ct);
+        saved.EnsureSuccessStatusCode();
+        var outcome = await saved.Content.ReadAsStringAsync(ct);
+        Assert.Contains("Zapisano: Wymyślony termin", WebUtility.HtmlDecode(outcome), StringComparison.Ordinal);
+        Assert.Equal(1, extractor.Readings);
+    }
+
+    [Fact]
+    public async Task EnhancedFailureShowsTheSavedOriginalAndRetainsTheNote()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = CreateHost(SourceStatus.InvalidOutput);
+        using var client = host.CreateClient();
+        var home = await client.GetStringAsync(new Uri("/", UriKind.Relative), ct);
+        using var request = HomeClient.IntakeRequest(home, Note, null, enhanced: true);
+        using var response = await client.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+        var feedback = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct));
+        Assert.Contains("data-keep-note=\"true\"", feedback, StringComparison.Ordinal);
+        Assert.Contains("Model zwrócił błędną odpowiedź", feedback, StringComparison.Ordinal);
+        var original = Assert.Single(Regex.Matches(feedback, "href=\"(/notes/[^\"]+)\"", RegexOptions.None, TimeSpan.FromSeconds(1))).Groups[1].Value;
+        Assert.Contains(Note, WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(original, UriKind.Relative), ct)), StringComparison.Ordinal);
+    }
+
     private static void AssertNoteRetained(string home)
     {
         var field = Regex.Match(home, "<textarea[^>]*>\\r?\\n([^<]*)</textarea>", RegexOptions.None, TimeSpan.FromSeconds(1));
@@ -167,10 +253,15 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
 
     private sealed class InventedExtractor(SourceStatus outcome) : IEventExtractor
     {
-        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, TypeCatalog catalog, CancellationToken cancellationToken) =>
-            Task.FromResult(outcome == SourceStatus.Succeeded
+        public int Readings { get; private set; }
+
+        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, TypeCatalog catalog, CancellationToken cancellationToken)
+        {
+            Readings++;
+            return Task.FromResult(outcome == SourceStatus.Succeeded
                 ? new ExtractionResult(outcome, new ExtractedItem(null, null, "Wymyślony termin", null, [], [], [],
                     [new("Wymyślony termin", new DateOnly(2027, 2, 14), new TimeOnly(17, 0), null)], []))
                 : new ExtractionResult(outcome));
+        }
     }
 }
