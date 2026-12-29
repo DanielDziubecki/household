@@ -4,6 +4,8 @@ using Household.Web.Data;
 using Household.Web.Extraction;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Household.Tests;
@@ -20,7 +22,7 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
     [Theory]
     [InlineData(SourceStatus.Succeeded, "Próbny festyn")]
     [InlineData(SourceStatus.Uncertain, "Część danych jest niepewna")]
-    [InlineData(SourceStatus.InvalidOutput, "Model zwrócił błędną odpowiedź")]
+    [InlineData(SourceStatus.InvalidOutput, "Nie udało się odczytać danych")]
     public async Task DisconnectAfterSavingStillPersistsTheReading(SourceStatus outcome, string expected)
     {
         var extraction = new HeldReading(outcome);
@@ -60,11 +62,18 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
         Assert.DoesNotContain("Odczyt nie został dokończony", item, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task DeletingTheOriginalWhileReadingSettlesQuietlyWithoutRestoringIt()
+    [Theory]
+    [InlineData(SourceStatus.Succeeded)]
+    [InlineData(SourceStatus.InvalidOutput)]
+    public async Task DeletingTheOriginalWhileReadingSettlesQuietlyWithoutRestoringIt(SourceStatus outcome)
     {
-        var extraction = new HeldReading(SourceStatus.Succeeded);
-        await using var host = BrowserReviewHost.Create(_postgres.ConnectionString, SourceStatus.Succeeded, extractor: extraction);
+        var extraction = new HeldReading(outcome);
+        using var logs = new CaptureLogs();
+        await using var host = new IntakeHost(_postgres.ConnectionString, services =>
+        {
+            services.AddSingleton<IEventExtractor>(extraction);
+            services.AddSingleton<ILoggerProvider>(logs);
+        });
         using var owner = host.CreateClient();
         using var otherTab = host.CreateClient();
         using var post = HomeClient.IntakeRequest(await ReadAsync(owner, "/"), "Festyn sąsiedzki", null, enhanced: true);
@@ -88,6 +97,14 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
         }
         using var result = await reading.WaitAsync(Limit, Ct);
         result.EnsureSuccessStatusCode();
+        if (outcome == SourceStatus.InvalidOutput)
+        {
+            logs.AssertOneFailedReading(outcome);
+        }
+        else
+        {
+            logs.AssertNoFailedReading();
+        }
         var feedback = await result.Content.ReadAsStringAsync(Ct);
         Assert.StartsWith("<div id=\"intake-feedback\"", feedback.TrimStart(), StringComparison.Ordinal);
         Assert.DoesNotContain("Zapisano:", feedback, StringComparison.Ordinal);

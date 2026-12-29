@@ -268,8 +268,8 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         }
         else
         {
-            AssertContains(before, "Brakuje klucza OpenRouter");
-            AssertContains(detail, "Brakuje klucza OpenRouter", "nie ma z niego żadnych odczytanych danych");
+            AssertContains(before, "Nie udało się odczytać danych");
+            AssertContains(detail, "Nie udało się odczytać danych", "nie ma z niego żadnych odczytanych danych");
             Assert.DoesNotContain("Odczytane dane", detail, StringComparison.Ordinal);
         }
         var home = await ReadPageAsync(client, "/?month=2026-01", ct);
@@ -718,7 +718,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         }
         if (type is null)
         {
-            AssertContains(after, "Typ odrzucony", "Model podał typ „Nieznany typ”, którego nie ma na liście.");
+            AssertContains(after, "Typ odrzucony", "Odczytano typ „Nieznany typ”, którego nie ma na liście.");
         }
         else
         {

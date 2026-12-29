@@ -9,8 +9,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Household.Web.Pages;
 
-public sealed class IndexModel(HouseholdDbContext database, SourceStore sources, ItemTypeStore types, IEventExtractor extractor,
-    TimeProvider clock, IHostApplicationLifetime lifetime, GmailProofSettings gmailProofSettings, GmailProofChecks gmailProofChecks) : PageModel
+public sealed partial class IndexModel(HouseholdDbContext database, SourceStore sources, ItemTypeStore types, IEventExtractor extractor,
+    TimeProvider clock, IHostApplicationLifetime lifetime, GmailProofSettings gmailProofSettings, GmailProofChecks gmailProofChecks,
+    ILogger<IndexModel> logger) : PageModel
 {
     private const string JustPaidKey = "JustPaidPayment";
     private const string RegionHeader = "X-Household-Region";
@@ -221,6 +222,11 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
     {
         var result = await extractor.ExtractAsync(bytes, mediaType, HomeCalendar.WarsawDay(source.IntakeAt),
             await types.LoadCatalogAsync(cancellationToken), cancellationToken);
+        if (IsFailedReading(result.Status))
+        {
+            // Before the save, so the cause is logged even when the source was deleted meanwhile.
+            LogReadingFailed(logger, result.Status);
+        }
         await using (var transaction = await database.Database.BeginTransactionAsync(cancellationToken))
         {
             // Claim the still-existing source before inserting facts. This row lock also orders a concurrent deletion.
@@ -372,46 +378,26 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
         "Plik jest uszkodzony, zabezpieczony hasłem albo ma nieobsługiwany format. Obsługujemy PDF, PNG, JPG i WebP. Nie został zapisany ani nigdzie wysłany. Wybierz inny plik.",
         "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5M9.8 12l4.4 4.4M14.2 12l-4.4 4.4", Detail: detail);
 
+    [LoggerMessage(LogLevel.Warning, "Reading failed: {Status}.")]
+    private static partial void LogReadingFailed(ILogger logger, SourceStatus status);
+
+    /// <summary>The page shows one message for all of these; only the log tells them apart.</summary>
+    private static bool IsFailedReading(SourceStatus status) => status is SourceStatus.MissingKey or SourceStatus.NoEligibleRoute
+        or SourceStatus.InvalidOutput or SourceStatus.OpenRouterUnauthorized or SourceStatus.OpenRouterInsufficientCredit
+        or SourceStatus.OpenRouterRateLimited or SourceStatus.OpenRouterTimeout or SourceStatus.OpenRouterConnectionFailed;
+
     internal static Problem? ForExtraction(SourceStatus status, Guid? id, string? mediaType) => status switch
     {
-        SourceStatus.MissingKey => new("Brakuje klucza OpenRouter",
+        _ when IsFailedReading(status) => new("Nie udało się odczytać danych",
             mediaType is null
-                ? "Notatka jest zapisana, ale bez klucza aplikacja nie może jej odczytać. Dodaj klucz w lokalnej konfiguracji według README, uruchom aplikację ponownie i dodaj notatkę jeszcze raz."
-                : "Plik jest zapisany, ale bez klucza aplikacja nie może go odczytać. Dodaj klucz w lokalnej konfiguracji według README, uruchom aplikację ponownie i prześlij plik jeszcze raz.",
-            "M12.5 15.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0z M11.3 12.2l8.2-8.2M16 7.5l3 3", id),
-        SourceStatus.NoEligibleRoute when mediaType == "application/pdf" => new("Natywny odczyt PDF jest niedostępny",
-            "Żaden dostawca, który spełnia wymagania, nie może teraz odczytać oryginalnego pliku PDF. Aplikacja nie próbuje wtedy OCR ani dostawców ze słabszą ochroną danych. Spróbuj później albo zmień model lub dostawcę w lokalnej konfiguracji.",
-            "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5M9 14.5h6", id),
-        SourceStatus.NoEligibleRoute => new("Żaden dostawca nie spełnia wymagań",
-            "OpenRouter nie znalazł dla tego modelu dostawcy, który nie przechowuje danych i odpowiada w wymaganym formacie. Sprawdź model i dostawcę w lokalnej konfiguracji albo spróbuj później.",
-            "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M5.7 5.7l12.6 12.6", id),
-        SourceStatus.InvalidOutput when mediaType == "application/pdf" => new("Nie udało się odczytać tego PDF-a",
-            "Natywny odczyt nie mógł przetworzyć tego pliku PDF. Przyczyna nie jest znana. Spróbuj ponownie później albo zmień model lub dostawcę w lokalnej konfiguracji.",
-            "M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1", id),
-        SourceStatus.InvalidOutput => new("Model zwrócił błędną odpowiedź",
-            "Odpowiedź była niepełna albo miała nieprawidłową strukturę, więc została odrzucona. " +
-            (mediaType is null ? "Treść notatki jest nadal w polu: dodaj ją jeszcze raz." : "Prześlij plik jeszcze raz."),
+                ? "Notatka jest zapisana, ale nie została odczytana. Jej treść jest nadal w polu: możesz dodać ją ponownie później albo otworzyć zapisaną pozycję, wybrać „Popraw dane” i dodać wydarzenie ręcznie."
+                : "Plik jest zapisany, ale nie został odczytany. Możesz dodać go ponownie później albo otworzyć zapisaną pozycję, wybrać „Popraw dane” i dodać wydarzenie ręcznie.",
             "M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1", id),
         SourceStatus.Uncertain => new("Nie ma pewności co do wydarzenia",
             mediaType is null
                 ? "Z notatki nie da się jednoznacznie odczytać wydarzenia albo jego daty. Jej treść jest nadal w polu: dopisz, co i kiedy się odbędzie, i dodaj ją jeszcze raz."
                 : "Z pliku nie da się jednoznacznie odczytać wydarzenia albo jego daty. Prześlij wyraźniejszy plik, w którym widać pełną datę.",
             "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8v.1", id),
-        SourceStatus.OpenRouterUnauthorized => new("OpenRouter odrzucił klucz",
-            "Sprawdź klucz OpenRouter w lokalnej konfiguracji.",
-            "M12.5 15.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0z M11.3 12.2l8.2-8.2M16 7.5l3 3M16.5 16l4 4M20.5 16l-4 4", id),
-        SourceStatus.OpenRouterInsufficientCredit => new("Brakuje środków w OpenRouter",
-            "Doładuj saldo w OpenRouter.",
-            "M5 5.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z M3 10h18M6.5 14.5h4", id),
-        SourceStatus.OpenRouterRateLimited => new("Przekroczono limit zapytań do OpenRouter",
-            "Spróbuj później.",
-            "M4.5 18a9 9 0 1 1 15 0 M12 13l4-4", id),
-        SourceStatus.OpenRouterTimeout => new("Upłynął czas oczekiwania na odpowiedź OpenRouter",
-            "Spróbuj później.",
-            "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M12 7v5l3.5 2", id),
-        SourceStatus.OpenRouterConnectionFailed => new("Nie udało się połączyć z OpenRouter",
-            "Sprawdź połączenie z internetem i spróbuj później.",
-            "M2.5 9.5a14 14 0 0 1 19 0 M6 13.2a9 9 0 0 1 12 0 M9.3 16.6a4.2 4.2 0 0 1 5.4 0 M12 20v.1 M4 3.5l16 17", id),
         _ => null,
     };
 }

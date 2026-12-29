@@ -22,6 +22,8 @@
 }
 .intake-feedback p { font-size: var(--font-size-small); }
 .intake-feedback p + p { margin-top: var(--space-xs); }
+/* One line where both links fit, two full-height lines on a phone. */
+.notice-links { display: flex; flex-wrap: wrap; column-gap: var(--space-m); }
 
 .intake-progress > div { min-width: 0; }
 .intake-progress p { color: var(--color-ink-soft); }

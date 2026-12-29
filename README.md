@@ -62,7 +62,8 @@ Run the start command again after changing settings so Compose recreates the app
 
 1. First open Home with no key.
    Use `docker compose ps` to check that the web port is bound to `127.0.0.1` and that the database has no host binding.
-   Submit an invented readable file: Home should say **Brakuje klucza OpenRouter**, offer its original-file link, and not add an event.
+   Submit an invented readable file: Home should say **Nie udało się odczytać danych**, offer links to the original file and the saved item, and not add an event.
+   `docker compose logs app` should show one warning with `MissingKey`.
 2. Configure your app key locally.
    Make an invented PDF with two distinct events and two payments (for example a fictional insurance policy with an inspection, a coverage start date and two instalments).
    Submit it with **Dodaj do kalendarza**.
@@ -80,7 +81,7 @@ Run the start command again after changing settings so Compose recreates the app
 4. From Home, open **Zapisane**.
    Search for a word in a title or note, choose a stored type or **Bez typu**, and check that both filters apply.
    Open a row and follow **Pokaż źródło**.
-   Return and choose **Wyczyść**: the full list should include the unreadable file from the first step, with its reason.
+   Return and choose **Wyczyść**: the full list should include the unread file from the first step, marked **Nie udało się odczytać danych**.
 5. Note the links and stop the stack with `docker compose down` (without `-v`).
    Run the start command again.
    The events, item details and source links should still work.
@@ -105,9 +106,9 @@ The automated tests use a stubbed transport, so they do not show whether a real 
    Never use the factory key.
 2. Submit `tests/Household.Tests/Fixtures/owner-restricted.pdf`.
    It is an invented school meeting on 14 February 2030 at 17:00 that opens without a password but restricts printing and copying.
-3. Record the model, the provider and the outcome (the event that was added or the title of the notice) as a comment on [issue #21](https://github.com/DanielDziubecki/household/issues/21).
+3. Record the model, the provider and the outcome (the event that was added, or the status name in the warning that `docker compose logs app` shows) as a comment on [issue #21](https://github.com/DanielDziubecki/household/issues/21).
    Do not include credentials or raw responses.
-4. If the route is unavailable, for example Home shows **Natywny odczyt PDF jest niedostępny**, record the check as inconclusive.
+4. If the route is unavailable, so the warning names `NoEligibleRoute`, record the check as inconclusive.
 
 ### Privacy and cost
 
@@ -115,7 +116,7 @@ Each extraction sends the original file or note to OpenRouter as source data usi
 `provider.zdr: true` restricts routing to zero-data-retention endpoints; `provider.require_parameters: true` restricts routing to endpoints that support required parameters, including the requested JSON schema.
 The flags serve different purposes and both are required.
 PDFs are passed as files with the explicit `native` engine; neither OCR nor text extraction is used as a fallback.
-If no eligible route can handle a request, Household shows a reason instead of trying a weaker route.
+If no eligible route can handle a request, Household says the file or note was not read and logs `NoEligibleRoute` instead of trying a weaker route.
 
 The names and descriptions of all types, including those you approved, go with every extraction on the same zero-data-retention route.
 Suggestions you have not approved are never sent.
@@ -172,9 +173,9 @@ With `untyped-second` the invented account is not the household owner: it can on
 
 Try a blank note, a note plus a file, and `protected.pdf` or `unsupported.heic`.
 Check that the corresponding Polish notice appears, with no new event.
-For **Natywny odczyt PDF jest niedostępny**, restart with `no-route` after `--browser-review` and submit `event-document.pdf`.
-The `missing-key`, `invalid` and `uncertain` options show the other extraction notices; `invalid` shows **Nie udało się odczytać tego PDF-a** for a PDF and **Model zwrócił błędną odpowiedź** for an image or note.
-For `uncertain`, follow **Zobacz odczytane dane** to see the reasons.
+To see a failed reading, restart with `missing-key`, `no-route` or `invalid` after `--browser-review` and submit a file or note.
+All three show **Nie udało się odczytać danych**; the review console prints a warning with the status name (`MissingKey`, `NoEligibleRoute` or `InvalidOutput`).
+For uncertain facts, restart with `uncertain` and follow **Zobacz odczytane dane** to see the reasons.
 Check there is no horizontal scrolling.
 Stop with Ctrl+C; the test host disposes its PostgreSQL container.
 None of these scenarios makes an OpenRouter call.
