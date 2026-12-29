@@ -76,3 +76,4 @@ Leave the schema in place; this is why every pre-deploy change must work with th
    If the platform records sensitive request details, disable or resolve that logging and repeat the check before importing anything real.
 
 Do not import real household data until the outsider and log checks are both clean.
+Then follow [Move the local household data to Railway](RAILWAY_DATA_MOVE.md), which starts with an invented rehearsal.
