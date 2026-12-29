@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="notify.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2026-12-29">wtorek, 29 grudnia 2026</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="#week">Zapisane</a>
+      <nav class="jumps" aria-label="Na tej stronie">
+        <a class="jump jump-payments" href="#payments">Płatności</a>
+        <a class="jump" href="#week">Dodaj</a>
+        <a class="jump jump-bell" href="#notifications"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.500 2 6.500H4S6 15 6 10zM10 20a2.200 2.200 0 0 0 4 0"/></svg><span class="vh">Powiadomienia</span></a>
+      </nav>
+      <form class="sign-out"><button type="submit">Wyloguj się</button></form>
+    </div>
+  </header>
+  <main>
+    <div class="home">
+      <section class="card week" id="week" aria-labelledby="week-label">
+        <div class="week-head">
+          <h2 class="card-title" id="week-label">Najbliższe 7 dni</h2>
+          <p class="range">29 grudnia – 4 stycznia</p>
+        </div>
+        <div class="lead">
+          <h3>Dentysta Oli, kontrola</h3>
+          <p class="when"><time datetime="2026-12-29T17:30">wtorek, 29 grudnia <span>17:30</span></time></p>
+          <p class="source"><a href="#week">Pokaż źródło<span class="vh">: Dentysta Oli, kontrola</span></a> Dodano 3 grudnia, 19:42</p>
+        </div>
+      </section>
+      <section class="card payments" id="payments" aria-labelledby="payments-label">
+        <div class="payments-head">
+          <h2 class="card-title" id="payments-label">Do zapłaty</h2>
+          <p>Według terminu</p>
+        </div>
+        <div class="pay">
+          <p class="due"><time datetime="2026-12-31">31 grudnia</time> <span>czwartek</span></p>
+          <p class="sum">148,27&nbsp;zł</p>
+          <h3>Prąd, rozliczenie za listopad i grudzień</h3>
+          <p class="source"><a href="#payments">Pokaż źródło<span class="vh">: Prąd, rozliczenie</span></a></p>
+        </div>
+      </section>
+    </div>
+
+    <section class="card notify" id="notifications" data-state="off" aria-labelledby="notify-label">
+      <div>
+        <h2 class="card-title" id="notify-label">Powiadomienia</h2>
+        <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.500 2 6.500H4S6 15 6 10zM10 20a2.200 2.200 0 0 0 4 0"/></svg></span>Wyłączone</p>
+        <p class="notify-about">Włącz, a damy znać, gdy we wspólnym kalendarzu pojawi się coś nowego. Powiadomienie nie pokazuje szczegółów.</p>
+        <p class="notify-scope">Dotyczy tylko tej przeglądarki.</p>
+      </div>
+      <form><button class="button button-main" type="submit" data-busy="Włączam…"><span>Włącz powiadomienia</span></button></form>
+    </section>
+  </main>
+</div>
+</body>
+</html>

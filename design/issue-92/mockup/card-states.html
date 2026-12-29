@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stany karty – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="notify.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Stany karty</h1>
+      <p class="today">Pozostałe stany karty „Powiadomienia”</p>
+    </div>
+  </header>
+  <main>
+    <!-- 1. Before the browser and the server have answered -->
+    <section class="card notify" data-state="checking" aria-label="Powiadomienia: sprawdzanie">
+      <div>
+        <h2 class="card-title">Powiadomienia</h2>
+        <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.500 2 6.500H4S6 15 6 10zM10 20a2.200 2.200 0 0 0 4 0"/></svg></span>Sprawdzam…</p>
+        <p class="notify-about">Sprawdzam, czy ta przeglądarka ma włączone powiadomienia.</p>
+      </div>
+    </section>
+
+    <!-- 2. Enable pressed -->
+    <section class="card notify" data-state="off" aria-label="Powiadomienia: włączanie">
+      <div>
+        <h2 class="card-title">Powiadomienia</h2>
+        <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.500 2 6.500H4S6 15 6 10zM10 20a2.200 2.200 0 0 0 4 0"/></svg></span>Wyłączone</p>
+        <p class="notify-about">Włącz, a damy znać, gdy we wspólnym kalendarzu pojawi się coś nowego. Powiadomienie nie pokazuje szczegółów.</p>
+        <p class="notify-scope">Dotyczy tylko tej przeglądarki.</p>
+      </div>
+      <form><button class="button button-main" type="submit" data-busy="Włączam…" aria-busy="true"><span>Włącz powiadomienia</span></button></form>
+    </section>
+
+    <!-- 3. Enable failed -->
+    <section class="card notify" data-state="off" aria-label="Powiadomienia: nie włączono">
+      <div>
+        <h2 class="card-title">Powiadomienia</h2>
+        <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.500 2 6.500H4S6 15 6 10zM10 20a2.200 2.200 0 0 0 4 0"/></svg></span>Wyłączone</p>
+        <p class="notify-about">Włącz, a damy znać, gdy we wspólnym kalendarzu pojawi się coś nowego. Powiadomienie nie pokazuje szczegółów.</p>
+        <p class="notify-scope">Dotyczy tylko tej przeglądarki.</p>
+      </div>
+      <form><button class="button button-main" type="submit" data-busy="Włączam…"><span>Włącz powiadomienia</span></button></form>
+      <div class="action-problem" role="alert"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.500v5.500M12 16.300v.2"/></svg><div><strong>Nie udało się włączyć powiadomień</strong>Sprawdź połączenie z internetem i spróbuj ponownie.</div></div>
+    </section>
+
+    <!-- 4. Disable failed: still on -->
+    <section class="card notify" data-state="on" aria-label="Powiadomienia: nie wyłączono">
+      <div>
+        <h2 class="card-title">Powiadomienia</h2>
+        <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.500 2 6.500H4S6 15 6 10zM10 20a2.200 2.200 0 0 0 4 0"/></svg></span>Włączone</p>
+        <p class="notify-about">Damy znać, gdy we wspólnym kalendarzu pojawi się coś nowego. Powiadomienie nie pokazuje szczegółów.</p>
+        <p class="notify-scope">Dotyczy tylko tej przeglądarki. Na innych urządzeniach włączasz je osobno.</p>
+      </div>
+      <form><button class="button button-quiet" type="submit" data-busy="Wyłączam…"><span>Wyłącz powiadomienia</span></button></form>
+      <div class="action-problem" role="alert"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.500v5.500M12 16.300v.2"/></svg><div><strong>Nie udało się wyłączyć powiadomień</strong>Nadal mogą tu przychodzić. Sprawdź połączenie z internetem i spróbuj ponownie.</div></div>
+    </section>
+
+    <!-- 5. The browser has no push -->
+    <section class="card notify" data-state="unsupported" aria-label="Powiadomienia: nieobsługiwane">
+      <div>
+        <h2 class="card-title">Powiadomienia</h2>
+        <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.500 2 6.500H4S6 15 6 10zM10 20a2.200 2.200 0 0 0 4 0M4 3l16 18"/></svg></span>Niedostępne</p>
+        <p class="notify-about">Ta przeglądarka nie obsługuje powiadomień. Otwórz Household w innej, na przykład w aktualnym Chrome, Edge lub Firefoksie.</p>
+      </div>
+    </section>
+
+    <!-- 6. No public push key and no registration in this browser -->
+    <section class="card notify" data-state="not-configured" aria-label="Powiadomienia: nieskonfigurowane">
+      <div>
+        <h2 class="card-title">Powiadomienia</h2>
+        <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.500 2 6.500H4S6 15 6 10zM10 20a2.200 2.200 0 0 0 4 0M4 3l16 18"/></svg></span>Jeszcze niedostępne</p>
+        <p class="notify-about">Powiadomienia w Household nie są jeszcze skonfigurowane. Reszta aplikacji działa jak zwykle.</p>
+      </div>
+    </section>
+
+    <!-- 7. The state could not be read -->
+    <section class="card notify" data-state="unknown" aria-label="Powiadomienia: nie sprawdzono">
+      <div>
+        <h2 class="card-title">Powiadomienia</h2>
+        <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.500 2 6.500H4S6 15 6 10zM10 20a2.200 2.200 0 0 0 4 0"/></svg></span>Nie sprawdzono</p>
+        <p class="notify-about">Nie wiemy, czy ta przeglądarka ma włączone powiadomienia.</p>
+      </div>
+      <form><button class="button button-quiet" type="submit" data-busy="Sprawdzam…"><span>Sprawdź ponownie</span></button></form>
+      <div class="action-problem" role="alert"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.500v5.500M12 16.300v.2"/></svg><div><strong>Nie udało się sprawdzić powiadomień</strong>Sprawdź połączenie z internetem i spróbuj ponownie.</div></div>
+    </section>
+  </main>
+</div>
+</body>
+</html>
