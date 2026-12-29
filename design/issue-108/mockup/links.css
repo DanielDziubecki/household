@@ -1,0 +1,3 @@
+/* NEW in #108, the only new rule: the two links of a failed reading.
+   One line where both fit, two full-height lines on a phone. Goes to wwwroot/intake.css. */
+.notice-links { display: flex; flex-wrap: wrap; column-gap: var(--space-m); }
