@@ -92,6 +92,25 @@ a { color: inherit; text-underline-offset: 0.2em; }
   text-decoration: none;
 }
 
+/* Sign-out: quieter than the filled links next to it */
+.sign-out { margin-left: auto; }
+.sign-out button {
+  min-height: var(--space-touch);
+  padding: 0 var(--space-m);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-white);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sign-out button:hover { background: var(--color-sky-control); }
+
 /* Cards */
 .card {
   position: relative;

@@ -1,0 +1,516 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net;
+using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Household.Web.Data;
+using Household.Web.Extraction;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.Google;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Xunit;
+
+namespace Household.Tests;
+
+public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+{
+    private const string Subject = "invented-google-subject";
+    private const string AllowlistKey = "Authentication:AllowedEmails";
+    private const string SecondEmail = "jan@example.test";
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task SignInAsksGoogleOnlyForBasicIdentityAndLetsTheUserChooseAnAccount()
+    {
+        using var app = CreateHost(new FakeGoogle());
+        using var browser = new Browser(app);
+
+        var page = await browser.ReadAsync("/sign-in");
+        Assert.Contains("Zaloguj się przez Google", page, StringComparison.Ordinal);
+        using var challenge = await browser.StartSignInAsync();
+
+        var google = Assert.IsType<Uri>(challenge.Headers.Location);
+        Assert.Equal("accounts.google.com", google.Host);
+        var query = QueryHelpers.ParseQuery(google.Query);
+        Assert.Equal(["email", "openid", "profile"], query["scope"].ToString().Split(' ').Order(StringComparer.Ordinal));
+        Assert.Equal("select_account", query["prompt"].ToString());
+        Assert.Equal("http://localhost/signin-google", query["redirect_uri"].ToString());
+        Assert.DoesNotContain("access_type", query.Keys);
+    }
+
+    [Fact]
+    public async Task AllowlistedAccountOpensHomeAndIsIdentifiedByItsGoogleSubject()
+    {
+        var google = new FakeGoogle();
+        using var app = CreateHost(google, $" OLA@example.test , {SecondEmail}");
+        foreach (var email in new[] { IntakeHost.AllowedEmail, "Jan@Example.test" })
+        {
+            google.Answer(Subject, email, true);
+            using var browser = new Browser(app);
+
+            using var signedIn = await browser.SignInAsync();
+
+            Assert.Equal("/", signedIn.Headers.Location?.OriginalString);
+            Assert.Contains("<h1>Dzisiaj</h1>", await browser.ReadAsync("/"), StringComparison.Ordinal);
+            var ticket = app.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+                .Get(CookieAuthenticationDefaults.AuthenticationScheme).TicketDataFormat.Unprotect(browser.Session);
+            Assert.Equal(Subject, ticket?.Principal.FindFirstValue(ClaimTypes.NameIdentifier));
+            Assert.DoesNotContain(FakeGoogle.AccessToken, ticket?.Properties.Items.Values ?? [], StringComparer.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"sub":"invented-google-subject","email":"obca@example.test","email_verified":true}""")]
+    [InlineData("""{"sub":"invented-google-subject","email":"ola@example.test","email_verified":false}""")]
+    [InlineData("""{"sub":"invented-google-subject","email":"ola@example.test"}""")]
+    [InlineData("""{"sub":"invented-google-subject","email_verified":true}""")]
+    [InlineData("""{"email":"ola@example.test","email_verified":true}""")]
+    public async Task UnlistedUnverifiedOrIncompleteAccountGetsOneRefusalAndNoSession(string userInfo)
+    {
+        var google = new FakeGoogle { UserInfo = userInfo };
+        using var app = CreateHost(google);
+        using var browser = new Browser(app);
+
+        using var refused = await browser.SignInAsync();
+
+        var page = await browser.ReadAsync(LocationOf(refused));
+        Assert.Contains("<h1>Brak dostępu</h1>", page, StringComparison.Ordinal);
+        Assert.Contains("Wybierz inne konto Google", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("example.test", LocationOf(refused) + page, StringComparison.Ordinal);
+        Assert.DoesNotContain(Subject, LocationOf(refused) + page, StringComparison.Ordinal);
+        Assert.Null(browser.Session);
+        await AssertSignInRequiredAsync(browser);
+    }
+
+    [Theory]
+    [InlineData("cancelled")]
+    [InlineData("token exchange")]
+    [InlineData("forged state")]
+    public async Task FailedGoogleFlowGetsAPolishExplanationWithoutProviderDiagnostics(string failure)
+    {
+        var google = new FakeGoogle { FailTokenExchange = failure == "token exchange" };
+        using var app = CreateHost(google);
+        using var browser = new Browser(app);
+
+        using var failed = await browser.SignInAsync(state => failure switch
+        {
+            "cancelled" => $"error=access_denied&error_description=provider-diagnostic&state={state}",
+            "forged state" => "code=invented&state=forged",
+            _ => $"code=invented&state={state}",
+        });
+
+        var page = await browser.ReadAsync(LocationOf(failed));
+        Assert.Contains("<h1>Nie udało się zalogować</h1>", page, StringComparison.Ordinal);
+        Assert.Contains("Spróbuj ponownie", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("provider-diagnostic", LocationOf(failed) + page, StringComparison.Ordinal);
+        Assert.Null(browser.Session);
+        await AssertSignInRequiredAsync(browser);
+    }
+
+    [Fact]
+    public async Task FailedGoogleFlowLeavesOneWarningWithoutProviderDiagnostics()
+    {
+        var logs = new RecordedLogs();
+        using var app = CreateHost(new FakeGoogle { FailTokenExchange = true }, services: services => services.AddSingleton<ILoggerProvider>(logs));
+        using var browser = new Browser(app);
+
+        using var failed = await browser.SignInAsync();
+
+        var warning = Assert.Single(logs.Entries, entry => entry.Contains("Google sign-in failed", StringComparison.Ordinal));
+        Assert.StartsWith("Warning Household.Web.Auth", warning, StringComparison.Ordinal);
+        Assert.Contains("Exception", warning, StringComparison.Ordinal);
+        Assert.All(logs.Entries, entry => Assert.DoesNotContain("provider-diagnostic", entry, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AnonymousRequestsCannotReadOrChangeHouseholdData()
+    {
+        var extractor = new CountingExtractor();
+        using var app = CreateHost(new FakeGoogle(), services: services => services.AddSingleton<IEventExtractor>(extractor));
+        using var browser = new Browser(app);
+        const string note = "Wymyślona wizyta u dentysty";
+        using var scope = app.Services.CreateScope();
+        var saved = await scope.ServiceProvider.GetRequiredService<SourceStore>().SaveAsync(null, null, note, DateTimeOffset.UtcNow, Ct);
+        var database = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
+        var sourcesBefore = await database.Sources.CountAsync(Ct);
+
+        foreach (var path in new[] { "/", "/items", $"/items/{saved.Id}", $"/items/{saved.Id}/edit", $"/items/{saved.Id}/delete", $"/notes/{saved.Id}", saved.Link, "/unknown" })
+        {
+            using var response = await browser.GetAsync(path);
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            Assert.Equal("/sign-in", LocationOf(response));
+            Assert.Empty(await response.Content.ReadAsStringAsync(Ct));
+        }
+        foreach (var path in new[] { "/", $"/?handler=Pick&id={saved.Id}", $"/items/{saved.Id}/edit", $"/items/{saved.Id}/delete", "/sign-out" })
+        {
+            using var response = await browser.PostAsync(path, new() { ["note"] = "Nieproszona notatka" });
+            Assert.Equal("/sign-in", LocationOf(response));
+        }
+
+        Assert.Equal(0, extractor.Calls);
+        Assert.Equal(sourcesBefore, await database.Sources.CountAsync(Ct));
+        Assert.Equal(note, await database.Sources.Where(source => source.Id == saved.Id).Select(source => source.Note).SingleAsync(Ct));
+    }
+
+    [Fact]
+    public async Task SignInStaticAssetsAndAnEmptyHealthResponseArePublic()
+    {
+        using var app = CreateHost(new FakeGoogle());
+        using var browser = new Browser(app);
+
+        Assert.Contains("<h1>Zaloguj się</h1>", await browser.ReadAsync("/sign-in"), StringComparison.Ordinal);
+        foreach (var asset in new[] { "/tokens.css", "/home.css", "/sign-in.css", "/home.js", "/google-g.svg" })
+        {
+            Assert.NotEmpty(await browser.ReadAsync(asset));
+        }
+        Assert.Empty(await browser.ReadAsync("/health"));
+    }
+
+    [Fact]
+    public async Task RenewedSessionSurvivesARestartAndOutlivesItsOriginalExpiry()
+    {
+        var clock = new MovableClock();
+        string? renewed;
+        using (var app = CreateHost(new FakeGoogle(), services: services => services.AddSingleton<TimeProvider>(clock)))
+        {
+            using var browser = new Browser(app);
+            using var signedIn = await browser.SignInAsync();
+            var original = browser.Session;
+            clock.Now += TimeSpan.FromDays(16);
+            await browser.ReadAsync("/items");
+            renewed = browser.Session;
+            Assert.NotNull(renewed);
+            Assert.NotEqual(original, renewed);
+            Assert.Equal(clock.Now.AddDays(30), browser.SessionExpires);
+            // Both hosts run on one machine, so key files in the user profile would also survive this restart, but not a new container.
+            using var scope = app.Services.CreateScope();
+            Assert.NotEmpty(await scope.ServiceProvider.GetRequiredService<HouseholdDbContext>().DataProtectionKeys.ToListAsync(Ct));
+        }
+
+        clock.Now += TimeSpan.FromDays(20);
+        using var restarted = CreateHost(new FakeGoogle(), services: services => services.AddSingleton<TimeProvider>(clock));
+        using var returning = new Browser(restarted) { Session = renewed };
+
+        Assert.Contains("<h1>Zapisane</h1>", await returning.ReadAsync("/items"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SessionUnusedForThirtyDaysRequiresSignInAgain()
+    {
+        var clock = new MovableClock();
+        using var app = CreateHost(new FakeGoogle(), services: services => services.AddSingleton<TimeProvider>(clock));
+        using var browser = new Browser(app);
+        using var signedIn = await browser.SignInAsync();
+        Assert.NotNull(browser.Session);
+
+        clock.Now += TimeSpan.FromDays(30) + TimeSpan.FromMinutes(1);
+
+        await AssertSignInRequiredAsync(browser);
+    }
+
+    [Fact]
+    public async Task OnlyASignOutFormWithAValidTokenEndsTheSession()
+    {
+        using var app = CreateHost(new FakeGoogle());
+        using var browser = new Browser(app);
+        using var signedIn = await browser.SignInAsync();
+        var form = SignOutForm().Match(await browser.ReadAsync("/"));
+        Assert.Contains("Wyloguj się", form.Value, StringComparison.Ordinal);
+
+        using var get = await browser.GetAsync("/sign-out");
+        using var withoutToken = await browser.PostAsync("/sign-out");
+        using var forged = await browser.PostAsync("/sign-out", new() { ["__RequestVerificationToken"] = "forged" });
+        Assert.Equal(HttpStatusCode.BadRequest, withoutToken.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, forged.StatusCode);
+        Assert.Contains("<h1>Dzisiaj</h1>", await browser.ReadAsync("/"), StringComparison.Ordinal);
+
+        using var signedOut = await browser.PostAsync("/sign-out", new() { ["__RequestVerificationToken"] = form.Groups[1].Value });
+
+        Assert.Equal("/sign-in", LocationOf(signedOut));
+        Assert.Null(browser.Session);
+        await AssertSignInRequiredAsync(browser);
+    }
+
+    [Fact]
+    public async Task RemovalFromTheAllowlistEndsTheSessionOnTheNextRequest()
+    {
+        using var app = CreateHost(new FakeGoogle(), $"{IntakeHost.AllowedEmail},{SecondEmail}");
+        using var browser = new Browser(app);
+        using var signedIn = await browser.SignInAsync();
+        await browser.ReadAsync("/");
+
+        app.Services.GetRequiredService<IConfiguration>()[AllowlistKey] = SecondEmail;
+
+        await AssertSignInRequiredAsync(browser);
+        Assert.Null(browser.Session);
+    }
+
+    [Theory]
+    [InlineData("Authentication__Google__ClientId", null, "Authentication:Google:ClientId", "HOUSEHOLD_GOOGLE_CLIENT_ID")]
+    [InlineData("Authentication__Google__ClientId", " ", "Authentication:Google:ClientId", "HOUSEHOLD_GOOGLE_CLIENT_ID")]
+    [InlineData("Authentication__Google__ClientSecret", null, "Authentication:Google:ClientSecret", "HOUSEHOLD_GOOGLE_CLIENT_SECRET")]
+    [InlineData("Authentication__Google__ClientSecret", " ", "Authentication:Google:ClientSecret", "HOUSEHOLD_GOOGLE_CLIENT_SECRET")]
+    [InlineData("Authentication__AllowedEmails", null, AllowlistKey, "HOUSEHOLD_AUTH_ALLOWED_EMAILS")]
+    [InlineData("Authentication__AllowedEmails", " ", AllowlistKey, "HOUSEHOLD_AUTH_ALLOWED_EMAILS")]
+    [InlineData("Authentication__AllowedEmails", " , sentinel-not-an-address,", AllowlistKey, "HOUSEHOLD_AUTH_ALLOWED_EMAILS")]
+    public async Task ShippedAppRefusesToStartAndNamesTheMissingSetting(string variable, string? value, string key, string envName)
+    {
+        using var process = StartShippedApp(new() { [variable] = value });
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            timeout.CancelAfter(TimeSpan.FromMinutes(1));
+            var errors = process.StandardError.ReadToEndAsync(timeout.Token);
+            var output = await process.StandardOutput.ReadToEndAsync(timeout.Token) + await errors;
+            await process.WaitForExitAsync(timeout.Token);
+
+            Assert.NotEqual(0, process.ExitCode);
+            Assert.Contains($"{key} ({envName} in .env)", output, StringComparison.Ordinal);
+            Assert.Single(EnvName().Matches(output));
+            Assert.DoesNotContain("sentinel", output, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Now listening", output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Stop(process);
+        }
+    }
+
+    [Fact]
+    public async Task ShippedAppInDevelopmentWithReviewArgumentsStillRequiresSignIn()
+    {
+        using var process = StartShippedApp([], "--browser-review", "success");
+        try
+        {
+            var errors = process.StandardError.ReadToEndAsync(Ct);
+            Uri? address = null;
+            while (address is null && await process.StandardOutput.ReadLineAsync(Ct) is { } line)
+            {
+                if (ListeningAddress().Match(line) is { Success: true } match)
+                {
+                    address = new Uri(match.Value);
+                }
+            }
+            Assert.True(address is not null, address is null ? await errors : null);
+            using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+            using var client = new HttpClient(handler) { BaseAddress = address };
+
+            using var home = await client.GetAsync(new Uri("/", UriKind.Relative), Ct);
+
+            Assert.Equal(HttpStatusCode.Redirect, home.StatusCode);
+            Assert.Equal("/sign-in", LocationOf(home));
+        }
+        finally
+        {
+            Stop(process);
+        }
+    }
+
+    private Process StartShippedApp(Dictionary<string, string?> changes, params string[] arguments)
+    {
+        var start = new ProcessStartInfo("dotnet", [typeof(Program).Assembly.Location, .. arguments])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = AppContext.BaseDirectory,
+        };
+        var settings = new Dictionary<string, string?>
+        {
+            ["ASPNETCORE_ENVIRONMENT"] = "Development",
+            ["ASPNETCORE_URLS"] = "http://127.0.0.1:0",
+            ["ConnectionStrings__Household"] = postgres.ConnectionString,
+            ["Logging__LogLevel__Microsoft.Hosting.Lifetime"] = "Information",
+            ["Authentication__Google__ClientId"] = "sentinel-client",
+            ["Authentication__Google__ClientSecret"] = $"sentinel-{Guid.NewGuid():N}",
+            ["Authentication__AllowedEmails"] = "sentinel@example.test",
+        };
+        foreach (var (name, value) in settings.Concat(changes))
+        {
+            start.Environment[name] = value;
+            if (value is null)
+            {
+                start.Environment.Remove(name);
+            }
+        }
+        return Process.Start(start) ?? throw new InvalidOperationException("The app process did not start.");
+    }
+
+    private static void Stop(Process process)
+    {
+        if (!process.HasExited)
+        {
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit();
+        }
+    }
+
+    private IntakeHost CreateHost(FakeGoogle google, string allowedEmails = IntakeHost.AllowedEmail, Action<IServiceCollection>? services = null) =>
+        new(postgres.ConnectionString, collection =>
+        {
+            collection.Configure<GoogleOptions>(GoogleDefaults.AuthenticationScheme, options => options.BackchannelHttpHandler = google);
+            services?.Invoke(collection);
+        }, new Dictionary<string, string?> { [AllowlistKey] = allowedEmails }, realSignIn: true);
+
+    private static async Task AssertSignInRequiredAsync(Browser browser)
+    {
+        using var response = await browser.GetAsync("/");
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/sign-in", LocationOf(response));
+        Assert.Empty(await response.Content.ReadAsStringAsync(Ct));
+    }
+
+    private static string LocationOf(HttpResponseMessage response) => Assert.IsType<Uri>(response.Headers.Location).OriginalString;
+
+    [GeneratedRegex("<form class=\"sign-out\".*?name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\".*?</form>", RegexOptions.Singleline)]
+    private static partial Regex SignOutForm();
+
+    [GeneratedRegex("name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"")]
+    private static partial Regex RequestToken();
+
+    [GeneratedRegex("HOUSEHOLD_[A-Z_]+")]
+    private static partial Regex EnvName();
+
+    [GeneratedRegex(@"http://127\.0\.0\.1:\d+")]
+    private static partial Regex ListeningAddress();
+
+    /// <summary>Keeps cookies like a browser, but on the test's clock instead of the real one.</summary>
+    private sealed class Browser(IntakeHost app) : IDisposable
+    {
+        private const string SessionCookie = "Household.Session";
+        private readonly HttpClient _client = app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+        private readonly Dictionary<string, string> _cookies = [];
+
+        public string? Session
+        {
+            get => _cookies.GetValueOrDefault(SessionCookie);
+            init => _cookies[SessionCookie] = value ?? throw new ArgumentNullException(nameof(value));
+        }
+
+        public DateTimeOffset? SessionExpires { get; private set; }
+
+        public Task<HttpResponseMessage> GetAsync(string path) => SendAsync(new HttpRequestMessage(HttpMethod.Get, path));
+
+        public Task<HttpResponseMessage> PostAsync(string path, Dictionary<string, string>? fields = null) =>
+            SendAsync(new HttpRequestMessage(HttpMethod.Post, path) { Content = new FormUrlEncodedContent(fields ?? []) });
+
+        public async Task<string> ReadAsync(string path)
+        {
+            using var response = await GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
+        }
+
+        public async Task<HttpResponseMessage> StartSignInAsync() =>
+            await PostAsync("/sign-in", new() { ["__RequestVerificationToken"] = RequestToken().Match(await ReadAsync("/sign-in")).Groups[1].Value });
+
+        /// <summary>Starts sign-in and returns the app's answer to Google's redirect back.</summary>
+        public async Task<HttpResponseMessage> SignInAsync(Func<string, string>? callback = null)
+        {
+            using var challenge = await StartSignInAsync();
+            var state = Uri.EscapeDataString(QueryHelpers.ParseQuery(new Uri(LocationOf(challenge)).Query)["state"].ToString());
+            return await GetAsync("/signin-google?" + (callback?.Invoke(state) ?? $"code=invented&state={state}"));
+        }
+
+        private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
+        {
+            using (request)
+            {
+                if (_cookies.Count > 0)
+                {
+                    request.Headers.Add("Cookie", string.Join("; ", _cookies.Select(cookie => $"{cookie.Key}={cookie.Value}")));
+                }
+                var response = await _client.SendAsync(request, Ct);
+                foreach (var header in response.Headers.TryGetValues("Set-Cookie", out var values) ? values : [])
+                {
+                    var cookie = Microsoft.Net.Http.Headers.SetCookieHeaderValue.Parse(header);
+                    var name = cookie.Name.ToString();
+                    if (cookie.Expires == DateTimeOffset.UnixEpoch)
+                    {
+                        _cookies.Remove(name);
+                        continue;
+                    }
+                    _cookies[name] = cookie.Value.ToString();
+                    if (name == SessionCookie)
+                    {
+                        SessionExpires = cookie.Expires;
+                    }
+                }
+                return response;
+            }
+        }
+
+        public void Dispose() => _client.Dispose();
+    }
+
+    internal sealed class FakeGoogle : HttpMessageHandler
+    {
+        public const string AccessToken = "invented-access";
+
+        public string UserInfo { get; set; } = """{"sub":"invented-google-subject","email":"ola@example.test","email_verified":true}""";
+        public bool FailTokenExchange { get; init; }
+
+        public void Answer(string subject, string email, bool verified) =>
+            UserInfo = JsonSerializer.Serialize(new { sub = subject, email, email_verified = verified });
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var isTokenExchange = request.RequestUri?.AbsolutePath == "/token";
+            var failed = isTokenExchange && FailTokenExchange;
+            var body = failed ? """{"error":"provider-diagnostic"}"""
+                : isTokenExchange ? JsonSerializer.Serialize(new { access_token = AccessToken, token_type = "Bearer", expires_in = 3600 })
+                : UserInfo;
+            return Task.FromResult(new HttpResponseMessage(failed ? HttpStatusCode.BadRequest : HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+
+    private sealed class RecordedLogs : ILoggerProvider
+    {
+        public ConcurrentQueue<string> Entries { get; } = [];
+
+        public ILogger CreateLogger(string categoryName) => new Logger(categoryName, Entries);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Logger(string category, ConcurrentQueue<string> entries) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+                entries.Enqueue($"{logLevel} {category} {formatter(state, exception)} {exception}");
+        }
+    }
+
+    private sealed class CountingExtractor : IEventExtractor
+    {
+        public int Calls { get; private set; }
+
+        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, TypeCatalog catalog, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return Task.FromResult(new ExtractionResult(SourceStatus.MissingKey));
+        }
+    }
+
+    private sealed class MovableClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 3, 1, 12, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+}

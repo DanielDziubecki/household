@@ -1,3 +1,4 @@
+using Household.Web.Auth;
 using Household.Web.Data;
 using Household.Web.Extraction;
 using Microsoft.AspNetCore.Diagnostics;
@@ -19,6 +20,7 @@ builder.Services.AddDbContext<HouseholdDbContext>((services, options) => options
 builder.Services.AddScoped<SourceStore>();
 builder.Services.AddScoped<ItemTypeStore>();
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHouseholdAuth();
 builder.Services.AddRazorPages();
 builder.Services.AddScoped<IEventExtractor, OpenRouterEventExtractor>();
 builder.Services.AddHttpClient(OpenRouterEventExtractor.ClientName, client => client.Timeout = TimeSpan.FromSeconds(90))
@@ -26,12 +28,17 @@ builder.Services.AddHttpClient(OpenRouterEventExtractor.ClientName, client => cl
     .RemoveAllLoggers();
 
 var app = builder.Build();
+HouseholdAuth.RequireSettings(app.Configuration);
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {
     SuppressDiagnosticsCallback = _ => true,
     ExceptionHandler = context => context.Response.WriteAsync("Nie udało się wykonać operacji.", context.RequestAborted),
 });
-app.MapStaticAssets();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapStaticAssets().AllowAnonymous();
+app.MapGet("/health", () => Results.Ok()).AllowAnonymous();
+app.MapSignOut();
 app.MapRazorPages();
 app.MapGet("/sources/{id:guid}", async (Guid id, SourceStore store, HttpContext context, CancellationToken cancellationToken) =>
 {
