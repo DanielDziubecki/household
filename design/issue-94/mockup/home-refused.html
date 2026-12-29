@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="gmail-proof.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2026-12-29">wtorek, 29 grudnia 2026</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light"><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark" checked><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="#week">Zapisane</a>
+      <nav class="jumps" aria-label="Na tej stronie">
+        <a class="jump jump-payments" href="#payments">Płatności</a>
+        <a class="jump" href="#week">Dodaj</a>
+      </nav>
+      <form class="sign-out"><button type="submit">Wyloguj się</button></form>
+    </div>
+  </header>
+  <main class="home">
+    <div class="events">
+      <section class="card week" id="week" aria-labelledby="week-label">
+        <div class="week-head">
+          <h2 class="card-title" id="week-label">Najbliższe 7 dni</h2>
+          <p class="range">29 grudnia – 4 stycznia</p>
+        </div>
+        <div class="lead">
+          <h3>Dentysta Oli, kontrola</h3>
+          <p class="when"><time datetime="2026-12-29T17:30">wtorek, 29 grudnia, 17:30</time></p>
+          <p class="source">Dodano 3 grudnia, 19:42</p>
+        </div>
+      </section>
+    </div>
+    <div class="side">
+      <section class="card payments" id="payments" aria-labelledby="payments-label">
+        <div class="payments-head">
+          <h2 class="card-title" id="payments-label">Do zapłaty</h2>
+          <p>Według terminu</p>
+        </div>
+        <div class="pay">
+          <p>4 stycznia 2027</p>
+          <p class="sum">320,00&nbsp;zł</p>
+          <h3>Przegląd kotła gazowego</h3>
+        </div>
+      </section>
+
+      <section class="card gmail-proof" id="gmail-proof" aria-labelledby="gmail-proof-label">
+        <h2 class="card-title" id="gmail-proof-label" tabindex="-1">Próba odczytu Gmaila</h2>
+        <div class="action-problem" role="alert">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.4v.1"/></svg>
+          <div><strong>Nie udało się połączyć</strong> Niczego nie zapisano ani nie zmieniono. Spróbuj ponownie: wybierz konto testowe i zaznacz zgodę na odczyt poczty.</div>
+        </div>
+        <p class="proof-none">Skrzynka testowa nie jest połączona.</p>
+        <p class="proof-hint">Próba pokaże, czy dostęp do Gmaila działa dłużej niż siedem dni. W oknie Google wybierz konto testowe, nie swoje. Każde inne zostanie odrzucone.</p>
+        <form class="proof-act">
+          <button class="button button-main" type="submit"><span>Połącz skrzynkę testową</span></button>
+        </form>
+        <p class="proof-note">Dostęp jest tylko do odczytu. Z wiadomości zapisuje się wyłącznie ich liczba, bez nadawców, tematów i treści.</p>
+      </section>
+    </div>
+  </main>
+</div>
+</body>
+</html>
