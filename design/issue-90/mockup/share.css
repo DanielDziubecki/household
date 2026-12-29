@@ -1,0 +1,55 @@
+/* NEW in #90: who sees this item. Add these rules to the end of item.css (which loads before feedback.css). */
+
+/* One panel in the lead card: picture, sentence, one button. Feedback always sits below the button. */
+.sharing {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-m);
+  margin-top: var(--space-l);
+  padding: var(--space-m);
+  border-radius: var(--radius-control);
+  background: var(--color-tint);
+  scroll-margin-top: var(--space-l);
+}
+.sharing h2 {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-text);
+}
+.sharing-text p { color: var(--color-ink-soft); font-size: var(--font-size-small); }
+
+/* Two people: apart while the item is private, together once it is shared. */
+.pair { display: block; width: var(--space-xl); height: var(--space-l); overflow: visible; }
+.pair circle { fill: var(--color-ink); }
+.pair .away { fill: none; stroke: var(--color-ink-soft); stroke-width: 1.5; stroke-dasharray: 2.4 2.4; }
+.pair .joined { stroke: var(--color-white); stroke-width: 2; }
+
+/* The button keeps .undo for its size and its busy state; white lifts it off the tinted panel. */
+.sharing form, .sharing > .shared-now, .sharing > .action-problem { grid-column: 1 / -1; }
+.sharing .undo { justify-content: center; width: 100%; background: var(--color-white); }
+.sharing .undo:hover { background: var(--color-ink); color: var(--color-white); }
+
+.shared-now {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+}
+.shared-now .icon { width: var(--space-l); height: var(--space-l); }
+.shared-now circle { fill: var(--color-ink); stroke: var(--color-ink); }
+.shared-now path { stroke: var(--color-white); }
+.sharing > .action-problem { border-radius: calc(var(--radius-control) - var(--space-s)); }
+
+@media (min-width: 60rem) {
+  .sharing { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; row-gap: var(--space-s); padding: var(--space-m) var(--space-l); }
+  .sharing form { grid-column: 3; }
+  .sharing .undo { width: auto; padding: 0 var(--space-l); }
+  .sharing > .shared-now { justify-content: flex-end; }
+}
+
+/* Only for share-states.html; not part of the app. */
+.states { display: grid; gap: var(--space-l); }
+.states .sharing { margin-top: var(--space-m); }
