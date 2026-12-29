@@ -1,0 +1,188 @@
+/* The one calendar of Home: a compact month above its event list.
+   This is the whole proposed calendar.css. Phone values are tuned so that, at 375 x 800 with six week rows,
+   the first event's title and date end above the fold. */
+
+/* Month name on the left, Dziś and the arrows on the right */
+.month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-s);
+  margin-bottom: var(--space-s);
+}
+.month-head h2 {
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+}
+.month-head h2::first-letter { text-transform: uppercase; }
+.month-head h2 span {
+  display: block;
+  color: var(--color-ink-soft);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-regular);
+}
+.month-nav { display: flex; flex: none; gap: var(--space-s); margin-left: auto; }
+.month-nav a {
+  display: grid;
+  place-items: center;
+  width: var(--space-touch);
+  height: var(--space-touch);
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+}
+.month-nav .to-today {
+  width: auto;
+  min-width: var(--space-touch);
+  padding: 0 calc(var(--space-s) + var(--space-xs));
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+.month-nav a:hover { background: var(--color-ink); color: var(--color-white); }
+.month-nav .icon { width: var(--space-l); height: var(--space-l); }
+
+/* Day grid. On a phone it reaches a little into the card's padding, so every day is a full 44 px circle at 375 px. */
+.days {
+  width: calc(100% + var(--space-m));
+  margin: 0 calc(var(--space-s) * -1);
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.days th {
+  padding: 0 0 var(--space-xs);
+  color: var(--color-ink-soft);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-regular);
+}
+.days td { padding: 0; }
+.days td > * {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: var(--space-touch);
+  height: var(--space-touch);
+  margin: 0 auto;
+  border-radius: var(--radius-pill);
+  text-decoration: none;
+}
+/* Three marks, three shapes, and one day can have all of them: dot = has events, ring = selected, filled circle = today.
+   Keep this order: today's fill must win over the selected day's. */
+.days .has-events { font-weight: var(--font-weight-semibold); }
+.days .has-events::after {
+  content: "";
+  position: absolute;
+  bottom: var(--space-s);
+  width: var(--space-xs);
+  height: var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: currentColor;
+}
+.days .selected { background: var(--color-tint); }
+.days .selected::before {
+  content: "";
+  position: absolute;
+  inset: var(--space-xs);
+  border: 2px solid currentColor;
+  border-radius: var(--radius-pill);
+}
+.days [aria-current] { background: var(--color-ink); color: var(--color-white); }
+.days a:hover { background: var(--color-tint); color: var(--color-ink); }
+/* Focus stays outside the circle and the selection ring inside it, so they never merge. */
+.days a:focus-visible { z-index: 1; outline-offset: 0; }
+
+/* Where the list starts */
+.from { margin-top: var(--space-s); padding-top: var(--space-m); border-top: 1px solid var(--color-tint); }
+
+/* Event rows */
+.row {
+  display: grid;
+  grid-template-columns: var(--space-date) minmax(0, 1fr);
+  gap: var(--space-m);
+  padding: var(--space-m) 0 var(--space-s);
+}
+.row, .row .day, .month { scroll-margin-top: var(--space-l); }
+.row + .row { border-top: 1px solid var(--color-tint); }
+.row:last-child { padding-bottom: 0; }
+.row .day { font-weight: var(--font-weight-medium); }
+.row .day span {
+  display: block;
+  color: var(--color-ink-soft);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-regular);
+}
+.row h3 {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-text);
+  overflow-wrap: break-word;
+}
+.row .time { color: var(--color-ink-soft); }
+.month .row:focus-visible { border-radius: var(--space-xs); outline-offset: var(--space-s); }
+.new {
+  display: inline-block;
+  margin-bottom: var(--space-xs);
+  padding: 0 var(--space-s);
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+}
+
+/* The first event: full width, larger, date and time on one line */
+.row.lead { display: block; padding-top: var(--space-xs); }
+.row.lead:not(:last-child) { padding-bottom: var(--space-s); }
+.row.lead h3 {
+  margin-bottom: var(--space-s);
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-tight);
+}
+.row.lead .when { font-weight: var(--font-weight-medium); }
+/* The time wraps under the date as one piece, without an indent. */
+.row.lead .when time { display: flex; flex-wrap: wrap; column-gap: var(--space-m); }
+
+/* Past events, also when first */
+.row.gone h3, .row.gone .day, .row.gone .when { font-weight: var(--font-weight-regular); }
+
+/* Nothing to list */
+.none {
+  margin-top: var(--space-xs);
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-tight);
+}
+.month .hint { margin-top: var(--space-s); color: var(--color-ink-soft); }
+
+/* Pokaż więcej */
+.more {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  min-height: calc(var(--space-touch) + var(--space-s));
+  margin-top: var(--space-l);
+  padding: 0 var(--space-l);
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+.more .icon { width: var(--space-l); height: var(--space-l); }
+.more:hover { background: var(--color-ink); color: var(--color-white); }
+
+@media (min-width: 60rem) {
+  .month { padding-top: var(--space-xl); padding-bottom: var(--space-xl); }
+  .month-head { margin-bottom: var(--space-m); }
+  .month-head h2 span { display: inline; font-size: inherit; }
+  .days { width: 100%; margin: 0; }
+  .from { margin-top: var(--space-m); padding-top: var(--space-l); }
+  .row.lead { padding-top: var(--space-s); }
+  .row.lead:not(:last-child) { padding-bottom: var(--space-m); }
+  .row.lead h3 { font-size: var(--font-size-display); font-weight: var(--font-weight-medium); }
+  .row.lead.gone h3 { font-weight: var(--font-weight-regular); }
+  .row.lead .when { margin-bottom: var(--space-xs); font-size: var(--font-size-title); font-weight: var(--font-weight-regular); }
+}

@@ -502,7 +502,7 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         await AssertOriginalAsync(client, id, bytes, "image/png", ct);
         Assert.Equal(SourceStatus.Uncertain, (await ReadSourceAsync(host, id, ct)).Status);
         var fresh = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/", UriKind.Relative), ct));
-        Assert.Contains("Nic jeszcze nie zapisano.", fresh, StringComparison.Ordinal);
+        Assert.Contains("Nie ma jeszcze żadnych wydarzeń.", fresh, StringComparison.Ordinal);
         Assert.DoesNotContain("Wymyślona wizyta", fresh, StringComparison.Ordinal);
         // The item has no type either, so its only link to the original is in the "Wybierz typ" card.
         Assert.Equal(id, HomeClient.SourceId(fresh));
@@ -755,8 +755,8 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
     private static void AssertContainsNoEvent(string home)
     {
         var text = WebUtility.HtmlDecode(home);
-        Assert.Contains("Nic jeszcze nie zapisano.", text, StringComparison.Ordinal);
-        Assert.Contains("Od wybranego dnia nie ma wydarzeń.", text, StringComparison.Ordinal);
+        Assert.Contains("Nie ma jeszcze żadnych wydarzeń.", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-event-source", text, StringComparison.Ordinal);
     }
 
     private static void AssertPrivate(CaptureLogs logs, byte[] bytes, RouterTransport transport)

@@ -16,7 +16,7 @@ public sealed class HomeCalendarTests : IAsyncLifetime
     public ValueTask DisposeAsync() => _postgres.DisposeAsync();
 
     [Fact]
-    public async Task DistantEventLeadsTheTimelineEvenWhenTheWeekAndMonthAreEmpty()
+    public async Task DistantEventLeadsTheTimelineEvenWhenTheShownMonthIsEmpty()
     {
         var ct = TestContext.Current.CancellationToken;
         using var host = CreateHost(December29InWarsaw,
@@ -25,7 +25,6 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         await AddSourceAsync(client, ct);
 
         var home = await OpenHomeAsync(client, "/", ct);
-        Assert.Contains("W tych dniach nie ma wydarzeń", Section(home, "week-label"), StringComparison.Ordinal);
         var timeline = Section(home, "month-label");
         Assert.Contains("Wydarzenia od dzisiaj", timeline, StringComparison.Ordinal);
         Assert.Matches("(?s)<li class=\"row lead\"[^>]*>.*?Wyjazd nad morze.*?8 września 2027.*?11:30.*?Szczegóły.*?Pokaż źródło.*?</li>", timeline);
@@ -102,7 +101,7 @@ public sealed class HomeCalendarTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task SevenWarsawDatesStayInOrderAndUnchangedWhileBrowsing()
+    public async Task OneCalendarListsEachEventOnceInOrderFromTheWarsawDayWithNoSevenDayCutoff()
     {
         var ct = TestContext.Current.CancellationToken;
         using var host = CreateHost(December29InWarsaw,
@@ -118,21 +117,23 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         }
 
         var december = await OpenHomeAsync(client, "/", ct);
-        var week = Section(december, "week-label");
-        Assert.Contains("Najbliższe 7 dni", week, StringComparison.Ordinal);
-        Assert.Contains("29 grudnia – 4 stycznia", week, StringComparison.Ordinal);
-        Assert.Matches("(?s)Pierwszy dzien.*Ostatni dzien", week);
-        Assert.DoesNotContain("Przed oknem", week, StringComparison.Ordinal);
-        Assert.DoesNotContain("Po oknie", week, StringComparison.Ordinal);
+        string[] expected = ["Pierwszy dzien", "Ostatni dzien", "Po oknie"];
+        Assert.Equal(expected, Titles(december));
+        foreach (var title in expected)
+        {
+            Assert.Single(Regex.Matches(december, $"<h3>{title}</h3>", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        }
+        Assert.DoesNotContain("7 dni", december, StringComparison.Ordinal);
+        Assert.DoesNotContain("week", december, StringComparison.Ordinal);
+        Assert.Matches("(?s)<table class=\"days\">.*</table>.*<ul class=\"timeline\">", Section(december, "month-label"));
 
         var january = await OpenHomeAsync(client, MonthLink(Section(december, "month-label"), "Następny miesiąc: styczeń 2027"), ct);
-        Assert.Equal(week, Section(january, "week-label"));
-        Assert.Contains("Ostatni dzien", Section(january, "month-label"), StringComparison.Ordinal);
-        Assert.Contains("Po oknie", Section(january, "month-label"), StringComparison.Ordinal);
+        AssertMonth(january, "styczeń", 2027);
+        Assert.Equal(expected, Titles(january));
     }
 
     [Fact]
-    public async Task BothViewsOpenTheSameSavedOriginalForAnOverlappingEvent()
+    public async Task TheOnlyRowOfAnEventOpensItsSavedOriginal()
     {
         var ct = TestContext.Current.CancellationToken;
         using var host = CreateHost(December29InWarsaw, new InventedEvent("Kontrola pieca", new DateOnly(2026, 12, 29), new TimeOnly(17, 0)));
@@ -141,20 +142,16 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         var submitted = await HomeClient.UploadAsync(client, png, "inspection.png", ct);
         var expectedSource = $"/sources/{HomeClient.SourceId(submitted):D}";
         Assert.Single(Regex.Matches(submitted, "id=\"event-new\"", RegexOptions.None, TimeSpan.FromSeconds(1)));
-        Assert.Contains("id=\"event-new\"", Section(submitted, "week-label"), StringComparison.Ordinal);
+        Assert.Contains("id=\"event-new\"", Section(submitted, "month-label"), StringComparison.Ordinal);
         var home = await OpenHomeAsync(client, "/", ct);
 
-        foreach (var label in new[] { "week-label", "month-label" })
-        {
-            var view = Section(home, label);
-            Assert.Contains("Kontrola pieca", view, StringComparison.Ordinal);
-            var source = Assert.Single(Regex.Matches(view, "href=\"(/sources/[^\"]+)\">Pokaż źródło", RegexOptions.None, TimeSpan.FromSeconds(1))).Groups[1].Value;
-            Assert.Equal(expectedSource, source);
-            using var original = await client.GetAsync(new Uri(source, UriKind.Relative), ct);
-            original.EnsureSuccessStatusCode();
-            Assert.Equal("image/png", original.Content.Headers.ContentType?.MediaType);
-            Assert.Equal(png, await original.Content.ReadAsByteArrayAsync(ct));
-        }
+        Assert.Equal(["Kontrola pieca"], Titles(home));
+        var source = Assert.Single(Regex.Matches(Section(home, "month-label"), "href=\"(/sources/[^\"]+)\">Pokaż źródło", RegexOptions.None, TimeSpan.FromSeconds(1))).Groups[1].Value;
+        Assert.Equal(expectedSource, source);
+        using var original = await client.GetAsync(new Uri(source, UriKind.Relative), ct);
+        original.EnsureSuccessStatusCode();
+        Assert.Equal("image/png", original.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(png, await original.Content.ReadAsByteArrayAsync(ct));
     }
 
     [Fact]
@@ -168,19 +165,23 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         var png = await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct);
 
         var first = await OpenHomeAsync(client, "/", ct);
-        Assert.Contains("Nic jeszcze nie zapisano.", Section(first, "week-label"), StringComparison.Ordinal);
-        Assert.Contains("Od wybranego dnia nie ma wydarzeń.", Section(first, "month-label"), StringComparison.Ordinal);
+        var empty = Section(first, "month-label");
+        Assert.Contains("Nie ma jeszcze żadnych wydarzeń.", empty, StringComparison.Ordinal);
+        Assert.Contains("Wpisz notatkę albo dodaj PDF", empty, StringComparison.Ordinal);
+        Assert.DoesNotContain("Od wybranego dnia nie ma wydarzeń.", empty, StringComparison.Ordinal);
+        Assert.Contains("<span>Dziś</span>", empty, StringComparison.Ordinal);
+        Assert.Contains("month=2027-01", MonthLink(empty, "Następny miesiąc: styczeń 2027"), StringComparison.Ordinal);
 
         await HomeClient.UploadAsync(client, png, "past.png", ct);
-        var quietWeek = await OpenHomeAsync(client, "/", ct);
-        Assert.Contains("W tych dniach nie ma wydarzeń", Section(quietWeek, "week-label"), StringComparison.Ordinal);
-        Assert.DoesNotContain("Pranie dywanu", Section(quietWeek, "month-label"), StringComparison.Ordinal);
-        Assert.Contains("28 grudnia, pokaż wydarzenia", Section(quietWeek, "month-label"), StringComparison.Ordinal);
+        var onlyPast = Section(await OpenHomeAsync(client, "/", ct), "month-label");
+        Assert.Contains("Od wybranego dnia nie ma wydarzeń.", onlyPast, StringComparison.Ordinal);
+        Assert.DoesNotContain("Wpisz notatkę albo dodaj PDF", onlyPast, StringComparison.Ordinal);
+        Assert.DoesNotContain("Pranie dywanu", onlyPast, StringComparison.Ordinal);
+        Assert.Contains("28 grudnia, pokaż wydarzenia", onlyPast, StringComparison.Ordinal);
 
         await HomeClient.UploadAsync(client, png, "this-week.png", ct);
         var december = await OpenHomeAsync(client, "/", ct);
         var quietMonth = await OpenHomeAsync(client, MonthLink(Section(december, "month-label"), "Następny miesiąc: styczeń 2027"), ct);
-        Assert.Contains("Odbior okien", Section(quietMonth, "week-label"), StringComparison.Ordinal);
         var month = Section(quietMonth, "month-label");
         Assert.Contains("Odbior okien", month, StringComparison.Ordinal);
         var back = await OpenHomeAsync(client, MonthLink(month, "Poprzedni miesiąc: grudzień 2026"), ct);
@@ -259,7 +260,7 @@ public sealed class HomeCalendarTests : IAsyncLifetime
 
         var added = await AddSourceAsync(client, ct);
 
-        Assert.Contains("Nocny dyzur", LinkedEvent(added, "week-label"), StringComparison.Ordinal);
+        Assert.Contains("Nocny dyzur", LinkedEvent(added, "month-label"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -318,9 +319,10 @@ public sealed class HomeCalendarTests : IAsyncLifetime
 
         AssertMonth(added, "styczeń", 2027);
         Assert.Contains("Wlasny przyszly", LinkedEvent(added, "month-label"), StringComparison.Ordinal);
-        var week = Section(added, "week-label");
-        Assert.Contains("Obcy przeglad", week, StringComparison.Ordinal);
-        Assert.DoesNotContain("Nowe", week, StringComparison.Ordinal);
+        var submitted = NoticeLink(added).Split("submitted=", StringSplitOptions.None)[1].Split('#')[0];
+        var fromToday = await OpenHomeAsync(client, $"/?submitted={submitted}&day=2026-12-29", ct);
+        Assert.DoesNotContain("Nowe", EventRow(fromToday, "month-label", "Obcy przeglad"), StringComparison.Ordinal);
+        Assert.Contains("Wlasny przyszly", LinkedEvent(fromToday, "month-label"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -340,9 +342,7 @@ public sealed class HomeCalendarTests : IAsyncLifetime
 
         AssertMonth(added, "październik", 2026);
         Assert.Contains("Wlasny najwczesniejszy", LinkedEvent(added, "month-label"), StringComparison.Ordinal);
-        var week = Section(added, "week-label");
-        Assert.Contains("Obcy przeglad", week, StringComparison.Ordinal);
-        Assert.DoesNotContain("Nowe", week, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nowe", EventRow(added, "month-label", "Obcy przeglad"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -381,13 +381,10 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         using var host = await CreateBusyDecemberAsync(ct);
         using var client = host.CreateClient();
-        var plain = await OpenHomeAsync(client, "/", ct);
-
         var home = await OpenHomeAsync(client, $"/?month=2026-12&day={day}", ct);
 
         Assert.Equal(expected, Titles(home));
         Assert.Equal([day], SelectedDays(home));
-        Assert.Equal(Section(plain, "week-label"), Section(home, "week-label"));
     }
 
     [Fact]
@@ -399,7 +396,6 @@ public sealed class HomeCalendarTests : IAsyncLifetime
 
         var home = await OpenHomeAsync(client, "/?month=2027-01&day=2027-01-31", ct);
         Assert.Empty(Titles(home));
-        Assert.Contains("Kontrola pieca", Section(home, "week-label"), StringComparison.Ordinal);
         var month = Section(home, "month-label");
         Assert.Contains("Wydarzenia od 31 stycznia 2027", month, StringComparison.Ordinal);
         Assert.Contains("Od wybranego dnia nie ma wydarzeń.", month, StringComparison.Ordinal);
@@ -495,7 +491,7 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         using var client = host.CreateClient();
         var source = HomeClient.SourceId(await AddSourceAsync(client, ct));
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"/?month=2026-12&submitted={source:D}&day=2026-12-15", UriKind.Relative));
-        request.Headers.Add("X-Household-Region", "calendar");
+        request.Headers.Add("X-Household-Region", "month");
 
         using var response = await client.SendAsync(request, ct);
         var home = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct));

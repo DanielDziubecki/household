@@ -28,7 +28,7 @@ A milestone is done when Daniel has used it with real household data, not when t
 - One input box: PDF, JPG, PNG, screenshot or a typed note.
 - AI recognises the type, title, people, dates, amounts and a short summary; the user can correct them and add or remove events and payments even when extraction produced no facts.
 - One item can create several events or payments. Example: the note "w piątek 17:00 dentysta Oli, zabrać skierowanie" creates a calendar event.
-- Home screen: calendar widget (month view and next 7 days) and upcoming payments widget with "mark as paid".
+- Home screen: calendar widget (browsable month and a chronological event list from the selected day) and upcoming payments widget with "mark as paid".
 - List of all items with text search and a filter by type.
 - Every button and filter updates only its part of the page, without a full reload.
 - Two looks, "Jasny" and "Ciemny", with a switch on screen; the browser remembers the choice.

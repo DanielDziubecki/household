@@ -77,7 +77,7 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
         Assert.Empty(ListedItems(await home.Other.ReadAsync("/items?type=Zdrowie")));
 
         var otherHome = await home.Other.ReadAsync(December);
-        foreach (var section in new[] { "week-label", "month-label", "payments-label", "untyped-label" })
+        foreach (var section in new[] { "month-label", "payments-label", "untyped-label" })
         {
             Assert.Contains("Aster untyped", Section(otherHome, section), StringComparison.Ordinal);
         }
@@ -132,7 +132,7 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
             {
                 Assert.Contains(value, detail, StringComparison.Ordinal);
             }
-            Assert.Contains("datetime=\"2026-12-30\"", Section(await reader.ReadAsync(December), "week-label"), StringComparison.Ordinal);
+            Assert.Contains("datetime=\"2026-12-30\"", Section(await reader.ReadAsync(December), "month-label"), StringComparison.Ordinal);
             Assert.Equal("Aster typed", await reader.ReadAsync($"/sources/{note}"));
         }
     }
@@ -310,7 +310,7 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
         Assert.Contains("Nic jeszcze nie zapisano", await home.Other.ReadAsync("/items"), StringComparison.Ordinal);
         Assert.Empty(ListedItems(await home.Other.ReadAsync("/items?q=Aster")));
         var missing = Guid.NewGuid();
-        foreach (var region in new[] { "calendar", "month", "payments", "types" })
+        foreach (var region in new[] { "month", "payments", "types" })
         {
             using var response = await GetAsync(home.Other, December, region);
             Assert.DoesNotContain("Aster", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
@@ -323,7 +323,7 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
             }
             foreach (var query in new[] { "/?submitted={0}", "/?assigned={0}" })
             {
-                foreach (var region in new[] { null, "intake-feedback", "calendar", "month", "payments", "types" })
+                foreach (var region in new[] { null, "intake-feedback", "month", "payments", "types" })
                 {
                     await AssertMissingEquivalentAsync(target => GetAsync(home.Other, For(query, target), region), id, missing, normalizeId: false);
                 }
