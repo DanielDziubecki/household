@@ -1,0 +1,50 @@
+/* Only for alert.html, which presents the notification's text. The phone or computer draws the real one. Not part of the app. */
+.preview { display: grid; gap: var(--space-l); align-items: stretch; }
+.preview > * { min-width: 0; }
+
+/* An invented lock screen in the colours of "Ciemny" */
+.lock {
+  min-height: calc(var(--space-xxl) * 7);
+  padding: var(--space-xl) var(--space-m);
+  border-radius: var(--radius-card);
+  background: linear-gradient(to bottom, var(--color-dark-sky-top), var(--color-dark-sky-upper) 55%, var(--color-dark-sky-lower));
+  box-shadow: var(--shadow-soft);
+  color: var(--color-white);
+}
+.lock h2 { font-size: var(--font-size-small); font-weight: var(--font-weight-medium); text-align: center; }
+.clock {
+  margin-top: var(--space-l);
+  font-size: var(--font-size-hero);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-tight);
+  text-align: center;
+}
+.lock-date { color: var(--color-dark-sky-date); text-align: center; }
+.lock .alert { margin-top: var(--space-xl); }
+
+.alert {
+  display: flex;
+  align-items: center;
+  gap: var(--space-m);
+  padding: var(--space-m);
+  border-radius: var(--radius-control);
+  background: var(--color-white);
+  box-shadow: var(--shadow-soft);
+  color: var(--color-ink);
+}
+.alert img { flex: none; display: block; width: var(--space-touch); height: var(--space-touch); border-radius: calc(var(--radius-control) / 2); }
+.alert > div { min-width: 0; overflow-wrap: anywhere; }
+.alert strong { display: block; font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); }
+.alert p { margin-top: var(--space-xs); color: var(--color-ink-soft); font-size: var(--font-size-small); }
+
+.cases { display: grid; gap: var(--space-xl); }
+.case h3 { font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); }
+.case > p { color: var(--color-ink-soft); }
+.case .alert { margin-top: var(--space-m); }
+
+@media (min-width: 60rem) {
+  .preview { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
+  .lock { padding: var(--space-xl); }
+  .cases { padding: var(--space-xl); }
+}
