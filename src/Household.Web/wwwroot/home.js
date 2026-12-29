@@ -69,13 +69,19 @@ function setUpIntake() {
       const articles = [...next.querySelectorAll('.untyped-item')];
       const added = articles.find(item => item.dataset.typeItem === sourceId);
       if (!added) return;
+      const current = document.getElementById('untyped');
+      if (!current) {
+        // Intake may have finished on a new Home after in-place navigation.
+        const liveForm = document.querySelector('#intake form');
+        if (!liveForm) return;
+        next.replaceChildren(next.querySelector('h2'), added);
+        // The first card goes above Home; keep the intake in the same place on screen.
+        const top = liveForm.getBoundingClientRect().top;
+        document.getElementById('types').prepend(next);
+        window.scrollBy({ top: liveForm.getBoundingClientRect().top - top, behavior: 'instant' });
+        return;
+      }
       regions.preserveScroll(() => {
-        const current = document.getElementById('untyped');
-        if (!current) {
-          next.replaceChildren(next.querySelector('h2'), added);
-          document.getElementById('types').prepend(next);
-          return;
-        }
         const existing = [...current.querySelectorAll('.untyped-item')];
         if (existing.some(item => item.dataset.typeItem === sourceId)) return;
         current.querySelectorAll('.marks .new').forEach(mark => mark.remove());
@@ -113,9 +119,9 @@ function setUpIntake() {
     const text = note.value;
     const hasNote = !!text.trim();
     if (file?.size > Number(form.dataset.maxBytes)) {
-      // Reject before sending a body. Mixed input keeps the note and removes the file, as on the server.
+      // Reject before sending a body; discard the file but keep any note.
       showFeedback(template(hasNote ? 'mixed-intake-problem' : 'oversized-intake-problem'));
-      if (hasNote) clearFile();
+      clearFile();
       return;
     }
 
