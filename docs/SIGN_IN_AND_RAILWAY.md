@@ -3,7 +3,7 @@
 **In M2 every allowed account sees the same household data, including all existing items and source files.**
 Allow exactly two trusted Google accounts.
 Use only invented household data for setup and verification; the existing documents move separately in #64, only after the access and privacy checks below pass.
-Before that move, also turn on daily backups and rehearse a restore with [the restore checklist](RAILWAY_RESTORE.md).
+Before that move, also rehearse a restore with [the restore checklist](RAILWAY_RESTORE.md).
 
 ## Set up the project and sign-in
 
@@ -13,6 +13,7 @@ Before that move, also turn on daily backups and rehearse a restore with [the re
    If the dedicated `household` project already exists, use `railway link` to link it to this checkout and run `scripts/railway-bootstrap.sh` without `--create`.
    Keep only the `production` environment, with `app` and `postgres` in EU West (Amsterdam).
    The script provisions a private PostgreSQL 17 volume and an app shell, and prints the generated HTTPS address and exact Google callback before prompting for any secrets.
+   `postgres` is a plain image service, not Railway's own PostgreSQL template: the template starts version 18 in the workspace's default region with a public proxy.
 3. While the script waits, open [Google Auth Platform](https://console.cloud.google.com/auth/clients) and create an OAuth client of type **Web application** for the Railway app.
    Under **Authorized redirect URIs**, copy the exact printed `https://<generated-domain>/signin-google` URI, without a trailing slash.
    Configure the consent screen for your Google accounts and keep the client ID and secret on your own computer until you enter them at the hidden prompts.
@@ -29,7 +30,7 @@ Before that move, also turn on daily backups and rehearse a restore with [the re
 
    The infrastructure sets `ConnectionStrings__Household` from private `postgres` references, `PORT=8080`, `ASPNETCORE_URLS`, `AllowedHosts`, `Database__MigrateOnStartup=false` and `Hosting__BehindHttpsProxy=true`.
    `AllowedHosts` includes the generated app domain and `healthcheck.railway.app`; do not use a wildcard.
-   Railway may add a public TCP proxy when it creates a database, so the script removes any it finds before it deploys the app.
+   The plain image service has no public TCP proxy; as a safeguard, the script still checks and removes any it finds before it deploys the app.
    Do not add a public domain or TCP proxy to `postgres`, and do not copy any of its credential values into the app variables.
 5. Once all four values are in Railway, read the plan the script shows (Railway redacts variable values in it) and confirm the deployment at the final prompt.
    Once `app` is connected to GitHub, turn off its automatic GitHub deploys in Railway so only intentional deploys and the factory's post-merge deploy run.
@@ -58,7 +59,7 @@ Do not undo a successful schema change as part of rolling back the app.
    A wrong database name does not prove failure: the migrator may create that database.
 3. Check Railway marks the new deployment failed at pre-deploy and the old app still answers `/health` and opens Home in an already signed-in browser.
    The migration diagnostic should be a fixed failure message without a connection string or exception details.
-4. Restore the app's password reference `${{postgres.PGPASSWORD}}` and deploy again; check that migration, health and traffic switch succeed.
+4. Restore the app's password reference `${{postgres.POSTGRES_PASSWORD}}` and deploy again; check that migration, health and traffic switch succeed.
 
 A failed factory smoke check does not automatically roll back the app in this single environment.
 If the new version is serving but unusable, open the `app` deployment history in Railway, use **Rollback** on the last known-good deployment and recheck health and the signed-in page.

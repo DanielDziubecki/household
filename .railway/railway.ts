@@ -1,16 +1,22 @@
-import { database, defineRailway, empty, github, project, service } from "railway/iac";
+import { defineRailway, empty, github, image, project, service, volume } from "railway/iac";
 
 const region = "europe-west4-drams3a"; // EU West (Amsterdam)
 
 export default defineRailway(() => {
-  const postgres = database("postgres", "postgres", {
-    image: "postgres:17-alpine",
-    defaultMountPath: "/var/lib/postgresql/data",
-    region,
-    volume: { region },
+  const data = volume("postgres-data", { region, sizeMB: 5000 });
+  // A plain image service: Railway's own database template starts PostgreSQL 18 in the workspace's default
+  // region with a public proxy, whatever the file asks for.
+  const postgres = service("postgres", {
+    source: image("postgres:17-alpine"),
+    regions: { [region]: 1 },
+    volumeMounts: { "/var/lib/postgresql/data": { ...data, backupSchedules: ["DAILY"] } },
+    env: {
+      PGDATA: "/var/lib/postgresql/data/pgdata",
+      POSTGRES_USER: "household",
+      POSTGRES_DB: "household",
+      POSTGRES_PASSWORD: { generator: "secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\")" },
+    },
   });
-  // Railway creates a database with a public proxy on this port; null removes it, an empty map would keep it.
-  postgres.networking = { serviceDomains: {}, customDomains: {}, tcpProxies: { "5432": null } };
 
   const provisionOnly = process.env.HOUSEHOLD_RAILWAY_PROVISION_ONLY === "1";
   // Bootstrap needs an app domain before Google issues credentials; don't deploy the empty shell.
@@ -28,14 +34,14 @@ export default defineRailway(() => {
       Hosting__BehindHttpsProxy: "true",
       AllowedHosts: "${{RAILWAY_PUBLIC_DOMAIN}};healthcheck.railway.app",
       ConnectionStrings__Household:
-        `Host=${postgres.env.RAILWAY_PRIVATE_DOMAIN};Port=${postgres.env.PGPORT};Database=${postgres.env.PGDATABASE};` +
-        `Username=${postgres.env.PGUSER};Password=${postgres.env.PGPASSWORD}`,
+        `Host=${postgres.env.RAILWAY_PRIVATE_DOMAIN};Port=5432;Database=${postgres.env.POSTGRES_DB};` +
+        `Username=${postgres.env.POSTGRES_USER};Password=${postgres.env.POSTGRES_PASSWORD}`,
     },
   });
 
   return project("household", {
     environments: ["production"],
     variables: { managed: true, ignore: ["RAILWAY_*", "app/Authentication__*", "app/OpenRouter__*"] },
-    resources: [postgres, app],
+    resources: [data, postgres, app],
   });
 });
