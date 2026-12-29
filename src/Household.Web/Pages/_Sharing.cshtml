@@ -1,0 +1,28 @@
+@model Household.Web.Pages.SharingPanel
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+<section class="sharing" id="sharing" aria-labelledby="sharing-title">
+  @if (Model.IsShared)
+  {
+      <svg class="pair" viewBox="0 0 40 24" aria-hidden="true"><circle cx="14" cy="12" r="8"/><circle class="joined" cx="25" cy="12" r="9"/></svg>
+      <div class="sharing-text">
+        <h2 id="sharing-title">Widzi to też druga osoba</h2>
+        <p>Może poprawiać dane i oznaczać płatności. Usunąć możesz tylko Ty.</p>
+      </div>
+  }
+  else
+  {
+      <svg class="pair" viewBox="0 0 40 24" aria-hidden="true"><circle cx="9" cy="12" r="8"/><circle class="away" cx="31" cy="12" r="7.250"/></svg>
+      <div class="sharing-text">
+        <h2 id="sharing-title">Widzisz to tylko Ty</h2>
+        <p>Udostępnij, a druga osoba też to zobaczy i będzie mogła poprawiać dane.</p>
+      </div>
+  }
+  <form method="post" asp-page="/Item" asp-page-handler="Share" asp-route-id="@Model.SourceId" data-sharing>
+    <input type="hidden" name="shared" value="@(Model.IsShared ? "false" : "true")">
+    <button class="undo" type="submit" data-busy="Zapisuję…"><span>@(Model.IsShared ? "Przestań udostępniać" : "Udostępnij")</span></button>
+  </form>
+  @if (Model.JustChanged)
+  {
+      <p class="shared-now"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.8 2.8L16 9.5"/></svg>@(Model.IsShared ? "Udostępniono" : "Cofnięto udostępnienie")</p>
+  }
+</section>

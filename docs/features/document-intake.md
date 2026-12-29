@@ -12,7 +12,8 @@ Item detail shows saved rows, extracted facts and uncertainty reasons and lets D
   `IndexModel` loads it for every Home render and handles `Cofnij` on Home.
   A native paid mark shows its confirmation once after the redirect; an in-place confirmation stays on the current document across month changes and unpaid-list refreshes.
 - `src/Household.Web/Pages/Items.cshtml(.cs)`: `/items` lists the saved sources visible to the signed-in account with reading status, text search and a stored-type filter.
-- `src/Household.Web/Pages/Item.cshtml(.cs)`: `/items/{id}` shows saved rows alongside extracted facts or the reading status and links to the original and to `ItemDelete.cshtml(.cs)`, even without extracted facts.
+- `src/Household.Web/Pages/Item.cshtml(.cs)`: `/items/{id}` shows saved rows alongside extracted facts or the reading status and links to the original, even without extracted facts.
+  Only the item's own account sees the sharing panel (`_Sharing.cshtml`) and the link to `ItemDelete.cshtml(.cs)`, also without extracted facts.
   `ItemEdit.cshtml(.cs)` and `ItemEditValidation.cs` let Daniel add, edit and remove events and payments on any saved item, including when extraction produced no facts; extracted-fact controls use the current type catalog.
 - `src/Household.Web/Extraction/DocumentFormat.cs`: content checks and media types.
   `IEventExtractor` is the substitution boundary; `OpenRouterEventExtractor` owns routing, `TypeCatalog` is the built-in and approved types plus the name rules, and `ItemOutput` validates and normalizes the model result.
