@@ -1,7 +1,8 @@
 # Set up Household on Railway EU
 
-**In M2 every allowed account sees the same household data, including all existing items and source files.**
-Allow exactly two trusted Google accounts.
+**A build without private items shows all saved data to every allowed account.**
+Keep only the configured household owner on the allowlist while such a build can serve.
+On the privacy-capable build, each account sees only its own items, and the configured owner also sees the items saved before cutover.
 Use only invented household data for setup and verification; the existing documents move separately in #64, only after the access and privacy checks below pass.
 Before that move, also rehearse a restore with [the restore checklist](RAILWAY_RESTORE.md).
 
@@ -25,18 +26,32 @@ Before that move, also rehearse a restore with [the restore checklist](RAILWAY_R
    | --- | --- |
    | `Authentication__Google__ClientId` | ID of the Web application client for the exact Railway callback. |
    | `Authentication__Google__ClientSecret` | Secret of the same client. |
-   | `Authentication__AllowedEmails` | The two distinct approved addresses, separated by a comma. |
+   | `Authentication__AllowedEmails` | Start with the household owner's address only. |
+   | `Authentication__LegacyOwnerEmail` | The same owner's Google email address, which must stay on the allowlist. |
    | `OpenRouter__ApiKey` | Your app-only OpenRouter key, never the factory key. |
 
    The infrastructure sets `ConnectionStrings__Household` from private `postgres` references, `PORT=8080`, `ASPNETCORE_URLS`, `AllowedHosts`, `Database__MigrateOnStartup=false` and `Hosting__BehindHttpsProxy=true`.
    `AllowedHosts` includes the generated app domain and `healthcheck.railway.app`; do not use a wildcard.
    The plain image service has no public TCP proxy; as a safeguard, the script still checks and removes any it finds before it deploys the app.
    Do not add a public domain or TCP proxy to `postgres`, and do not copy any of its credential values into the app variables.
-5. Once all four values are in Railway, read the plan the script shows (Railway redacts variable values in it) and confirm the deployment at the final prompt.
+5. Once all five values are in Railway, read the plan the script shows (Railway redacts variable values in it) and confirm the deployment at the final prompt.
    Once `app` is connected to GitHub, turn off its automatic GitHub deploys in Railway so only intentional deploys and the factory's post-merge deploy run.
    Create a Railway project token scoped to `production` and enter it in the factory's secret store, not in this checkout.
    Configure the factory's `products/household/deploy.yml` to deploy only `app` from the merged commit, and to run the argument list `["scripts/smoke.sh"]` with `E2E_BASE_URL` set to the HTTPS app address.
    This smoke check makes two anonymous GETs, expecting `200` at `/health` and a redirect to `/sign-in` from `/`; it never signs in or reads source data.
+
+## Cut over an existing deployment to private items
+
+1. Before merging the privacy change, Daniel must enter `Authentication__LegacyOwnerEmail` on `app` in Railway and set `Authentication__AllowedEmails` to that owner alone.
+   Verify the owner-only allowlist is effective on every pre-privacy build serving traffic, including refusal of access from any previously allowed second session; setting a variable for a future build is not enough.
+   The legacy owner setting is a stable binding for existing records, not a way to transfer ownership.
+2. After merge, the factory deploys the new commit automatically.
+   Railway runs `--migrate` before starting the new app, then checks `/health` before switching traffic.
+   A missing, invalid or unlisted legacy owner fails pre-deploy before any schema change, leaving the old, owner-only build serving.
+   Check the deploy record for migration, health and traffic switch in that order; do not remove a live setting to simulate failure.
+3. Enable the second approved address only after that migration succeeds and only the privacy-capable build serves.
+   Add the address to `Authentication__AllowedEmails` without replacing the owner, and check both accounts in separate browser sessions using only invented notes and files.
+   Each session should see and open its own records, get no matches for the other account's invented search marker, and get the same response for the other account's item or original link as for a missing one.
 
 ## Verify the first deployment, with invented data only
 
@@ -62,8 +77,11 @@ Do not undo a successful schema change as part of rolling back the app.
 4. Restore the app's password reference `${{postgres.POSTGRES_PASSWORD}}` and deploy again; check that migration, health and traffic switch succeed.
 
 A failed factory smoke check does not automatically roll back the app in this single environment.
-If the new version is serving but unusable, open the `app` deployment history in Railway, use **Rollback** on the last known-good deployment and recheck health and the signed-in page.
-Leave the schema in place; this is why every pre-deploy change must work with the previous app.
+If the new version is serving but unusable, use **Rollback** only to a known-good privacy-capable build, or fix forward, and recheck health and signed-in access.
+Before the second account has ever been enabled, a rollback to a pre-privacy build is allowed only after verifying that the rollback target itself enforces owner-only access before it receives traffic.
+If you cannot verify that on the target before switching traffic, do not roll back to it.
+Once the second account has been enabled, no pre-privacy build may serve the live database again, even if the second account is removed from the allowlist.
+Leave the schema in place.
 
 ### Mandatory gate before real import
 

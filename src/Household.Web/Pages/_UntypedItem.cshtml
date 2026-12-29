@@ -85,6 +85,41 @@
     <p class="counts">Wydarzenia: @item.EventCount. Płatności: @item.PaymentCount.</p>
     <p class="source"><a href="/items/@item.SourceId">Szczegóły<span class="vh">: @item.Title</span></a> <a href="@item.SourceLink">Pokaż źródło<span class="vh">: @item.Title</span></a> Dodano @HomeCalendar.IntakeLabel(item.IntakeAt)</p>
   </div>
+  @if (!Model.List.CanApprove)
+  {
+      var noteId = suggestion is not null && problem is null ? $"note-{key}" : null;
+      var errorId = isPickRefused ? $"pick-{key}-wrong" : null;
+      var describedBy = noteId is null ? errorId : errorId is null ? noteId : $"{noteId} {errorId}";
+      <div class="suggestion picker">
+        @if (refused?.AcceptProblem is { } ownerProblem)
+        {
+            <p class="wrong" role="alert">@ownerProblem</p>
+        }
+        <form class="fields" method="post" asp-page="/Index" asp-page-handler="Pick" asp-route-id="@item.SourceId" data-type-action="pick">
+          <div class="field">
+            <label class="picker-label" for="pick-@key">Który typ pasuje?</label>
+            <select id="pick-@key" name="type" aria-invalid="@(isPickRefused ? "true" : null)" aria-describedby="@describedBy">
+              <option value="">Wybierz z listy</option>
+              @foreach (var type in catalog.Types)
+              {
+                  <option value="@type.Name" selected="@(type.Name == choice)">@type.Name</option>
+              }
+            </select>
+            @if (refused?.ChoiceProblem is { } pickProblem)
+            {
+                <p class="wrong" id="@errorId" role="alert">@pickProblem</p>
+            }
+          </div>
+          <button class="button button-main" type="submit" data-busy="Zapisuję…"><span>Przypisz wybrany typ</span></button>
+        </form>
+        @if (noteId is not null && suggestion is not null)
+        {
+            <p class="picker-note" id="@noteId">Propozycja spoza listy: <strong>@suggestion.Name</strong>. Nowe typy dodaje osoba, która prowadzi Household.</p>
+        }
+      </div>
+  }
+  else
+  {
   <div class="suggestion">
     <p class="label">Propozycja nowego typu</p>
     @if (suggestion is null)
@@ -124,4 +159,5 @@
       }
     </div>
   </div>
+  }
 </article>

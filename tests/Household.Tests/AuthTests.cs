@@ -139,9 +139,11 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         using var browser = new Browser(app);
         const string note = "Wymyślona wizyta u dentysty";
         using var scope = app.Services.CreateScope();
-        var saved = await scope.ServiceProvider.GetRequiredService<SourceStore>().SaveAsync(null, null, note, DateTimeOffset.UtcNow, Ct);
+        var saved = new StoredSource { Id = Guid.NewGuid(), Note = note, IntakeAt = DateTimeOffset.UtcNow };
         var database = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
-        var sourcesBefore = await database.Sources.CountAsync(Ct);
+        database.Sources.Add(saved);
+        await database.SaveChangesAsync(Ct);
+        var sourcesBefore = await database.Sources.IgnoreQueryFilters().CountAsync(Ct);
 
         foreach (var path in new[] { "/", "/items", $"/items/{saved.Id}", $"/items/{saved.Id}/edit", $"/items/{saved.Id}/delete", $"/notes/{saved.Id}", saved.Link, "/unknown" })
         {
@@ -157,8 +159,8 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         }
 
         Assert.Equal(0, extractor.Calls);
-        Assert.Equal(sourcesBefore, await database.Sources.CountAsync(Ct));
-        Assert.Equal(note, await database.Sources.Where(source => source.Id == saved.Id).Select(source => source.Note).SingleAsync(Ct));
+        Assert.Equal(sourcesBefore, await database.Sources.IgnoreQueryFilters().CountAsync(Ct));
+        Assert.Equal(note, await database.Sources.IgnoreQueryFilters().Where(source => source.Id == saved.Id).Select(source => source.Note).SingleAsync(Ct));
     }
 
     [Fact]
@@ -259,6 +261,7 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
     [InlineData("Authentication__Google__ClientId", " ", "Authentication:Google:ClientId", "HOUSEHOLD_GOOGLE_CLIENT_ID")]
     [InlineData("Authentication__Google__ClientSecret", null, "Authentication:Google:ClientSecret", "HOUSEHOLD_GOOGLE_CLIENT_SECRET")]
     [InlineData("Authentication__Google__ClientSecret", " ", "Authentication:Google:ClientSecret", "HOUSEHOLD_GOOGLE_CLIENT_SECRET")]
+    [InlineData("Authentication__LegacyOwnerEmail", null, "Authentication:LegacyOwnerEmail", "HOUSEHOLD_AUTH_LEGACY_OWNER_EMAIL")]
     [InlineData("Authentication__AllowedEmails", null, AllowlistKey, "HOUSEHOLD_AUTH_ALLOWED_EMAILS")]
     [InlineData("Authentication__AllowedEmails", " ", AllowlistKey, "HOUSEHOLD_AUTH_ALLOWED_EMAILS")]
     [InlineData("Authentication__AllowedEmails", " , sentinel-not-an-address,", AllowlistKey, "HOUSEHOLD_AUTH_ALLOWED_EMAILS")]
@@ -332,6 +335,7 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
             ["Authentication__Google__ClientId"] = "sentinel-client",
             ["Authentication__Google__ClientSecret"] = $"sentinel-{Guid.NewGuid():N}",
             ["Authentication__AllowedEmails"] = "sentinel@example.test",
+            ["Authentication__LegacyOwnerEmail"] = "sentinel@example.test",
         };
         foreach (var (name, value) in settings.Concat(changes))
         {
@@ -389,6 +393,12 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         private readonly HttpClient _client = app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
         private readonly Dictionary<string, string> _cookies = [];
 
+        internal string? PaymentConfirmationCookie
+        {
+            get => _cookies.GetValueOrDefault(".AspNetCore.Mvc.CookieTempDataProvider");
+            set => _cookies[".AspNetCore.Mvc.CookieTempDataProvider"] = value ?? throw new ArgumentNullException(nameof(value));
+        }
+
         public string? Session
         {
             get => _cookies.GetValueOrDefault(SessionCookie);
@@ -423,7 +433,7 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
             return await GetAsync("/signin-google?" + (callback?.Invoke(state) ?? $"code=invented&state={state}"));
         }
 
-        private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
+        internal async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
         {
             using (request)
             {

@@ -1,4 +1,8 @@
 using System.Diagnostics;
+using Household.Web.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 using Xunit;
 
@@ -20,12 +24,157 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         Assert.Contains("sources", await TablesAsync(database));
         var history = await MigrationHistoryAsync(database);
         Assert.Contains(history, id => id.EndsWith("_PersistDataProtectionKeys", StringComparison.Ordinal));
+        Assert.Contains(history, id => id.EndsWith("_AddSourceOwnership", StringComparison.Ordinal));
 
         var second = await RunAppAsync(database, migrate: true);
 
         Assert.Equal(0, second.ExitCode);
         Assert.DoesNotContain("Now listening", second.Output, StringComparison.Ordinal);
         Assert.Equal(history, await MigrationHistoryAsync(database));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    [InlineData("not-an-address")]
+    [InlineData("other-owner@example.com")]
+    public async Task InvalidLegacyOwnerStopsMigrationAndHttpWithoutRevealingValues(string? owner)
+    {
+        var database = await EmptyDatabaseAsync("invalid_owner");
+        try
+        {
+            foreach (var (migrate, migrateOnStartup) in new[] { (true, true), (false, true), (false, false) })
+            {
+                var result = await RunAppAsync(database, migrate, configureSignIn: true, owner, migrateOnStartup);
+
+                Assert.Equal(1, result.ExitCode);
+                Assert.Contains("Authentication:LegacyOwnerEmail", result.Output, StringComparison.Ordinal);
+                Assert.DoesNotContain("startup-address@example.com", result.Output, StringComparison.Ordinal);
+                Assert.DoesNotContain("startup-client-marker", result.Output, StringComparison.Ordinal);
+                if (!string.IsNullOrWhiteSpace(owner))
+                {
+                    Assert.DoesNotContain(owner, result.Output, StringComparison.Ordinal);
+                }
+                Assert.DoesNotContain("Now listening", result.Output, StringComparison.Ordinal);
+                Assert.Empty(await TablesAsync(database));
+            }
+        }
+        finally
+        {
+            await using var connection = new NpgsqlConnection(postgres.ConnectionString);
+            await connection.OpenAsync(Ct);
+            await using var drop = new NpgsqlCommand("DROP DATABASE invalid_owner WITH (FORCE)", connection);
+            await drop.ExecuteNonQueryAsync(Ct);
+        }
+    }
+
+    [Fact]
+    public async Task ExistingAndPreviousBuildItemsBelongPrivatelyToTheConfiguredOwnerWithContentUnchanged()
+    {
+        var database = await EmptyDatabaseAsync("ownership_upgrade");
+        await using (var old = new HouseholdDbContext(new DbContextOptionsBuilder<HouseholdDbContext>().UseNpgsql(database).Options))
+        {
+            await old.GetService<IMigrator>().MigrateAsync("20261228211151_PersistDataProtectionKeys", Ct);
+        }
+        var file = Guid.NewGuid();
+        var note = Guid.NewGuid();
+        var later = Guid.NewGuid();
+        byte[] bytes = [0, 137, 80, 255];
+        await using var connection = new NpgsqlConnection(database);
+        await connection.OpenAsync(Ct);
+        await using (var seed = new NpgsqlCommand("""
+            INSERT INTO sources ("Id", "Bytes", "MediaType", "Note", "IntakeAt", "Status") VALUES
+                (@file, @bytes, 'image/png', NULL, '2026-12-01 10:00:00+00', 'Uncertain'),
+                (@note, NULL, NULL, 'Dawna notatka <literal>', '2026-12-02 11:00:00+00', 'Succeeded');
+            INSERT INTO item_facts ("SourceId", "TypeName", "Title", "OtherFactsJson") VALUES
+                (@file, 'Zdrowie', 'Dawny plik', '{"People":["Marta Testowa"],"Dates":[],"Amounts":[]}'),
+                (@note, NULL, 'Dawny kurs', '{"People":[],"Dates":[],"Amounts":[]}');
+            INSERT INTO type_suggestions ("SourceId", "Name", "Description") VALUES (@note, 'Dawne kursy', 'Wymyślone kursy i warsztaty.');
+            INSERT INTO events ("Id", "SourceId", "Title", "Date") VALUES (gen_random_uuid(), @note, 'Dawne zajęcia', '2026-12-29');
+            INSERT INTO payments ("Id", "SourceId", "Title", "Date", "Amount", "Currency", "IsPaid") VALUES
+                (gen_random_uuid(), @file, 'Dawna opłata', '2026-12-30', 25, 'PLN', true),
+                (gen_random_uuid(), @note, 'Dawna rata', '2026-12-31', 40, 'PLN', false);
+            """, connection))
+        {
+            seed.Parameters.AddWithValue("file", file);
+            seed.Parameters.AddWithValue("note", note);
+            seed.Parameters.AddWithValue("bytes", bytes);
+            await seed.ExecuteNonQueryAsync(Ct);
+        }
+        var before = await ContentAsync(connection);
+        Assert.Equal(8, before.Length);
+
+        Assert.Equal(0, (await RunAppAsync(database, migrate: true)).ExitCode);
+        Assert.Equal(before, await ContentAsync(connection));
+
+        await using (var previousBuild = new NpgsqlCommand("""
+            INSERT INTO sources ("Id", "Bytes", "MediaType", "Note", "IntakeAt", "Status")
+            VALUES (@later, NULL, NULL, 'Notatka z poprzedniej wersji', '2026-12-03 12:00:00+00', 'Pending')
+            """, connection))
+        {
+            previousBuild.Parameters.AddWithValue("later", later);
+            await previousBuild.ExecuteNonQueryAsync(Ct);
+        }
+        var content = await ContentAsync(connection);
+        var history = await MigrationHistoryAsync(database);
+
+        Assert.Equal(0, (await RunAppAsync(database, migrate: true)).ExitCode);
+        Assert.Equal(content, await ContentAsync(connection));
+        Assert.Equal(history, await MigrationHistoryAsync(database));
+        await using (var ownership = new NpgsqlCommand("""
+            SELECT count(*) FROM sources WHERE "OwnerKey" = 'legacy-owner' AND NOT "IsShared"
+            """, connection))
+        {
+            Assert.Equal(3L, await ownership.ExecuteScalarAsync(Ct));
+        }
+
+        var google = new AuthTests.FakeGoogle();
+        using var app = OwnerPrivacyTests.CreateHost(database, google);
+        using var second = new AuthTests.Browser(app);
+        using var owner = new AuthTests.Browser(app);
+        await OwnerPrivacyTests.SignInAsync(google, second, "upgrade-second-subject", OwnerPrivacyTests.SecondEmail);
+        await OwnerPrivacyTests.SignInAsync(google, owner, "upgrade-owner-subject", IntakeHost.AllowedEmail);
+
+        Assert.Contains("Nic jeszcze nie zapisano", await second.ReadAsync("/items"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Dawn", await second.ReadAsync("/"), StringComparison.Ordinal);
+        foreach (var id in new[] { file, note, later })
+        {
+            using var hidden = await second.GetAsync($"/sources/{id}");
+            Assert.Equal(System.Net.HttpStatusCode.NotFound, hidden.StatusCode);
+        }
+        Assert.Contains("Wszystkie zapisane: 3", await owner.ReadAsync("/items"), StringComparison.Ordinal);
+        var home = await owner.ReadAsync("/");
+        foreach (var text in new[] { "Dawne kursy", "Dawne zajęcia", "Dawna rata" })
+        {
+            Assert.Contains(text, home, StringComparison.Ordinal);
+        }
+        Assert.Equal("Notatka z poprzedniej wersji", await owner.ReadAsync($"/sources/{later}"));
+        using var original = await owner.GetAsync($"/sources/{file}");
+        Assert.Equal(bytes, await original.Content.ReadAsByteArrayAsync(Ct));
+        var editPath = $"/items/{file}/edit";
+        using var edited = await owner.SendAsync(HomeClient.CorrectionRequest(editPath, await owner.ReadAsync(editPath), new() { ["title"] = "Poprawiony dawny plik" }));
+        Assert.Equal($"/items/{file}", edited.Headers.Location?.OriginalString);
+        Assert.Contains("Poprawiony dawny plik", await owner.ReadAsync("/items"), StringComparison.Ordinal);
+    }
+
+    /// <summary>Everything the previous build could store, without the two new columns.</summary>
+    private static async Task<string[]> ContentAsync(NpgsqlConnection connection)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT (to_jsonb(s) - 'OwnerKey' - 'IsShared')::text AS content FROM sources s
+            UNION ALL SELECT to_jsonb(i)::text FROM item_facts i
+            UNION ALL SELECT to_jsonb(t)::text FROM type_suggestions t
+            UNION ALL SELECT to_jsonb(e)::text FROM events e
+            UNION ALL SELECT to_jsonb(p)::text FROM payments p
+            ORDER BY content
+            """, connection);
+        await using var reader = await command.ExecuteReaderAsync(Ct);
+        var rows = new List<string>();
+        while (await reader.ReadAsync(Ct))
+        {
+            rows.Add(reader.GetString(0));
+        }
+        return [.. rows];
     }
 
     [Theory]
@@ -111,6 +260,8 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         await connection.OpenAsync(Ct);
         await using var create = name switch
         {
+            "invalid_owner" => new NpgsqlCommand("CREATE DATABASE invalid_owner", connection),
+            "ownership_upgrade" => new NpgsqlCommand("CREATE DATABASE ownership_upgrade", connection),
             "command_success" => new NpgsqlCommand("CREATE DATABASE command_success", connection),
             "command_conflict" => new NpgsqlCommand("CREATE DATABASE command_conflict", connection),
             "startup_no_migration" => new NpgsqlCommand("CREATE DATABASE startup_no_migration", connection),
@@ -118,7 +269,7 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
             _ => throw new ArgumentOutOfRangeException(nameof(name)),
         };
         await create.ExecuteNonQueryAsync(Ct);
-        return new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = name }.ConnectionString;
+        return new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = name, Pooling = name != "invalid_owner" }.ConnectionString;
     }
 
     private static Task<string[]> TablesAsync(string database) => ReadStringsAsync(database, history: false);
@@ -141,7 +292,7 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         return [.. rows];
     }
 
-    private static async Task<(int ExitCode, string Output)> RunAppAsync(string database, bool migrate, bool configureSignIn = false)
+    private static async Task<(int ExitCode, string Output)> RunAppAsync(string database, bool migrate, bool configureSignIn = false, string? owner = "STARTUP-ADDRESS@example.com", bool migrateOnStartup = true)
     {
         var start = new ProcessStartInfo("dotnet", migrate ? [typeof(Program).Assembly.Location, "--migrate"] : [typeof(Program).Assembly.Location])
         {
@@ -156,7 +307,13 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         start.Environment["ConnectionStrings__Household"] = database;
         start.Environment["Authentication__Google__ClientId"] = configureSignIn ? "startup-client-marker" : "";
         start.Environment["Authentication__Google__ClientSecret"] = configureSignIn ? Guid.NewGuid().ToString("N") : "";
-        start.Environment["Authentication__AllowedEmails"] = configureSignIn ? "startup-address@example.com" : "";
+        start.Environment["Authentication__AllowedEmails"] = "startup-address@example.com";
+        start.Environment["Database__MigrateOnStartup"] = migrateOnStartup.ToString();
+        start.Environment.Remove("Authentication__LegacyOwnerEmail");
+        if (owner is not null)
+        {
+            start.Environment["Authentication__LegacyOwnerEmail"] = owner;
+        }
         using var process = Process.Start(start) ?? throw new InvalidOperationException("The app process did not start.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));

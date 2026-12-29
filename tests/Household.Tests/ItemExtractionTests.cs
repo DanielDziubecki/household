@@ -645,7 +645,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
     private static async Task<Payment> ReadPaymentAsync(IntakeHost app, CancellationToken ct)
     {
         using var scope = app.Services.CreateScope();
-        return await scope.ServiceProvider.GetRequiredService<HouseholdDbContext>().Payments.SingleAsync(ct);
+        return await scope.ServiceProvider.GetRequiredService<HouseholdDbContext>().Payments.IgnoreQueryFilters().SingleAsync(ct);
     }
 
     private static string[] Rows(string html, string title) =>

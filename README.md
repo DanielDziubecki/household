@@ -15,7 +15,8 @@ Sign-in needs a Google OAuth client of your own, set up once:
 ```dotenv
 HOUSEHOLD_GOOGLE_CLIENT_ID=
 HOUSEHOLD_GOOGLE_CLIENT_SECRET=
-HOUSEHOLD_AUTH_ALLOWED_EMAILS=first@example.com,second@example.com
+HOUSEHOLD_AUTH_ALLOWED_EMAILS=first@example.com
+HOUSEHOLD_AUTH_LEGACY_OWNER_EMAIL=first@example.com
 ```
 
 `.env` is ignored by Git and excluded from the Docker build.
@@ -28,10 +29,12 @@ docker compose up --build
 ```
 
 Open <http://127.0.0.1:8080> (not `localhost`: Google returns to the registered address) and choose **Zaloguj się przez Google**.
-If any of the three settings is missing or empty, the app does not start; `docker compose logs app` names it.
+If a sign-in setting is missing or empty, or the legacy owner is not a single address on the allowlist, the app does not start; `docker compose logs app` names the setting.
+The legacy owner gets access to existing records and can add types to the household catalog; do not change this binding to transfer ownership.
 Household asks Google only for basic identity, e-mail and profile, never for Gmail.
 A session lasts 30 days, is extended by use and survives a restart or update of the app; **Wyloguj się** on Home ends it.
-To add or remove an account, edit `HOUSEHOLD_AUTH_ALLOWED_EMAILS` and run the start command again: a removed account is signed out on its next request.
+To add or remove an account other than the legacy owner, edit `HOUSEHOLD_AUTH_ALLOWED_EMAILS` and run the start command again: a removed account is signed out on its next request.
+For an existing deployment, follow the [two-account cutover and rollback rules](docs/SIGN_IN_AND_RAILWAY.md#cut-over-an-existing-deployment-to-private-items) before allowing anyone else in.
 
 Compose starts the .NET 10 app and PostgreSQL, and the app initializes the database on startup.
 The web port is bound to IPv4 loopback; PostgreSQL has no published host port.
@@ -165,6 +168,7 @@ Open the confirmation again and activate **Usuń na zawsze** with the keyboard.
 Check that the item is gone from **Zapisane** and the old detail address shows **Nie znaleziono tej pozycji**, with no horizontal scrolling at any step.
 
 For the type decision, restart with `untyped` after `--browser-review`: submit a file, accept the suggestion, then submit again to see the duplicate reason, correct the name, or pick an existing type.
+With `untyped-second` the invented account is not the household owner: it can only pick a type from the list.
 
 Try a blank note, a note plus a file, and `protected.pdf` or `unsupported.heic`.
 Check that the corresponding Polish notice appears, with no new event.

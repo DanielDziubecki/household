@@ -115,7 +115,7 @@ public sealed partial class ItemEditModel(HouseholdDbContext database, ItemTypeS
                 var sourceRow = new StoredSource { Id = id, Status = corrected.Status };
                 database.Attach(sourceRow).Property(row => row.Status).IsModified = true;
             }
-            if (typeChanged && await database.TypeSuggestions.FindAsync([id], cancellationToken) is { } suggestion)
+            if (typeChanged && await database.TypeSuggestions.SingleOrDefaultAsync(row => row.SourceId == id, cancellationToken) is { } suggestion)
             {
                 database.TypeSuggestions.Remove(suggestion);
             }

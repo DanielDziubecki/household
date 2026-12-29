@@ -22,6 +22,10 @@ public sealed class ItemTypeStore(HouseholdDbContext database)
     /// <summary>Adds the type and assigns it, or does neither when the name or the item was taken in the meantime.</summary>
     public async Task<bool> ApproveAsync(Guid sourceId, ItemType type, CancellationToken cancellationToken)
     {
+        if (!database.IsOwner)
+        {
+            return false;
+        }
         var name = TypeCatalog.CleanName(type.Name);
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         database.ApprovedTypes.Add(new ApprovedType(TypeCatalog.NameKey(name), name, TypeCatalog.CleanDescription(type.Description)));

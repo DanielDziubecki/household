@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="picker.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2026-12-29">wtorek, 29 grudnia 2026</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="#week">Zapisane</a>
+      <nav class="jumps" aria-label="Na tej stronie">
+        <a class="jump jump-payments" href="#payments">Płatności</a>
+        <a class="jump" href="#week">Dodaj</a>
+      </nav>
+      <form class="sign-out"><button type="submit">Wyloguj się</button></form>
+    </div>
+  </header>
+  <main>
+    <div class="home">
+      <section class="card week" id="week" aria-labelledby="week-label">
+        <div class="week-head">
+          <h2 class="card-title" id="week-label">Najbliższe 7 dni</h2>
+          <p class="range">29 grudnia – 4 stycznia</p>
+        </div>
+        <div class="lead">
+          <h3>Nic jeszcze nie zapisano.</h3>
+          <p class="hint">Wpisz notatkę albo dodaj PDF, zdjęcie lub zrzut ekranu z terminem, na przykład wizyty albo zebrania. Wydarzenie pojawi się w kalendarzu razem z linkiem do źródła.</p>
+        </div>
+      </section>
+      <section class="card payments" id="payments" aria-labelledby="payments-label">
+        <div class="payments-head">
+          <h2 class="card-title" id="payments-label">Do zapłaty</h2>
+          <p>Według terminu</p>
+        </div>
+        <p class="payments-none">Nie ma niezapłaconych płatności z terminem.</p>
+        <p class="payments-hint">Płatność z terminem, odczytana z dokumentu lub notatki, pojawi się tutaj.</p>
+      </section>
+    </div>
+  </main>
+</div>
+</body>
+</html>

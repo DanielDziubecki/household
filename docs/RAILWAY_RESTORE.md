@@ -16,7 +16,8 @@ If a check fails, stop there, leave everything as it is, [record the result](#re
 
 ## 2. Save invented records
 
-- [ ] Sign in to the hosted app and check that **Zapisane** and Home hold nothing real.
+- [ ] Confirm from the deployment and import history that this database has only ever held invented data.
+      One account's **Zapisane** and Home cannot establish what is in the database.
       If you see anything real, or are not sure, record **blocked** and stop.
 - [ ] Do not merge or deploy app changes until the rehearsal is over, and ask the other allowed person not to add anything.
 - [ ] Open a shell in the database container with `railway ssh --service postgres --environment production`, then run `psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"`.
@@ -47,7 +48,7 @@ If a check fails, stop there, leave everything as it is, [record the result](#re
 
 ## 4. Read it back
 
-- [ ] Open the hosted app as an allowed user and check that the item is in **Zapisane** again with the same title.
+- [ ] Open the hosted app as the same account that saved the invented item and check that it is in **Zapisane** again with the same title.
 - [ ] Check that its event is on the calendar with the same date and time.
 - [ ] Open **Pokaż źródło** and compare the picture with the original `dentist.png`.
 
@@ -55,8 +56,9 @@ A missing or unreadable item, event or file is a **fail**, even if Railway repor
 
 ## 5. Empty the database for the import
 
-- [ ] Check once more that **Zapisane** and Home hold only invented records.
-      If not, stop: do not run the next command.
+- [ ] Confirm the restored backup is from the invented-data rehearsal and no real data was added.
+      One account's **Zapisane** and Home cannot establish that the database is safe to empty.
+      If not sure, stop: do not run the next command.
 - [ ] Connect with `psql` as in step 2 and delete the household records.
       Do not add `CASCADE`, and do not drop the database, wipe the volume or touch any other table.
 

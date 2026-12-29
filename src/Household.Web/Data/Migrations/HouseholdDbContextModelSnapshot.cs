@@ -152,11 +152,22 @@ namespace Household.Web.Data.Migrations
                     b.Property<DateTimeOffset>("IntakeAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("IsShared")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("MediaType")
                         .HasColumnType("text");
 
                     b.Property<string>("Note")
                         .HasColumnType("text");
+
+                    b.Property<string>("OwnerKey")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("legacy-owner");
 
                     b.Property<string>("Status")
                         .IsRequired()
