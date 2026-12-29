@@ -362,7 +362,8 @@ internal static class HomeBrowserCheck
         Assert.Empty(pageErrors);
         await context.CloseAsync();
         await PageNavigationCheck.RunAsync(browser, clock);
-        Console.WriteLine("Passed: in-place month history, payment updates, announcements and failures by keyboard in both themes at 375 px; delayed intake, event notice links and no-JavaScript fallback; responsive item layout, type decisions, keyboard corrections, saved item search and filters, original file and note readback, sign-out, sign-in and refusal pages at 375/1280 px, sign-in after the session ends during in-place actions, and page navigation, history and return state without a document reload.");
+        await PageActionCheck.RunAsync(browser, clock);
+        Console.WriteLine("Passed: in-place month history, payment updates, announcements and failures by keyboard in both themes at 375 px; delayed intake, event notice links and no-JavaScript fallback; responsive item layout, type decisions, keyboard corrections, saved item search and filters, original file and note readback, sign-out, sign-in and refusal pages at 375/1280 px, sign-in after the session ends during in-place actions, page navigation, history and return state, and saved corrections and confirmed deletions without a document reload.");
         return 0;
     }
 
@@ -1343,6 +1344,9 @@ internal static class HomeBrowserCheck
             await page.GotoAsync(unread);
 
             await edit.PressAsync("Enter");
+            await Assertions.Expect(page.Locator("#edit-title")).ToBeVisibleAsync();
+            var editUrl = page.Url;
+            await page.EvaluateAsync("() => window.correctionDocument = 'original'");
             await addEvent.PressAsync("Enter");
             await addPayment.PressAsync("Enter");
             await TypeAsync(paymentName, "Koszt formularza");
@@ -1353,6 +1357,7 @@ internal static class HomeBrowserCheck
             await Assertions.Expect(draft.GetByText("Wpisz nazwę.")).ToBeVisibleAsync();
             await Assertions.Expect(draft.GetByText("Data „30.02.2027” nie istnieje.", new() { Exact = false })).ToBeVisibleAsync();
             await Assertions.Expect(paymentName).ToHaveValueAsync("Koszt formularza");
+            Assert.Equal(editUrl, page.Url);
             await AssertNoOverflowAsync(page);
             await TypeAsync(eventName, "Odbiór formularza");
             await TypeAsync(date, "30.12.2026");
@@ -1380,6 +1385,7 @@ internal static class HomeBrowserCheck
             await save.PressAsync("Enter");
             await Assertions.Expect(page).ToHaveURLAsync(unread);
             await AssertNoSavedRowsAsync();
+            Assert.Equal("original", await page.EvaluateAsync<string?>("() => window.correctionDocument"));
         }
 
         async Task AssertNoSavedRowsAsync()

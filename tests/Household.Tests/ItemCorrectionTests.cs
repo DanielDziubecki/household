@@ -645,6 +645,27 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         Assert.DoesNotContain("Druga rata", after, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ACorrectionWithoutAValidAntiforgeryTokenIsRefusedAndChangesNothing(bool omitToken)
+    {
+        const string token = "__RequestVerificationToken";
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Policy);
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+        var path = await AddNoteAsync(client, ct);
+        var before = await ReadPageAsync(client, path, ct);
+        var edit = await client.GetStringAsync(new Uri(path + "/edit", UriKind.Relative), ct);
+
+        using var response = await HomeClient.PostCorrectionAsync(client, path + "/edit", edit,
+            new() { ["title"] = "Niechciany tytuł", [token] = "invalid" }, ct, omit: omitToken ? [token] : null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(before, await ReadPageAsync(client, path, ct));
+    }
+
     [Fact]
     public async Task UnknownItemHasNoEditForm()
     {

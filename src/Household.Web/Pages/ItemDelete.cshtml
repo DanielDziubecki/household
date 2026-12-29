@@ -27,8 +27,8 @@
   </div>
   <p class="warning" id="warning"><strong>Tego nie można cofnąć.</strong> Razem z tą pozycją usuniesz @original odczytano: wydarzenia, płatności i pozostałe dane.</p>
   <p class="stays">Inne zapisane pozycje i typy zostaną bez zmian.</p>
-  <form class="decide" method="post" asp-page="/ItemDelete" asp-route-id="@Model.SourceId">
-    <button class="button button-main" type="submit" aria-describedby="target warning"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>Usuń na zawsze</button>
+  <form class="decide" method="post" asp-page="/ItemDelete" asp-route-id="@Model.SourceId" data-page-action="delete" data-title="@Model.ItemTitle">
+    <button class="button button-main" type="submit" data-busy="Usuwam…" aria-describedby="target warning"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg><span>Usuń na zawsze</span></button>
     <a class="button button-quiet" asp-page="/Item" asp-route-id="@Model.SourceId">Anuluj</a>
   </form>
 </section>
