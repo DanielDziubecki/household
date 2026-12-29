@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="calendar.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2027-05-10">poniedziałek, 10 maja 2027</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="#month">Zapisane</a>
+      <nav class="jumps" aria-label="Na tej stronie">
+        <a class="jump jump-payments" href="#payments">Płatności</a>
+        <a class="jump" href="#intake">Dodaj</a>
+        <a class="jump jump-bell" href="#month"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0"/></svg><span class="vh">Powiadomienia</span></a>
+      </nav>
+      <form class="sign-out"><button type="submit">Wyloguj się</button></form>
+    </div>
+  </header>
+  <main>
+    <div class="home">
+      <div class="events" id="calendar">
+        <section class="card month" id="month" aria-labelledby="month-label">
+          <div class="month-head">
+            <h2 id="month-label" tabindex="-1">maj <span>2027</span></h2>
+            <nav class="month-nav" aria-label="Zmiana miesiąca">
+              <a class="to-today" href="#month"><span>Dziś</span></a>
+              <a href="#month" aria-label="Poprzedni miesiąc: kwiecień 2027"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></a>
+              <a href="#month" aria-label="Następny miesiąc: czerwiec 2027"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></a>
+            </nav>
+          </div>
+          <table class="days">
+            <caption class="vh">Dni miesiąca. Wybierz dzień, aby zobaczyć wydarzenia od tego dnia.</caption>
+            <thead><tr><th scope="col" aria-label="poniedziałek">pn</th><th scope="col" aria-label="wtorek">wt</th><th scope="col" aria-label="środa">śr</th><th scope="col" aria-label="czwartek">cz</th><th scope="col" aria-label="piątek">pt</th><th scope="col" aria-label="sobota">sb</th><th scope="col" aria-label="niedziela">nd</th></tr></thead>
+            <tbody>
+              <tr><td></td><td></td><td></td><td></td><td></td><td><a href="#month" aria-label="1 maja">1</a></td><td><a class="has-events" href="#month" aria-label="2 maja, pokaż wydarzenia">2</a></td></tr>
+              <tr><td><a href="#month" aria-label="3 maja">3</a></td><td><a class="has-events" href="home-past.html" aria-label="4 maja, pokaż wydarzenia">4</a></td><td><a href="#month" aria-label="5 maja">5</a></td><td><a class="has-events" href="#month" aria-label="6 maja, pokaż wydarzenia">6</a></td><td><a href="#month" aria-label="7 maja">7</a></td><td><a href="#month" aria-label="8 maja">8</a></td><td><a href="#month" aria-label="9 maja">9</a></td></tr>
+              <tr><td><a href="#month" aria-current="date" aria-label="10 maja, dzisiaj">10</a></td><td><a href="#month" aria-label="11 maja">11</a></td><td><a class="has-events" href="#month" aria-label="12 maja, pokaż wydarzenia">12</a></td><td><a href="#month" aria-label="13 maja">13</a></td><td><a href="#month" aria-label="14 maja">14</a></td><td><a class="has-events" href="#month" aria-label="15 maja, pokaż wydarzenia">15</a></td><td><a href="#month" aria-label="16 maja">16</a></td></tr>
+              <tr><td><a href="#month" aria-label="17 maja">17</a></td><td><a class="has-events" href="#month" aria-label="18 maja, pokaż wydarzenia">18</a></td><td><a href="#month" aria-label="19 maja">19</a></td><td><a href="#month" aria-label="20 maja">20</a></td><td><a href="#month" aria-label="21 maja">21</a></td><td><a class="has-events" href="#month" aria-label="22 maja, pokaż wydarzenia">22</a></td><td><a href="#month" aria-label="23 maja">23</a></td></tr>
+              <tr><td><a href="#month" aria-label="24 maja">24</a></td><td><a href="#month" aria-label="25 maja">25</a></td><td><a href="#month" aria-label="26 maja">26</a></td><td><a class="has-events" href="#month" aria-label="27 maja, pokaż wydarzenia">27</a></td><td><a href="#month" aria-label="28 maja">28</a></td><td><a href="#month" aria-label="29 maja">29</a></td><td><a href="#month" aria-label="30 maja">30</a></td></tr>
+              <tr><td><a href="#month" aria-label="31 maja">31</a></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+            </tbody>
+          </table>
+          <p class="from label">Wydarzenia od dzisiaj</p>
+          <ul class="timeline">
+            <li class="row lead">
+              <div>
+                <h3>Dentysta Oli, kontrola po leczeniu</h3>
+                <p class="when"><time datetime="2027-05-12T17:30">środa, 12 maja <span>17:30</span></time></p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Dentysta Oli, kontrola po leczeniu</span></a> <a href="#month">Pokaż źródło<span class="vh">: Dentysta Oli, kontrola po leczeniu</span></a> Dodano 28 kwietnia, 19:42</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">15 maja</p>
+              <div>
+                <h3>Urodziny babci Krystyny</h3>
+                <p class="time"><time datetime="2027-05-15T14:00">sobota, 14:00</time></p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Urodziny babci Krystyny</span></a> <a href="#month">Pokaż źródło<span class="vh">: Urodziny babci Krystyny</span></a> Dodano 2 maja, 11:05</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">18 maja</p>
+              <div>
+                <h3>Przegląd techniczny samochodu</h3>
+                <p class="time"><time datetime="2027-05-18T08:15">wtorek, 08:15</time></p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Przegląd techniczny samochodu</span></a> <a href="#month">Pokaż źródło<span class="vh">: Przegląd techniczny samochodu</span></a> Dodano 20 kwietnia, 12:31</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">18 maja</p>
+              <div>
+                <h3>Zebranie w sprawie wycieczki klasy 3b do Torunia</h3>
+                <p class="time"><time datetime="2027-05-18T17:30">wtorek, 17:30</time></p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Zebranie w sprawie wycieczki klasy 3b do Torunia</span></a> <a href="#month">Pokaż źródło<span class="vh">: Zebranie w sprawie wycieczki klasy 3b do Torunia</span></a> Dodano 6 maja, 18:20</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">22 maja</p>
+              <div>
+                <h3>Koncert w filharmonii</h3>
+                <p class="time"><time datetime="2027-05-22T19:30">sobota, 19:30</time></p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Koncert w filharmonii</span></a> <a href="#month">Pokaż źródło<span class="vh">: Koncert w filharmonii</span></a> Dodano 14 marca, 20:06</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">27 maja</p>
+              <div>
+                <h3>Odczyt liczników wody i ciepła w całym budynku, proszę udostępnić łazienkę oraz szafkę pod zlewem w kuchni</h3>
+                <p class="time"><time datetime="2027-05-27">czwartek, bez podanej godziny</time></p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Odczyt liczników wody i ciepła</span></a> <a href="#month">Pokaż źródło<span class="vh">: Odczyt liczników wody i ciepła</span></a> Dodano 7 maja, 9:20</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">1 czerwca</p>
+              <div>
+                <h3>Dzień Dziecka w przedszkolu Kuby</h3>
+                <p class="time"><time datetime="2027-06-01T10:00">wtorek, 10:00</time></p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Dzień Dziecka w przedszkolu Kuby</span></a> <a href="#month">Pokaż źródło<span class="vh">: Dzień Dziecka w przedszkolu Kuby</span></a> Dodano 5 maja, 16:48</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">9 czerwca</p>
+              <div>
+                <h3>Szczepienie kota</h3>
+                <p class="time"><time datetime="2027-06-09T12:00">środa, 12:00</time></p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Szczepienie kota</span></a> <a href="#month">Pokaż źródło<span class="vh">: Szczepienie kota</span></a> Dodano 9 maja, 10:37</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">17 czerwca</p>
+              <div>
+                <h3>Wizyta kominiarza</h3>
+                <p class="time"><time datetime="2027-06-17T09:00">czwartek, 09:00</time></p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Wizyta kominiarza</span></a> <a href="#month">Pokaż źródło<span class="vh">: Wizyta kominiarza</span></a> Dodano 8 maja, 8:15</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">4 września</p>
+              <div>
+                <h3>Zjazd rodzinny w Kazimierzu</h3>
+                <p class="time"><time datetime="2027-09-04T12:00">sobota, 12:00</time></p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Zjazd rodzinny w Kazimierzu</span></a> <a href="#month">Pokaż źródło<span class="vh">: Zjazd rodzinny w Kazimierzu</span></a> Dodano 1 maja, 21:13</p>
+              </div>
+            </li>
+          </ul>
+          <a class="more" href="#month"><span>Pokaż więcej<span class="vh"> wydarzeń</span></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg></a>
+        </section>
+      </div>
+      <div class="side">
+        <section class="card payments" id="payments" aria-labelledby="payments-label">
+          <div class="payments-head">
+            <h2 class="card-title" id="payments-label">Do zapłaty</h2>
+            <p>Według terminu</p>
+          </div>
+          <div class="pay">
+            <p class="due"><time datetime="2027-05-14">14 maja</time> <span>piątek</span></p>
+            <p class="sum">148,27&nbsp;zł</p>
+            <h3>Prąd, rozliczenie za marzec i kwiecień</h3>
+          </div>
+        </section>
+        <section class="card intake" id="intake" aria-labelledby="intake-label">
+          <h2 class="card-title" id="intake-label">Dodaj notatkę lub dokument</h2>
+          <form>
+            <div class="box">
+              <label class="note-label" for="note">Wpisz notatkę</label>
+              <textarea class="note-input" id="note" rows="3" placeholder="Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie"></textarea>
+            </div>
+            <button class="button-main" type="submit">Dodaj do kalendarza</button>
+          </form>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>
