@@ -8,29 +8,38 @@ public sealed class HomeCalendar
     private static readonly TimeZoneInfo Warsaw = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
 
     public const string NewEventAnchor = "event-new";
+    /// <summary>The value of `shared` in the URL that hides shared events. Any other value shows them.</summary>
+    public const string HiddenValue = "hidden";
     private const int BatchSize = 10;
 
-    public HomeCalendar(DateOnly today, string? requestedMonth, string? requestedDay, IReadOnlyList<EventView> events, EventView? justAdded, int? requestedShown = null)
+    public HomeCalendar(DateOnly today, string? requestedMonth, string? requestedDay, IReadOnlyList<EventView> events, EventView? justAdded, int? requestedShown = null, bool sharedHidden = false)
     {
         Today = today;
         JustAdded = justAdded;
         HasEvents = events.Count > 0;
+        SharedHidden = sharedHidden;
         SelectedDay = DateOnly.TryParseExact(requestedDay, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
         var fallback = SelectedDay ?? today;
         Month = DateOnly.TryParseExact(requestedMonth + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var month)
             ? month : new DateOnly(fallback.Year, fallback.Month, 1);
-        MonthEvents = events.Where(item => item.Date.Year == Month.Year && item.Date.Month == Month.Month).ToArray();
+        var visible = sharedHidden ? [.. events.Where(item => item.Sharing == EventSharing.Private)] : events;
+        MonthEvents = visible.Where(item => item.Date.Year == Month.Year && item.Date.Month == Month.Month).ToArray();
         Shown = Math.Max(BatchSize, requestedShown.GetValueOrDefault());
-        var timeline = events.Where(item => item.Date >= TimelineStart).ToArray();
+        var timeline = visible.Where(item => item.Date >= TimelineStart).ToArray();
+        OnlySharedLeft = timeline.Length == 0 && events.Any(item => item.Date >= TimelineStart);
         ListedEvents = timeline.Take(Shown).ToArray();
         if (timeline.Length > Shown)
         {
             var nextShown = Shown + Math.Min(BatchSize, int.MaxValue - Shown);
-            MoreLink = $"/?month={MonthQuery(Month)}{DayQuery}&shown={nextShown}{(JustAdded is { } added ? $"&submitted={added.SourceId:D}" : "")}#month";
+            MoreLink = $"/?month={MonthQuery(Month)}{DayQuery}&shown={nextShown}{SharedQuery}{SubmittedQuery}#month";
         }
     }
 
     public bool HasEvents { get; }
+    /// <summary>Events shared by either person are left out of the month and the list.</summary>
+    public bool SharedHidden { get; }
+    /// <summary>The list is empty only because shared events are hidden.</summary>
+    public bool OnlySharedLeft { get; }
     public DateOnly Today { get; }
     public EventView? JustAdded { get; }
     public DateOnly Month { get; }
@@ -55,8 +64,11 @@ public sealed class HomeCalendar
     public string RowAnchor(EventView item) => item == JustAdded ? NewEventAnchor : $"event-{item.Id:D}";
 
     private string DayQuery => SelectedDay is { } day ? $"&day={IsoDate(day)}" : "";
-    public string MonthLink(DateOnly month) => $"/?month={MonthQuery(month)}{DayQuery}{(Shown > BatchSize ? $"&shown={Shown}" : "")}#month";
-    public static string DayLink(DateOnly day) => $"/?month={MonthQuery(day)}&day={IsoDate(day)}#month";
+    private string SharedQuery => SharedHidden ? $"&shared={HiddenValue}" : "";
+    private string SubmittedQuery => JustAdded is { } added ? $"&submitted={added.SourceId:D}" : "";
+    public string SharedToggleLink => $"/?month={MonthQuery(Month)}{DayQuery}{(SharedHidden ? "" : $"&shared={HiddenValue}")}{SubmittedQuery}#month";
+    public string MonthLink(DateOnly month) => $"/?month={MonthQuery(month)}{DayQuery}{(Shown > BatchSize ? $"&shown={Shown}" : "")}{SharedQuery}#month";
+    public string DayLink(DateOnly day) => $"/?month={MonthQuery(day)}&day={IsoDate(day)}{SharedQuery}#month";
 
     public static string MonthName(DateOnly month) => Polish.DateTimeFormat.GetMonthName(month.Month);
     public static string MonthLabel(DateOnly month) => $"{MonthName(month)} {month.Year}";
@@ -66,15 +78,30 @@ public sealed class HomeCalendar
     public static string Weekday(EventView item) => item.Date.ToString("dddd", Polish);
     public static string TimeLabel(EventView item) => item.Time?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "bez podanej godziny";
     public static string DateTimeAttribute(EventView item) => IsoDate(item.Date) + (item.Time is null ? "" : "T" + TimeLabel(item));
+    public static string SharingLabel(EventView item) => item.Sharing switch
+    {
+        EventSharing.ByViewer => "Udostępnione przez Ciebie",
+        EventSharing.ByOther => "Udostępnione przez drugą osobę",
+        _ => "Prywatne",
+    };
     public static string IntakeLabel(DateTimeOffset intakeAt) => TimeZoneInfo.ConvertTime(intakeAt, Warsaw).ToString("d MMMM, H:mm", Polish);
 
     public static DateTimeOffset WarsawTime(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, Warsaw);
     public static DateOnly WarsawDay(DateTimeOffset instant) => DateOnly.FromDateTime(WarsawTime(instant).DateTime);
 }
 
+/// <summary>Whose event it is for the signed-in person.</summary>
+public enum EventSharing
+{
+    Private,
+    ByViewer,
+    ByOther,
+}
+
 public sealed record EventView(Guid SourceId, string Title, DateOnly Date, TimeOnly? Time, DateTimeOffset IntakeAt, bool IsNote)
 {
     public Guid Id { get; init; }
     public bool HasDetails { get; init; }
+    public EventSharing Sharing { get; init; }
     public string SourceLink => IsNote ? $"/notes/{SourceId:D}" : $"/sources/{SourceId:D}";
 }

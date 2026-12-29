@@ -27,6 +27,18 @@
         {
             <p class="time"><time datetime="@HomeCalendar.DateTimeAttribute(item)">@HomeCalendar.Weekday(item), @HomeCalendar.TimeLabel(item)</time></p>
         }
+        <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true">@switch (item.Sharing)
+        {
+            case EventSharing.ByViewer:
+                <circle cx="16" cy="8" r="6"/><circle class="by" cx="7" cy="8" r="6.75"/>
+                break;
+            case EventSharing.ByOther:
+                <circle cx="7" cy="8" r="6"/><circle class="by" cx="16" cy="8" r="6.75"/>
+                break;
+            default:
+                <circle class="by" cx="7" cy="8" r="6.75"/>
+                break;
+        }</svg>@HomeCalendar.SharingLabel(item)</p>
         <partial name="_EventSource" model="item" />
       </div>
     </li>

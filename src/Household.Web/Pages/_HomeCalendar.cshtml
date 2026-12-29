@@ -2,11 +2,11 @@
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 @model HomeCalendar
 <div class="events">
-<section class="card month" id="month" aria-labelledby="month-label" data-month="@HomeCalendar.MonthQuery(Model.Month)" data-shown="@Model.Shown" data-selected-day="@(Model.SelectedDay is { } selectedDay ? HomeCalendar.IsoDate(selectedDay) : null)">
+<section class="card month" id="month" aria-labelledby="month-label" data-month="@HomeCalendar.MonthQuery(Model.Month)" data-shown="@Model.Shown" data-selected-day="@(Model.SelectedDay is { } selectedDay ? HomeCalendar.IsoDate(selectedDay) : null)" data-shared="@(Model.SharedHidden ? HomeCalendar.HiddenValue : null)">
   <div class="month-head">
     <h2 id="month-label" tabindex="-1">@HomeCalendar.MonthName(Model.Month) <span>@Model.Month.Year</span></h2>
     <nav class="month-nav" aria-label="Zmiana miesiąca">
-      <a class="to-today" href="@HomeCalendar.DayLink(Model.Today)" data-region="month" data-day-label="@HomeCalendar.DayLabel(Model.Today)" data-direction="today"><span>Dziś</span></a>
+      <a class="to-today" href="@Model.DayLink(Model.Today)" data-region="month" data-day-label="@HomeCalendar.DayLabel(Model.Today)" data-direction="today"><span>Dziś</span></a>
       @if (Model.PreviousMonth is { } previous)
       {
           <a href="@Model.MonthLink(previous)" aria-label="Poprzedni miesiąc: @HomeCalendar.MonthLabel(previous)" data-region="month" data-month-label="@HomeCalendar.MonthLabel(previous)" data-direction="previous"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></a>
@@ -46,14 +46,17 @@
               var dayLabel = HomeCalendar.DayLabel(date);
               var label = dayLabel + (today ? ", dzisiaj" : "") + (selected ? ", wybrany" : "") + (hasEvents ? ", pokaż wydarzenia" : "");
               <td>
-                <a class="@classes" href="@HomeCalendar.DayLink(date)" aria-current="@(today ? "date" : null)" aria-label="@label" data-region="month" data-day="@HomeCalendar.IsoDate(date)" data-day-label="@dayLabel">@day</a>
+                <a class="@classes" href="@Model.DayLink(date)" aria-current="@(today ? "date" : null)" aria-label="@label" data-region="month" data-day="@HomeCalendar.IsoDate(date)" data-day-label="@dayLabel">@day</a>
               </td>
           }
           </tr>
       }
     </tbody>
   </table>
-  <p class="from label">@Model.TimelineLabel</p>
+  <div class="list-head">
+    <p class="from label">@Model.TimelineLabel</p>
+    <a class="shared-toggle" href="@Model.SharedToggleLink" data-region="month"><span>@(Model.SharedHidden ? "Pokaż udostępnione" : "Ukryj udostępnione")</span></a>
+  </div>
   @if (Model.ListedEvents.Count > 0)
   {
       <ul class="timeline"><partial name="_EventRows" model="Model" /></ul>
@@ -61,6 +64,10 @@
       {
           <a class="more" href="@more" data-region="month" data-more><span>Pokaż więcej<span class="vh"> wydarzeń</span></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg></a>
       }
+  }
+  else if (Model.OnlySharedLeft)
+  {
+      <p class="none">Od wybranego dnia nie ma prywatnych wydarzeń.</p>
   }
   else if (Model.HasEvents)
   {

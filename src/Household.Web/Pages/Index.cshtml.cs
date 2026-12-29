@@ -47,8 +47,9 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
     /// <summary>Null when the proof isn't configured.</summary>
     public GmailProofCard? GmailProof { get; private set; }
 
-    public async Task OnGetAsync(Guid? submitted, bool tooLarge, string? month, string? day, int? shown, Guid? assigned, bool added, CancellationToken cancellationToken)
+    public async Task OnGetAsync(Guid? submitted, bool tooLarge, string? month, string? day, int? shown, string? shared, Guid? assigned, bool added, CancellationToken cancellationToken)
     {
+        var sharedHidden = shared == HomeCalendar.HiddenValue;
         if (assigned is { } id)
         {
             AssignedType = await ReadAssignmentAsync(id, added, cancellationToken);
@@ -56,11 +57,11 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         if (Request.Headers.ContainsKey(RegionHeader) || submitted is not null || tooLarge)
         {
             // Widget reads and intake receipts must not consume a native paid confirmation.
-            await LoadHomeAsync(cancellationToken, month, day, submitted, tooLarge, shown: shown);
+            await LoadHomeAsync(cancellationToken, month, day, submitted, tooLarge, shown: shown, sharedHidden: sharedHidden);
             return;
         }
         await LoadHomeAsync(cancellationToken, month, day, submitted, tooLarge,
-            justPaid: TempData[JustPaidKey] is Guid justPaid ? justPaid : null, shown: shown);
+            justPaid: TempData[JustPaidKey] is Guid justPaid ? justPaid : null, shown: shown, sharedHidden: sharedHidden);
     }
 
     public async Task<IActionResult> OnPostAcceptAsync(Guid id, CancellationToken cancellationToken)
@@ -296,7 +297,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
     }
 
     private async Task LoadHomeAsync(CancellationToken cancellationToken, string? month = null, string? day = null, Guid? submitted = null,
-        bool tooLarge = false, RefusedType? refused = null, Guid? justPaid = null, int? shown = null)
+        bool tooLarge = false, RefusedType? refused = null, Guid? justPaid = null, int? shown = null, bool sharedHidden = false)
     {
         Untyped = await LoadUntypedAsync(cancellationToken, submitted, refused);
         if (gmailProofSettings.Enabled is not null && Mail.GmailProof.Owner(HttpContext) is { } owner)
@@ -344,7 +345,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
                 }
             }
         }
-        Calendar = new HomeCalendar(today, month, day, items, justAdded, shown);
+        Calendar = new HomeCalendar(today, month, day, items, justAdded, shown, sharedHidden);
     }
 
     private IQueryable<EventView> DatedEvents(Guid? sourceId = null, DateOnly? date = null) =>
@@ -356,6 +357,8 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         {
             Id = item.Id,
             HasDetails = true,
+            Sharing = !source.IsShared ? EventSharing.Private
+                : database.OwnedSources.Any(owned => owned.Id == source.Id) ? EventSharing.ByViewer : EventSharing.ByOther,
         };
 
     private static EventView? JumpTarget(IReadOnlyList<EventView> items, Guid sourceId, DateOnly today) =>
