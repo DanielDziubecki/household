@@ -44,6 +44,7 @@ A milestone is done when Daniel has used it with real household data, not when t
 - New things are private; one click makes them shared. Another person's private things never appear, also in search and by direct address.
 - Everything saved before accounts existed belongs to Daniel and is private.
 - When something lands in the shared calendar, the other members get a browser push notification. The app can be added to the phone's home screen, which iPhones need for push.
+- The day before a payment is due or an event happens, its owner gets one push reminder at 18:00. Shared items remind both people. Paid payments are left out.
 
 ### M4 — email
 - Each person connects their own Gmail, read-only, and can disconnect it. The types decide which messages are kept.
@@ -57,7 +58,7 @@ A milestone is done when Daniel has used it with real household data, not when t
 - "Save as note" for a useful answer.
 
 ### Later
-- Reminders before a date, weekly summary.
+- Weekly summary, reminders at other times than the day before.
 - More widgets: expiring contracts and warranties, "to do this week", pinned notes. Each person arranges their own home screen.
 
 ## Not doing (non-goals)
