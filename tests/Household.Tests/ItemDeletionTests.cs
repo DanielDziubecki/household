@@ -42,7 +42,7 @@ public sealed class ItemDeletionTests : IAsyncLifetime
             Assert.DoesNotContain(NoteText, page, StringComparison.Ordinal);
             Assert.Equal(detail, LinkTo(page, "Szczegóły"));
             Assert.Equal(detail, LinkTo(page, "Anuluj"));
-            Assert.Equal(before, await ReadAsync(client, LinkTo(page, "Anuluj")));
+            Assert.Equal(OwnerPrivacyTests.Normalize(before, null), OwnerPrivacyTests.Normalize(await ReadAsync(client, LinkTo(page, "Anuluj")), null));
             Assert.Contains(NoteText, await ReadAsync(client, original), StringComparison.Ordinal);
             Assert.Contains($"href=\"{detail}\"", await ReadAsync(client, "/items"), StringComparison.Ordinal);
         }

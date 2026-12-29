@@ -20,8 +20,8 @@ namespace Household.Tests;
 public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     internal const string SecondEmail = "jan@example.test";
-    private const string OwnerSubject = "privacy-owner-subject";
-    private const string SecondSubject = "privacy-second-subject";
+    internal const string OwnerSubject = "privacy-owner-subject";
+    internal const string SecondSubject = "privacy-second-subject";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private string TestDatabase() => new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Database = $"privacy_{Guid.NewGuid():N}" }.ConnectionString;
 
@@ -173,6 +173,12 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
             covered.Add("POST /ItemEdit");
             await AssertMissingEquivalentAsync(id => PostAsync(reader, $"/items/{id}/delete"), other.Untyped, missing);
             covered.Add("POST /ItemDelete");
+            foreach (var region in new[] { null, "sharing" })
+            {
+                await AssertMissingEquivalentAsync(id => PostAsync(reader, $"/items/{id}?handler=Share", region,
+                    new() { ["shared"] = "true" }), other.Untyped, missing);
+            }
+            covered.Add("POST /Item Share");
 
             foreach (var handler in new[] { "Accept", "Approve", "Pick" })
             {
@@ -420,7 +426,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
             : handlers.Select(handler => $"{handler.HttpMethod.ToUpperInvariant()} {page.ViewEnginePath} {handler.Name}".TrimEnd());
     }
 
-    private static async Task AssertMissingEquivalentAsync(Func<Guid, Task<HttpResponseMessage>> send, Guid known, Guid missing, bool normalizeId = true)
+    internal static async Task AssertMissingEquivalentAsync(Func<Guid, Task<HttpResponseMessage>> send, Guid known, Guid missing, bool normalizeId = true)
     {
         using var actual = await send(known);
         using var expected = await send(missing);
@@ -433,7 +439,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
             Normalize(await actual.Content.ReadAsStringAsync(Ct), normalizeId ? known : null));
     }
 
-    private static string Normalize(string value, Guid? suppliedId)
+    internal static string Normalize(string value, Guid? suppliedId)
     {
         if (suppliedId is { } id)
         {
@@ -444,14 +450,14 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
 
     private static string WithId(string path, Guid id) => FormattableString.Invariant($"{path.Replace("{0}", id.ToString(), StringComparison.Ordinal)}");
 
-    private static Guid PaymentId(string home, string title) => Guid.Parse(Regex.Match(home,
+    internal static Guid PaymentId(string home, string title) => Guid.Parse(Regex.Match(home,
         $"data-payment-action=\"paid\" data-title=\"{Regex.Escape(title)}\"[^>]*>\\s*<input type=\"hidden\" name=\"id\" value=\"([^\"]+)\"",
         RegexOptions.None, TimeSpan.FromSeconds(1)).Groups[1].Value);
 
-    private static Task<HttpResponseMessage> ChangePaymentAsync(AuthTests.Browser browser, string handler, Guid id, string? region = null) =>
+    internal static Task<HttpResponseMessage> ChangePaymentAsync(AuthTests.Browser browser, string handler, Guid id, string? region = null) =>
         PostAsync(browser, $"/?handler={handler}", region, new() { ["id"] = id.ToString() });
 
-    private static Task<HttpResponseMessage> GetAsync(AuthTests.Browser browser, string path, string? region = null, bool range = false)
+    internal static Task<HttpResponseMessage> GetAsync(AuthTests.Browser browser, string path, string? region = null, bool range = false)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, path);
         if (region is not null)
@@ -465,7 +471,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         return browser.SendAsync(request);
     }
 
-    private static async Task<HttpResponseMessage> PostAsync(AuthTests.Browser browser, string path, string? region = null, Dictionary<string, string>? fields = null)
+    internal static async Task<HttpResponseMessage> PostAsync(AuthTests.Browser browser, string path, string? region = null, Dictionary<string, string>? fields = null)
     {
         fields ??= [];
         fields["__RequestVerificationToken"] = HomeClient.IntakeToken(await browser.ReadAsync("/"));
@@ -491,7 +497,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal("/", response.Headers.Location?.OriginalString);
     }
 
-    private static async Task<Guid> SaveAsync(AuthTests.Browser browser, string? note = null, (byte[], string)? upload = null)
+    internal static async Task<Guid> SaveAsync(AuthTests.Browser browser, string? note = null, (byte[], string)? upload = null)
     {
         using var response = await browser.SendAsync(HomeClient.IntakeRequest(await browser.ReadAsync("/"), note, upload, enhanced: false));
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);

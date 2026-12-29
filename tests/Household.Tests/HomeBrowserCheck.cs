@@ -395,7 +395,8 @@ internal static class HomeBrowserCheck
             services.Configure<GoogleOptions>(GoogleDefaults.AuthenticationScheme, options =>
             {
                 options.TimeProvider = TimeProvider.System;
-                options.BackchannelHttpHandler = new AuthTests.FakeGoogle();
+                // The subject of IntakeHost's invented identity: that account saved the payments used here.
+                options.BackchannelHttpHandler = new AuthTests.FakeGoogle { UserInfo = """{"sub":"invented-subject","email":"ola@example.test","email_verified":true}""" };
             });
             services.Configure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme, options => options.TimeProvider = TimeProvider.System);
         }, realSignIn: true);

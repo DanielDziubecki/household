@@ -7,8 +7,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Household.Web.Pages;
 
-public sealed class ItemModel(HouseholdDbContext database, TimeProvider clock) : PageModel
+public sealed class ItemModel(HouseholdDbContext database, SourceStore sources, TimeProvider clock) : PageModel
 {
+    private const string JustSharedKey = "JustSharedItem";
     private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
     private int _year;
 
@@ -17,6 +18,8 @@ public sealed class ItemModel(HouseholdDbContext database, TimeProvider clock) :
     public IReadOnlyList<CalendarEvent> Events { get; private set; } = [];
     public IReadOnlyList<Payment> Payments { get; private set; } = [];
     public ReadingStatus? Status { get; private set; }
+    /// <summary>Null unless the viewer owns the item: only its owner may share or delete it.</summary>
+    public SharingPanel? Sharing { get; private set; }
     public bool IsNote { get; private set; }
     public bool IsMissing { get; private set; }
     public string Title => Item?.Title ?? "Bez tytułu";
@@ -28,11 +31,21 @@ public sealed class ItemModel(HouseholdDbContext database, TimeProvider clock) :
 
     public async Task<IActionResult> OnGetAsync(Guid id, CancellationToken cancellationToken)
     {
+        var owned = database.OwnedSources;
         var saved = await (from source in database.Sources.AsNoTracking()
                            where source.Id == id
                            join item in database.Items on source.Id equals item.SourceId into items
                            from item in items.DefaultIfEmpty()
-                           select new { Facts = item, source.IntakeAt, source.Status, source.MediaType, IsNote = source.Note != null })
+                           select new
+                           {
+                               Facts = item,
+                               source.IntakeAt,
+                               source.Status,
+                               source.MediaType,
+                               IsNote = source.Note != null,
+                               source.IsShared,
+                               IsOwned = owned.Any(row => row.Id == source.Id),
+                           })
             .SingleOrDefaultAsync(cancellationToken);
         if (saved is null)
         {
@@ -42,6 +55,10 @@ public sealed class ItemModel(HouseholdDbContext database, TimeProvider clock) :
         }
 
         SourceId = id;
+        if (saved.IsOwned)
+        {
+            Sharing = new(id, saved.IsShared, JustChanged: TempData[JustSharedKey] is Guid changed && changed == id);
+        }
         Item = saved.Facts;
         Status = ReadingStatus.ForSavedSource(saved.Status, saved.MediaType, Item is not null);
         IsNote = saved.IsNote;
@@ -72,6 +89,25 @@ public sealed class ItemModel(HouseholdDbContext database, TimeProvider clock) :
         return RedirectToPage("/Item", pageHandler: null, routeValues: new { id }, fragment: $"payment-{paymentId:D}");
     }
 
+    public async Task<IActionResult> OnPostShareAsync([FromRoute] Guid id, [FromForm] bool? shared, CancellationToken cancellationToken)
+    {
+        if (shared is not { } requested)
+        {
+            return BadRequest();
+        }
+        if (!await sources.SetSharedAsync(id, requested, cancellationToken))
+        {
+            return NotFound();
+        }
+        if (Request.Headers[IndexModel.RegionHeader] == "sharing")
+        {
+            return Partial("_Sharing", new SharingPanel(id, requested, JustChanged: true));
+        }
+
+        TempData[JustSharedKey] = id;
+        return RedirectToPage("/Item", pageHandler: null, routeValues: new { id }, fragment: "sharing");
+    }
+
     public string Day(DateOnly date) => date.ToString(date.Year == _year ? "d MMMM" : "d MMMM yyyy", Polish);
     public static string Weekday(DateOnly date) => date.ToString("dddd", Polish);
     public static string TimeLabel(TimeOnly time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);
@@ -81,3 +117,5 @@ public sealed class ItemModel(HouseholdDbContext database, TimeProvider clock) :
     public static string Amount(decimal amount, string? currency) => amount.ToString("#,0.00##########################", Polish).Replace(' ', '\u00a0')
         + "\u00a0" + (currency == "PLN" ? "zł" : currency);
 }
+
+public sealed record SharingPanel(Guid SourceId, bool IsShared, bool JustChanged);

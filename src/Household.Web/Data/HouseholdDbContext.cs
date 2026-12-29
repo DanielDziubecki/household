@@ -14,6 +14,9 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
     internal bool IsOwner => Account?.IsOwner == true;
 
     public DbSet<StoredSource> Sources => Set<StoredSource>();
+    /// <summary>The visible items this account may share, unshare or delete: its own, never another person's shared ones.</summary>
+    public IQueryable<StoredSource> OwnedSources => Sources.Where(source =>
+        source.OwnerKey == AccountKey || (IsOwner && source.OwnerKey == LegacyOwnerKey));
     public DbSet<CalendarEvent> Events => Set<CalendarEvent>();
     public DbSet<ItemFacts> Items => Set<ItemFacts>();
     public DbSet<Payment> Payments => Set<Payment>();
@@ -51,7 +54,7 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
         modelBuilder.Entity<StoredSource>().Property(source => source.IsShared).HasDefaultValue(false);
         // EF parameterizes context members per query; never capture a request's identity in the cached model.
         modelBuilder.Entity<StoredSource>().HasQueryFilter(source => AccountKey != null
-            && (source.OwnerKey == AccountKey || (IsOwner && source.OwnerKey == LegacyOwnerKey)));
+            && (source.IsShared || source.OwnerKey == AccountKey || (IsOwner && source.OwnerKey == LegacyOwnerKey)));
         modelBuilder.Entity<CalendarEvent>().HasQueryFilter(row => Sources.Any(source => source.Id == row.SourceId));
         modelBuilder.Entity<Payment>().HasQueryFilter(row => Sources.Any(source => source.Id == row.SourceId));
         modelBuilder.Entity<ItemFacts>().HasQueryFilter(row => Sources.Any(source => source.Id == row.SourceId));

@@ -17,7 +17,7 @@ public sealed class ItemDeleteModel(HouseholdDbContext database, SourceStore sou
 
     public async Task<IActionResult> OnGetAsync([FromRoute] Guid id, CancellationToken cancellationToken)
     {
-        var saved = await (from source in database.Sources.AsNoTracking()
+        var saved = await (from source in database.OwnedSources.AsNoTracking()
                            where source.Id == id
                            join item in database.Items on source.Id equals item.SourceId into items
                            from item in items.DefaultIfEmpty()
