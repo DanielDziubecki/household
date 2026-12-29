@@ -1,30 +1,48 @@
 # Household
 
 Household is a private, Polish-language calendar for documents and notes on your computer.
-It runs locally without an account.
+It runs locally and opens only for the Google accounts you list.
 
 ## Start locally
 
-From the checkout, with Docker running and Docker Compose installed:
+Sign-in needs a Google OAuth client of your own, set up once:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/auth/clients), create an OAuth client of type **Web application**.
+   While its consent screen is in testing, add each account you want to use as a test user.
+2. Add this exact authorized redirect URI: `http://127.0.0.1:8080/signin-google`.
+3. Create a `.env` file next to `compose.yaml` with the client's ID and secret, and the accounts to let in, separated by commas:
+
+```dotenv
+HOUSEHOLD_GOOGLE_CLIENT_ID=
+HOUSEHOLD_GOOGLE_CLIENT_SECRET=
+HOUSEHOLD_AUTH_ALLOWED_EMAILS=first@example.com,second@example.com
+```
+
+`.env` is ignored by Git and excluded from the Docker build.
+Do not share it or paste expanded Compose configuration into an issue.
+
+Then, from the checkout, with Docker running and Docker Compose installed:
 
 ```sh
 docker compose up --build
 ```
 
-Open <http://127.0.0.1:8080>.
+Open <http://127.0.0.1:8080> (not `localhost`: Google returns to the registered address) and choose **Zaloguj się przez Google**.
+If any of the three settings is missing or empty, the app does not start; `docker compose logs app` names it.
+Household asks Google only for basic identity, e-mail and profile, never for Gmail.
+A session lasts 30 days, is extended by use and survives a restart or update of the app; **Wyloguj się** on Home ends it.
+To add or remove an account, edit `HOUSEHOLD_AUTH_ALLOWED_EMAILS` and run the start command again: a removed account is signed out on its next request.
+
 Compose starts the .NET 10 app and PostgreSQL, and the app initializes the database on startup.
 The web port is bound to IPv4 loopback; PostgreSQL has no published host port.
-No key is required to open Home.
-Do not expose this stack to a network: it has no login.
+No OpenRouter key is required to open Home.
+Do not expose this stack to a network: it uses plain HTTP.
 
 ## Configure OpenRouter on this computer
 
-Create a `.env` file next to `compose.yaml`.
-Set `HOUSEHOLD_OPENROUTER_API_KEY` there to your own **app-only** OpenRouter key.
+In the same `.env` file, set `HOUSEHOLD_OPENROUTER_API_KEY` to your own **app-only** OpenRouter key.
 Leave it empty for keyless use; never use the factory key.
 Compose passes this value only to the app container, at runtime.
-`.env` is ignored by Git and excluded from the Docker build.
-Do not share the file or paste expanded Compose configuration into an issue.
 
 The local provider and model can also be set in `.env`, for example:
 
@@ -107,9 +125,10 @@ Check OpenRouter's current terms and routes before using real data.
 ## Keyless tests and browser review
 
 With the .NET 10 SDK and Docker, `make check` runs the PostgreSQL-backed intake and storage tests.
-It does not need a real key.
+It does not need a real key or a Google account.
 
-For browser review, run the test project (not the shipped app):
+For browser review, run the test project (not the shipped app).
+It signs you in with an invented identity and uses a disposable database, without contacting Google; the shipped app has no such mode.
 
 ```sh
 dotnet run --project tests/Household.Tests -- --browser-review

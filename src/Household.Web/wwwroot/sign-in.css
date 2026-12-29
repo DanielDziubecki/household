@@ -1,0 +1,79 @@
+/* The sign-in and refusal pages. Loaded after home.css; reuses its page, header, card and button. */
+
+/* The app's name, on the sky. The page's h1 lives in the card. */
+.brand {
+  display: flex;
+  align-items: center;
+  min-height: var(--space-touch);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+}
+.entry .controls { flex: 1; align-items: center; }
+
+/* The door: the card in front */
+.door { z-index: 2; }
+.door h1 {
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+  text-wrap: balance;
+}
+.door .intro { margin-top: var(--space-m); }
+.door form { margin-top: var(--space-l); }
+
+.refusal {
+  margin-top: var(--space-l);
+  padding: var(--space-l);
+  border-radius: var(--radius-control);
+  background: var(--color-attention);
+}
+.refusal strong {
+  display: block;
+  margin-bottom: var(--space-xs);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+}
+
+/* Google button: the coloured G always sits on a white disc */
+.google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-m);
+  padding: var(--space-s) var(--space-l) var(--space-s) var(--space-s);
+}
+.google-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(var(--space-peek) + var(--space-xs));
+  height: calc(var(--space-peek) + var(--space-xs));
+  border-radius: var(--radius-pill);
+  background: var(--color-white);
+}
+.google-mark img { display: block; width: calc(var(--space-m) + var(--space-xs)); height: calc(var(--space-m) + var(--space-xs)); }
+
+/* The layer behind the door: what to know before going in */
+.behind {
+  z-index: 1;
+  margin-top: calc(var(--space-peek) * -1);
+  padding-top: calc(var(--space-peek) + var(--space-l));
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  background: var(--color-card-quiet);
+}
+.behind h2 { font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); }
+.behind > p { margin-top: var(--space-xs); color: var(--color-ink-soft); }
+.behind li { display: flex; gap: var(--space-m); padding: var(--space-m) 0; }
+.behind li + li { border-top: 1px solid var(--color-tint); }
+.behind li:last-child { padding-bottom: 0; }
+.behind .icon { width: var(--space-l); height: var(--space-l); }
+
+@media (min-width: 60rem) {
+  .door h1 { font-size: var(--font-size-hero); }
+  .door .intro { font-size: var(--font-size-title); }
+  .door form { margin-top: var(--space-xl); }
+  .google { width: auto; }
+  .reading .behind { padding-top: calc(var(--space-peek) + var(--space-xl)); }
+}

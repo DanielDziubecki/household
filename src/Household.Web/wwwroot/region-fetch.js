@@ -9,6 +9,12 @@
   async function loadRegion(url, id, options) {
     const response = await fetch(url, { mode: 'same-origin', cache: 'no-store',
       headers: { [header]: id }, ...options });
+    const signIn = new URL('/sign-in', location.origin).href;
+    if (response.redirected && response.url === signIn) {
+      // Navigate with a GET, not a retry of the original request (which may be a payment POST).
+      location.assign(signIn);
+      return null;
+    }
     if (!response.ok) throw new Error('Region request failed');
     const html = parser.parseFromString(await response.text(), 'text/html');
     const region = html.getElementById(id);
@@ -88,7 +94,7 @@
     status.textContent = label ? `Wczytuję: ${label}…` : 'Wczytuję miesiąc…';
     try {
       const next = await loadRegion(url, 'month', { signal: request.signal });
-      if (request.signal.aborted) return;
+      if (!next || request.signal.aborted) return;
       const event = targetId && next.querySelector('#event-new');
       if (targetId && !event) throw new Error('Missing event');
       const heading = next.querySelector('#month-label');
@@ -125,6 +131,7 @@
         while (paymentRequests.has('payments')) await paymentRequests.get('payments');
         version = homePaymentVersion;
         next = await loadRegion(url, id);
+        if (!next) return true;
       } while (version !== homePaymentVersion);
       const current = byId(id);
       const activeId = document.activeElement?.id;
@@ -146,6 +153,7 @@
     status.textContent = paid ? `Zapisuję jako zapłacone: ${title}…` : `Cofam zapłatę: ${title}…`;
     try {
       const next = await loadRegion(url, current.id, { method: 'POST', body: new URLSearchParams(data) });
+      if (!next) return;
       replace(current, next, () => {
         if (current.id !== 'payments') return next;
         return (paid ? next.querySelector('.undo-button') : byId(`pay-${data.get('id')}`)) || byId('payments-label');

@@ -1,0 +1,93 @@
+@page "/sign-in"
+@model Household.Web.Pages.SignInModel
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@{
+    var title = Model.IsRefused ? "Brak dostępu" : Model.IsFailed ? "Nie udało się zalogować" : "Zaloguj się";
+    var button = Model.IsRefused ? "Wybierz inne konto Google" : Model.IsFailed ? "Spróbuj ponownie" : "Zaloguj się przez Google";
+}
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@title – Household</title>
+<script>
+  try {
+    if (localStorage.getItem('household-theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+  } catch { /* The default remains usable when browser storage is disabled. */ }
+</script>
+<link rel="stylesheet" href="~/tokens.css">
+<link rel="stylesheet" href="~/theme.css">
+<link rel="stylesheet" href="~/home.css">
+<link rel="stylesheet" href="~/sign-in.css">
+<script src="~/home.js" defer></script>
+</head>
+<body>
+<div class="page reading entry">
+  <header class="top">
+    <div class="controls">
+      <p class="brand">Household</p>
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+  <main>
+    <section class="card door">
+      <h1>@title</h1>
+      @if (Model.IsRefused)
+      {
+          <p class="refusal" role="alert"><strong>Tym kontem nie można wejść.</strong> Household wpuszcza tylko konta Google z potwierdzonym adresem e-mail, który jest na liście.</p>
+      }
+      else if (Model.IsFailed)
+      {
+          <p class="refusal" role="alert"><strong>Google nie potwierdziło logowania.</strong> Mogło zostać anulowane albo trwać zbyt długo.</p>
+      }
+      else
+      {
+          <p class="intro">Domowe dokumenty, terminy i płatności są tu tylko dla osób z listy.</p>
+      }
+      <form method="post" action="/sign-in">
+        @Html.AntiForgeryToken()
+        <button class="button button-main google" type="submit">
+          <span class="google-mark"><img src="~/google-g.svg" alt=""></span>
+          @button
+        </button>
+      </form>
+    </section>
+    <section class="card behind" aria-labelledby="behind-label">
+      @if (Model.IsRefused)
+      {
+          <h2 id="behind-label">To konto powinno mieć dostęp?</h2>
+          <p>Poproś osobę, która prowadzi Household, o dopisanie jego adresu do listy.</p>
+      }
+      else if (Model.IsFailed)
+      {
+          <h2 id="behind-label">To się powtarza?</h2>
+          <p>Sprawdź połączenie z internetem i to, czy przeglądarka przyjmuje pliki cookie z tej strony.</p>
+      }
+      else
+      {
+          <h2 id="behind-label">Zanim wejdziesz</h2>
+          <ul>
+            <li>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+              <p>Google przekaże tylko adres e-mail i podstawowe dane profilu.</p>
+            </li>
+            <li>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>
+              <p>Household nie prosi o dostęp do Gmaila.</p>
+            </li>
+            <li>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+              <p>Sesja trwa 30 dni i przedłuża się, gdy korzystasz z aplikacji.</p>
+            </li>
+          </ul>
+      }
+    </section>
+  </main>
+</div>
+</body>
+</html>

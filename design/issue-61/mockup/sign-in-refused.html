@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brak dostępu – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="sign-in.css">
+</head>
+<body>
+<div class="page reading entry">
+  <header class="top">
+    <div class="controls">
+      <p class="brand">Household</p>
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+  <main>
+    <section class="card door">
+      <h1>Brak dostępu</h1>
+      <p class="refusal" role="alert"><strong>Tym kontem nie można wejść.</strong> Household wpuszcza tylko konta Google z potwierdzonym adresem e-mail, który jest na liście.</p>
+      <form action="home.html">
+        <button class="button button-main google" type="submit">
+          <span class="google-mark"><img src="google-g.svg" alt=""></span>
+          Wybierz inne konto Google
+        </button>
+      </form>
+    </section>
+    <section class="card behind" aria-labelledby="behind-label">
+      <h2 id="behind-label">To konto powinno mieć dostęp?</h2>
+      <p>Poproś osobę, która prowadzi Household, o dopisanie jego adresu do listy.</p>
+    </section>
+  </main>
+</div>
+</body>
+</html>

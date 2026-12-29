@@ -1,5 +1,9 @@
 using System.Collections.Concurrent;
+using System.Net;
 using Household.Web.Data;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.Google;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 using Xunit;
@@ -331,10 +335,101 @@ internal static class HomeBrowserCheck
             await CheckCorrectionsAsync(page, Assert.IsType<Uri>(client.BaseAddress).AbsoluteUri);
         }
         await CheckDelayedIntakeAndNoticeAsync(browser, page, clock);
+        await using (var host = BrowserReviewHost.Create(database.ConnectionString, SourceStatus.Succeeded, clock))
+        {
+            using var client = host.CreateClient();
+            await CheckSignOutAndSignInAsync(page, Assert.IsType<Uri>(client.BaseAddress));
+        }
+        await CheckInPlaceActionsAfterSessionEndsAsync(page, database.ConnectionString, clock);
         Assert.Empty(pageErrors);
         await context.CloseAsync();
-        Console.WriteLine("Passed: in-place month history, payment updates, announcements and failures by keyboard in both themes at 375 px; delayed intake, event notice links and no-JavaScript fallback; responsive item layout, type decisions, keyboard corrections, saved item search and filters, and original file and note readback.");
+        Console.WriteLine("Passed: in-place month history, payment updates, announcements and failures by keyboard in both themes at 375 px; delayed intake, event notice links and no-JavaScript fallback; responsive item layout, type decisions, keyboard corrections, saved item search and filters, original file and note readback, sign-out, sign-in and refusal pages at 375/1280 px, and sign-in after the session ends during in-place actions.");
         return 0;
+    }
+
+    private static async Task CheckSignOutAndSignInAsync(IPage page, Uri home)
+    {
+        await page.GotoAsync(home.AbsoluteUri);
+        var signOut = page.GetByRole(AriaRole.Button, new() { Name = "Wyloguj się" });
+        Assert.True((await BoxAsync(signOut)).Height >= 44);
+        Assert.Equal((await BoxAsync(page.GetByRole(AriaRole.Navigation, new() { Name = "Na tej stronie" }))).Y, (await BoxAsync(signOut)).Y);
+        await AssertNoOverflowAsync(page);
+        await signOut.PressAsync("Enter");
+        await Assertions.Expect(page).ToHaveURLAsync(new Uri(home, "/sign-in").AbsoluteUri);
+
+        foreach (var (path, heading, button) in new[]
+        {
+            ("/sign-in?result=refused", "Brak dostępu", "Wybierz inne konto Google"),
+            ("/sign-in?result=failed", "Nie udało się zalogować", "Spróbuj ponownie"),
+            ("/sign-in", "Zaloguj się", "Zaloguj się przez Google"),
+        })
+        {
+            await page.GotoAsync(new Uri(home, path).AbsoluteUri);
+            await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveTextAsync(heading);
+            Assert.True((await BoxAsync(page.GetByRole(AriaRole.Button, new() { Name = button }))).Height >= 44);
+            foreach (var (width, height) in new[] { (1280, 900), (375, 800) })
+            {
+                await page.SetViewportSizeAsync(width, height);
+                await AssertNoOverflowAsync(page);
+            }
+        }
+        await page.GetByRole(AriaRole.Button, new() { Name = "Zaloguj się przez Google" }).PressAsync("Enter");
+        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveTextAsync("Dzisiaj");
+    }
+
+    private static async Task CheckInPlaceActionsAfterSessionEndsAsync(IPage page, string connectionString, TimeProvider clock)
+    {
+        await using var host = new IntakeHost(connectionString, services =>
+        {
+            services.AddSingleton(clock);
+            // Chromium checks cookie expiry against wall time, not the fixed calendar date.
+            services.Configure<GoogleOptions>(GoogleDefaults.AuthenticationScheme, options =>
+            {
+                options.TimeProvider = TimeProvider.System;
+                options.BackchannelHttpHandler = new AuthTests.FakeGoogle();
+            });
+            services.Configure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme, options => options.TimeProvider = TimeProvider.System);
+        }, realSignIn: true);
+        host.UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
+        using var client = host.CreateClient();
+        var home = Assert.IsType<Uri>(client.BaseAddress);
+        var signIn = new Uri(home, "/sign-in").AbsoluteUri;
+        await page.GotoAsync(signIn);
+        async Task SignInAsync()
+        {
+            var form = page.APIRequest.CreateFormData();
+            form.Set("__RequestVerificationToken", await page.Locator("input[name=__RequestVerificationToken]").InputValueAsync());
+            var challenge = await page.APIRequest.PostAsync(signIn, new() { Form = form, MaxRedirects = 0 });
+            Assert.Equal(302, challenge.Status);
+            var state = QueryHelpers.ParseQuery(new Uri(challenge.Headers["location"]).Query)["state"].ToString();
+            await page.GotoAsync(new Uri(home, $"/signin-google?code=invented&state={Uri.EscapeDataString(state)}").AbsoluteUri);
+            await Assertions.Expect(page).ToHaveURLAsync(home.AbsoluteUri);
+        }
+        var google = page.GetByRole(AriaRole.Button, new() { Name = "Zaloguj się przez Google" });
+        var pay = page.Locator("#payments").GetByRole(AriaRole.Button, new() { Name = "Oznacz jako zapłacone" });
+        var posts = new ConcurrentQueue<IRequest>();
+        page.Request += (_, request) =>
+        {
+            if (request.Method == "POST" && new Uri(request.Url).Query == "?handler=Paid")
+            {
+                posts.Enqueue(request);
+            }
+        };
+
+        await SignInAsync();
+        await Assertions.Expect(pay.First).ToBeVisibleAsync();
+        var unpaid = await pay.CountAsync();
+        foreach (var action in new[] { pay.First, page.GetByRole(AriaRole.Link, new() { Name = "Następny miesiąc: styczeń 2027" }) })
+        {
+            await page.Context.ClearCookiesAsync(new() { Name = "Household.Session" });
+            await action.PressAsync("Enter");
+            await Assertions.Expect(page).ToHaveURLAsync(signIn);
+            await Assertions.Expect(google).ToBeVisibleAsync();
+            await SignInAsync();
+        }
+
+        await Assertions.Expect(pay).ToHaveCountAsync(unpaid);
+        Assert.False(Assert.Single(posts).IsNavigationRequest);
     }
 
     private static async Task CheckDelayedIntakeAndNoticeAsync(IBrowser browser, IPage page, TimeProvider clock)

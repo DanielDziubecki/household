@@ -1,0 +1,21 @@
+# Sign-in and access
+
+## Role
+Only Google accounts on the configured allowlist can open Household; every endpoint requires a session unless it allows anonymous access itself.
+Sessions last 30 days, are extended by use and survive an app restart, but end on the first request after the account leaves the allowlist.
+
+## How to get there
+- `src/Household.Web/Auth/HouseholdAuth.cs`: cookie and Google options, the required settings, the allowlist checks at sign-in and on each request, and `/sign-out`.
+- `src/Household.Web/Pages/SignIn.cshtml(.cs)`: the public sign-in and refusal page.
+  The sign-out form is in the header of `Index.cshtml`.
+- `src/Household.Web/Program.cs`: the endpoints that allow anonymous access.
+- `HouseholdDbContext.DataProtectionKeys`: the key ring that keeps cookies readable after a restart.
+- `tests/Household.Tests/IntakeHost.cs`: the invented identity for tests and browser review; `realSignIn: true` keeps the app's own sign-in.
+
+## How to verify
+- `AuthTests` in `tests/Household.Tests/`: the real pipeline with a fake Google backchannel, and the shipped app as a separate process.
+- `--browser-check` (see `README.md`): the sign-in, refusal and sign-out screens at both widths.
+
+## Keep in mind
+- Read settings from `IConfiguration` in services or after `Build()`; `IntakeHost` settings are not there earlier.
+- The local app runs on plain HTTP, so its cookies must not require HTTPS.

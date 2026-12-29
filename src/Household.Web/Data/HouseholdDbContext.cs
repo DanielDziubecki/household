@@ -1,9 +1,10 @@
 using Household.Web.Extraction;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Household.Web.Data;
 
-public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> options) : DbContext(options)
+public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> options) : DbContext(options), IDataProtectionKeyContext
 {
     public DbSet<StoredSource> Sources => Set<StoredSource>();
     public DbSet<CalendarEvent> Events => Set<CalendarEvent>();
@@ -11,6 +12,7 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<StoredTypeSuggestion> TypeSuggestions => Set<StoredTypeSuggestion>();
     public DbSet<ApprovedType> ApprovedTypes => Set<ApprovedType>();
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -34,6 +36,7 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
         modelBuilder.Entity<ApprovedType>().Property(type => type.NameKey).HasMaxLength(TypeCatalog.MaxNameLength);
         modelBuilder.Entity<ApprovedType>().Property(type => type.Name).HasMaxLength(TypeCatalog.MaxNameLength);
         modelBuilder.Entity<ApprovedType>().Property(type => type.Description).HasMaxLength(TypeCatalog.MaxDescriptionLength);
+        modelBuilder.Entity<DataProtectionKey>().ToTable("data_protection_keys");
     }
 }
 

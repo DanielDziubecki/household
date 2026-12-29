@@ -25,6 +25,9 @@ services:
     environment:
       ASPNETCORE_URLS: http://0.0.0.0:8080
       ConnectionStrings__Household: Host=db;Database=household;Username=household;Password=local development only
+      Authentication__Google__ClientId: ${HOUSEHOLD_GOOGLE_CLIENT_ID:-}
+      Authentication__Google__ClientSecret: ${HOUSEHOLD_GOOGLE_CLIENT_SECRET:-}
+      Authentication__AllowedEmails: ${HOUSEHOLD_AUTH_ALLOWED_EMAILS:-}
       OpenRouter__ApiKey: ${HOUSEHOLD_OPENROUTER_API_KEY:-}
       OpenRouter__Provider: ${HOUSEHOLD_OPENROUTER_PROVIDER:-google-vertex}
       OpenRouter__Model: ${HOUSEHOLD_OPENROUTER_MODEL:-anthropic/claude-haiku-5.5}

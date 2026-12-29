@@ -6,6 +6,7 @@ tests are, how to prove a change works, and the traps earlier tickets fell into.
 | Map | Read it when you touch |
 | --- | --- |
 | [Document intake, calendar and payments on Home](document-intake.md) | Uploads, extraction, saved items and source links, the Home calendar, or dated unpaid payments |
+| [Sign-in and access](sign-in.md) | Google sign-in, sessions, the allowlist, or a new page or endpoint that must stay protected or public |
 
 ## A map's shape
 

@@ -50,6 +50,10 @@
         <a class="jump jump-payments" href="#payments">Płatności</a>
         <a class="jump" href="#intake">Dodaj</a>
       </nav>
+      <form class="sign-out" method="post" action="/sign-out">
+        @Html.AntiForgeryToken()
+        <button type="submit">Wyloguj się</button>
+      </form>
     </div>
   </header>
   <main>
