@@ -2,6 +2,7 @@ using System.Text;
 using Household.Web.Calendar;
 using Household.Web.Data;
 using Household.Web.Extraction;
+using Household.Web.Mail;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Household.Web.Pages;
 
 public sealed class IndexModel(HouseholdDbContext database, SourceStore sources, ItemTypeStore types, IEventExtractor extractor,
-    TimeProvider clock, IHostApplicationLifetime lifetime) : PageModel
+    TimeProvider clock, IHostApplicationLifetime lifetime, GmailProofSettings gmailProofSettings, GmailProofChecks gmailProofChecks) : PageModel
 {
     private const string JustPaidKey = "JustPaidPayment";
     private const string RegionHeader = "X-Household-Region";
@@ -40,6 +41,8 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
     public bool RefreshUntyped { get; private set; }
     public AssignedTypeNotice? AssignedType { get; private set; }
     public UntypedItems? Untyped { get; private set; }
+    /// <summary>Null when the proof isn't configured.</summary>
+    public GmailProofCard? GmailProof { get; private set; }
 
     public async Task OnGetAsync(Guid? submitted, bool tooLarge, string? month, Guid? assigned, bool added, CancellationToken cancellationToken)
     {
@@ -274,6 +277,13 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
         bool tooLarge = false, RefusedType? refused = null, Guid? justPaid = null)
     {
         Untyped = await LoadUntypedAsync(cancellationToken, submitted, refused);
+        if (gmailProofSettings.Enabled is not null && Mail.GmailProof.Owner(HttpContext) is { } owner)
+        {
+            // Another card's request must not use up the outcome.
+            var showsProof = !Request.Headers.TryGetValue(RegionHeader, out var region) || region == "gmail-proof" || region == "page";
+            GmailProof = new(await gmailProofChecks.FindAsync(owner, cancellationToken), clock.GetUtcNow(),
+                showsProof ? TempData[Mail.GmailProof.OutcomeKey] as string : null);
+        }
 
         var today = HomeCalendar.WarsawDay(clock.GetUtcNow());
         var items = await (from item in database.Events

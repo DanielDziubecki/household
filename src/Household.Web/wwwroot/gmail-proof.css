@@ -1,0 +1,87 @@
+/* NEW in #94: the Gmail proof card, last on Home. Load it after feedback.css.
+   Buttons and the yellow panel are the app's own: .button-main, .pay-button, .undo-button, .action-problem. */
+
+/* Paler than the household's cards: a trial, not a daily widget. */
+.gmail-proof {
+  order: 6;
+  margin-top: var(--space-l);
+  background: var(--color-card-quiet);
+  scroll-margin-top: var(--space-l);
+}
+
+/* What the card says first: a sentence (not connected) or the last successful read (connected) */
+.proof-none { margin-top: var(--space-l); font-size: var(--font-size-title); line-height: var(--line-height-tight); }
+.proof-hint { margin-top: var(--space-s); color: var(--color-ink-soft); }
+.proof-note { margin-top: var(--space-m); color: var(--color-ink-soft); font-size: var(--font-size-small); }
+
+.proof-facts, .proof-facts dd { margin: 0; }
+.proof-facts dt { color: var(--color-ink-soft); font-size: var(--font-size-small); }
+.proof-last { margin-top: var(--space-l); }
+.proof-facts .proof-when {
+  margin-top: var(--space-xs);
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-tight);
+}
+.proof-when span { white-space: nowrap; }
+.proof-facts .proof-count { margin-top: var(--space-s); font-weight: var(--font-weight-semibold); }
+.proof-facts .proof-never {
+  margin-top: var(--space-xs);
+  color: var(--color-ink-soft);
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-tight);
+}
+.proof-since {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-m);
+  margin-top: var(--space-l);
+  padding-top: var(--space-m);
+  border-top: 1px solid var(--color-tint);
+}
+.proof-since dd { font-weight: var(--font-weight-medium); }
+.proof-since dd span {
+  display: block;
+  color: var(--color-ink-soft);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-regular);
+}
+
+/* The reason sits directly under the title, before the facts it affects */
+.gmail-proof > .action-problem { margin-top: var(--space-m); }
+
+.proof-act { margin-top: var(--space-l); }
+
+/* Disconnecting takes two steps: open, then confirm. Plain <details>, no script. */
+.proof-off { margin-top: var(--space-s); }
+.proof-off summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  min-height: var(--space-touch);
+  margin: 0 auto;
+  padding: 0 var(--space-m);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  list-style: none;
+  cursor: pointer;
+}
+.proof-off summary::-webkit-details-marker { display: none; }
+.proof-off summary:hover { background: var(--color-tint); }
+.proof-confirm {
+  margin-top: var(--space-s);
+  padding: var(--space-m);
+  border-radius: var(--radius-control);
+  background: var(--color-tint);
+}
+.proof-confirm strong { display: block; font-weight: var(--font-weight-semibold); }
+.proof-confirm p { font-size: var(--font-size-small); }
+.proof-confirm strong { font-size: var(--font-size-body); }
+.proof-confirm form { margin-top: var(--space-m); }

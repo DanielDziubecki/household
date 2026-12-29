@@ -41,7 +41,7 @@ export default defineRailway(() => {
 
   return project("household", {
     environments: ["production"],
-    variables: { managed: true, ignore: ["RAILWAY_*", "app/Authentication__*", "app/OpenRouter__*"] },
+    variables: { managed: true, ignore: ["RAILWAY_*", "app/Authentication__*", "app/OpenRouter__*", "app/GmailProof__*"] },
     resources: [data, postgres, app],
   });
 });

@@ -1,5 +1,6 @@
 using Household.Web.Auth;
 using Household.Web.Extraction;
+using Household.Web.Mail;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,6 +20,8 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
     public DbSet<StoredTypeSuggestion> TypeSuggestions => Set<StoredTypeSuggestion>();
     public DbSet<ApprovedType> ApprovedTypes => Set<ApprovedType>();
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+    public DbSet<StoredMailboxConnection> MailboxConnections => Set<StoredMailboxConnection>();
+    public DbSet<GmailProofCheck> GmailProofChecks => Set<GmailProofCheck>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -53,6 +56,13 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
         modelBuilder.Entity<Payment>().HasQueryFilter(row => Sources.Any(source => source.Id == row.SourceId));
         modelBuilder.Entity<ItemFacts>().HasQueryFilter(row => Sources.Any(source => source.Id == row.SourceId));
         modelBuilder.Entity<StoredTypeSuggestion>().HasQueryFilter(row => Sources.Any(source => source.Id == row.SourceId));
+
+        modelBuilder.Entity<StoredMailboxConnection>().ToTable("mailbox_connections");
+        modelBuilder.Entity<StoredMailboxConnection>().Property(connection => connection.Owner).HasMaxLength(255);
+        modelBuilder.Entity<StoredMailboxConnection>().Property(connection => connection.Purpose).HasMaxLength(40);
+        modelBuilder.Entity<StoredMailboxConnection>().HasIndex(connection => new { connection.Owner, connection.Purpose }).IsUnique();
+        modelBuilder.Entity<GmailProofCheck>().ToTable("gmail_proof_checks").HasKey(check => check.ConnectionId);
+        modelBuilder.Entity<GmailProofCheck>().HasOne<StoredMailboxConnection>().WithOne().HasForeignKey<GmailProofCheck>(check => check.ConnectionId);
     }
 }
 

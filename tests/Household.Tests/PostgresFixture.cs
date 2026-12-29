@@ -1,3 +1,4 @@
+using Npgsql;
 using Testcontainers.PostgreSql;
 using Xunit;
 
@@ -15,6 +16,18 @@ public sealed class PostgresFixture : IAsyncLifetime
         .Build();
 
     public string ConnectionString => _database.GetConnectionString();
+
+    /// <summary>A database of its own; the app creates it when it migrates.</summary>
+    public string NewDatabase() => new NpgsqlConnectionStringBuilder(ConnectionString) { Database = $"test_{Guid.NewGuid():N}" }.ConnectionString;
+
+    /// <summary>The same content a backup has. Byte columns are in hex.</summary>
+    public async Task<string> DumpAsync(string connectionString)
+    {
+        var target = new NpgsqlConnectionStringBuilder(connectionString);
+        var dump = await _database.ExecAsync(["pg_dump", "--username", target.Username ?? "", target.Database ?? ""], TestContext.Current.CancellationToken);
+        Assert.True(dump.ExitCode == 0, dump.Stderr);
+        return dump.Stdout;
+    }
 
     public async ValueTask InitializeAsync() => await _database.StartAsync();
 
