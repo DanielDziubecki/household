@@ -3,6 +3,7 @@
 **In M2 every allowed account sees the same household data, including all existing items and source files.**
 Allow exactly two trusted Google accounts.
 Use only invented household data for setup and verification; the existing documents move separately in #64, only after the access and privacy checks below pass.
+Before that move, also turn on daily backups and rehearse a restore with [the restore checklist](RAILWAY_RESTORE.md).
 
 ## Set up the project and sign-in
 
