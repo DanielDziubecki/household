@@ -221,6 +221,65 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
         Assert.True((await ReadStoredAsync(PaymentId(row), ct)).IsPaid);
     }
 
+    [Fact]
+    public async Task BackgroundHomeReadLeavesTheNativePaidConfirmationForTheRedirect()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var app = CreateHost(new ExtractedPayment("Składka szkolna", new DateOnly(2026, 1, 13), null, 50, "PLN", null));
+        using var intake = app.CreateClient();
+        await HomeClient.SubmitAsync(intake, "Wymyślona składka", null, ct);
+        using var client = CreateFormClient(app);
+        var row = Assert.Single(PaymentRows(await ReadHomeAsync(client, ct)));
+        using var paid = await SubmitPaymentFormAsync(client, row, includeToken: true, ct);
+
+        using var background = new HttpRequestMessage(HttpMethod.Get, new Uri("/?month=2026-02", UriKind.Relative));
+        background.Headers.Add("X-Household-Region", "month");
+        using var response = await client.SendAsync(background, ct);
+        response.EnsureSuccessStatusCode();
+        var home = await FollowPaymentRedirectAsync(client, paid, ct);
+        AssertPaidConfirmation(PaymentCard(home), "Składka szkolna", "2026-01-13", "13 stycznia", PaymentId(row));
+        AssertNoPaidConfirmation(await ReadHomeAsync(client, ct));
+    }
+
+    [Fact]
+    public async Task EnhancedPaymentFormsReturnTheUpdatedCardWithoutLeavingARedirectConfirmation()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var app = CreateHost(
+            new("Składka szkolna", new DateOnly(2026, 1, 13), null, 50, "PLN", null),
+            new("Dopłata", new DateOnly(2026, 1, 16), null, 60, "PLN", null));
+        using var intake = app.CreateClient();
+        await HomeClient.SubmitAsync(intake, "Wymyślona składka", null, ct);
+        using var client = CreateFormClient(app);
+        var before = PaymentRows(await ReadHomeAsync(client, ct));
+        var selected = PaymentId(before[0]);
+        using var refusedPaid = await SubmitPaymentFormAsync(client, before[0], includeToken: false, ct, enhanced: true);
+        Assert.Equal(HttpStatusCode.BadRequest, refusedPaid.StatusCode);
+        Assert.Equal(before.Select(PaymentId), PaymentRows(await ReadHomeAsync(client, ct)).Select(PaymentId));
+
+        using var paid = await SubmitPaymentFormAsync(client, before[0], includeToken: true, ct, enhanced: true);
+        Assert.Equal(HttpStatusCode.OK, paid.StatusCode);
+        var paidCard = WebUtility.HtmlDecode(await paid.Content.ReadAsStringAsync(ct));
+        Assert.Equal(PaymentId(before[1]), PaymentId(Assert.Single(PaymentRows(paidCard))));
+        Assert.Contains("Oznaczono jako zapłacone", PaymentCard(paidCard), StringComparison.Ordinal);
+        var undo = Assert.Single(UndoForm().Matches(PaymentCard(paidCard))).Value;
+        Assert.Equal(selected, PaymentId(undo));
+        var freshPaid = await ReadHomeAsync(client, ct);
+        Assert.Equal(PaymentId(before[1]), PaymentId(Assert.Single(PaymentRows(freshPaid))));
+        AssertNoPaidConfirmation(freshPaid);
+
+        using var refusedUndo = await SubmitPaymentFormAsync(client, undo, includeToken: false, ct, enhanced: true);
+        Assert.Equal(HttpStatusCode.BadRequest, refusedUndo.StatusCode);
+        Assert.Equal(PaymentId(before[1]), PaymentId(Assert.Single(PaymentRows(await ReadHomeAsync(client, ct)))));
+        using var undone = await SubmitPaymentFormAsync(client, undo, includeToken: true, ct, enhanced: true);
+        Assert.Equal(HttpStatusCode.OK, undone.StatusCode);
+        foreach (var home in new[] { WebUtility.HtmlDecode(await undone.Content.ReadAsStringAsync(ct)), await ReadHomeAsync(client, ct) })
+        {
+            Assert.Equal(before.Select(PaymentId), PaymentRows(home).Select(PaymentId));
+            AssertNoPaidConfirmation(home);
+        }
+    }
+
     [Theory]
     [InlineData(true, false, 1)] // Overdue only
     [InlineData(true, true, 2)] // Mixed
@@ -345,13 +404,20 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
     }
 
     /// <summary>Submits the rendered form's own action and hidden fields.</summary>
-    private static async Task<HttpResponseMessage> SubmitPaymentFormAsync(HttpClient client, string html, bool includeToken, CancellationToken ct)
+    private static async Task<HttpResponseMessage> SubmitPaymentFormAsync(HttpClient client, string html, bool includeToken, CancellationToken ct, bool enhanced = false)
     {
         var action = Assert.Single(FormAction().Matches(html));
         var fields = HiddenField().Matches(html).ToDictionary(field => field.Groups[1].Value, field => field.Groups[2].Value);
         Assert.Contains("__RequestVerificationToken", fields.Keys);
-        using var form = new FormUrlEncodedContent(includeToken ? fields : fields.Where(field => field.Key != "__RequestVerificationToken"));
-        return await client.PostAsync(new Uri(action.Groups[1].Value, UriKind.Relative), form, ct);
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(action.Groups[1].Value, UriKind.Relative))
+        {
+            Content = new FormUrlEncodedContent(includeToken ? fields : fields.Where(field => field.Key != "__RequestVerificationToken")),
+        };
+        if (enhanced)
+        {
+            request.Headers.Add("X-Household-Region", "payments");
+        }
+        return await client.SendAsync(request, ct);
     }
 
     private static async Task<string> FollowPaymentRedirectAsync(HttpClient client, HttpResponseMessage response, CancellationToken ct)
@@ -430,7 +496,7 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
     [GeneratedRegex("<form\\b[^>]*>(?:(?!</form>).)*>Cofnij<.*?</form>", RegexOptions.Singleline)]
     private static partial Regex UndoForm();
 
-    [GeneratedRegex("<form method=\"post\" action=\"([^\"]+)\"")]
+    [GeneratedRegex("<form method=\"post\"[^>]* action=\"([^\"]+)\"")]
     private static partial Regex FormAction();
 
     [GeneratedRegex("<input[^>]* name=\"([^\"]+)\"[^>]* value=\"([^\"]*)\"")]

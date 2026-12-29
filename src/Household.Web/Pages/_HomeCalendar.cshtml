@@ -41,15 +41,15 @@
 
 <section class="card month" id="month" aria-labelledby="month-label">
   <div class="month-head">
-    <h2 id="month-label">@HomeCalendar.MonthName(Model.Month) <span>@Model.Month.Year</span></h2>
+    <h2 id="month-label" tabindex="-1">@HomeCalendar.MonthName(Model.Month) <span>@Model.Month.Year</span></h2>
     <nav class="month-nav" aria-label="Zmiana miesiąca">
       @if (Model.PreviousMonth is { } previous)
       {
-          <a href="/?month=@HomeCalendar.MonthQuery(previous)#month" aria-label="Poprzedni miesiąc: @HomeCalendar.MonthName(previous) @previous.Year"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></a>
+          <a href="/?month=@HomeCalendar.MonthQuery(previous)#month" aria-label="Poprzedni miesiąc: @HomeCalendar.MonthLabel(previous)" data-region="month" data-month-label="@HomeCalendar.MonthLabel(previous)" data-direction="previous"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></a>
       }
       @if (Model.NextMonth is { } next)
       {
-          <a href="/?month=@HomeCalendar.MonthQuery(next)#month" aria-label="Następny miesiąc: @HomeCalendar.MonthName(next) @next.Year"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></a>
+          <a href="/?month=@HomeCalendar.MonthQuery(next)#month" aria-label="Następny miesiąc: @HomeCalendar.MonthLabel(next)" data-region="month" data-month-label="@HomeCalendar.MonthLabel(next)" data-direction="next"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></a>
       }
     </nav>
   </div>

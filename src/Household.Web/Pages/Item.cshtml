@@ -30,6 +30,7 @@
           </div>
         </section>
     }
+    <p class="vh" role="status" id="action-status"></p>
     <div class="@(Model.Item is null ? null : "home")">
       <div class="events">
         <section class="@(Model.Item is null ? "card lead unread" : "card lead")" aria-labelledby="item-title">
@@ -119,7 +120,7 @@
               <ul>
                 @foreach (var payment in Model.Payments)
                 {
-                    <li class="@(payment.IsPaid ? "row is-paid" : "row")" id="payment-@payment.Id" data-source="@Model.SourceLink">
+                    <li class="@(payment.IsPaid ? "row is-paid" : "row")" id="payment-@payment.Id" data-source="@Model.SourceLink" tabindex="-1">
                       <p class="@(payment.Date.HasValue ? "day" : "day unknown")">@(payment.Date is { } day ? Model.Day(day) : "Nie ustalono")</p>
                       <div>
                         @if (payment.Date is null)
@@ -153,9 +154,9 @@
                         @if (payment.IsPaid)
                         {
                             <p class="payment-paid"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.8 2.8L16 9.5"/></svg>Zapłacono</p>
-                            <form method="post" asp-page="/Item" asp-page-handler="UndoPaid">
+                            <form method="post" asp-page="/Item" asp-page-handler="UndoPaid" data-region="payment-@payment.Id" data-payment-action="undo" data-title="@payment.Title">
                               <input type="hidden" name="paymentId" value="@payment.Id">
-                              <button class="undo" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg><span>Cofnij<span class="vh"> zapłatę: @payment.Title</span></span></button>
+                              <button class="undo" type="submit" data-busy="Cofam…"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></svg><span>Cofnij<span class="vh"> zapłatę: @payment.Title</span></span></button>
                             </form>
                         }
                         else

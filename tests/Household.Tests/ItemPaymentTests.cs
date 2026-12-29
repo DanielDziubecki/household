@@ -33,8 +33,10 @@ public sealed partial class ItemPaymentTests : IAsyncLifetime
         AssertStatus(PaymentRow(detail, "Bilety"), paid: false);
     }
 
-    [Fact]
-    public async Task UndoReturnsToSameItemAndRestoresOnlySelectedPaymentToHome()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UndoReturnsToSameItemAndRestoresOnlySelectedPaymentToHome(bool enhanced)
     {
         var ct = TestContext.Current.CancellationToken;
         using var app = CreateHost(
@@ -62,6 +64,10 @@ public sealed partial class ItemPaymentTests : IAsyncLifetime
         Assert.Equal(3, savedBefore.Length);
         Assert.True(Assert.Single(savedBefore, payment => payment.Id == selectedId).IsPaid);
 
+        if (enhanced)
+        {
+            withoutRedirects.DefaultRequestHeaders.Add("X-Household-Region", anchor);
+        }
         using var response = await PostRowAsync(withoutRedirects, selected, ct);
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
@@ -69,6 +75,11 @@ public sealed partial class ItemPaymentTests : IAsyncLifetime
         var savedAfter = await ReadStoredPaymentsAsync(app, itemId, ct);
         Assert.Equal(savedBefore.Select(payment => payment.Id == selectedId ? payment with { IsPaid = false } : payment), savedAfter);
         var redirected = await ReadPageAsync(withoutRedirects, $"{item}#{anchor}", ct);
+        if (enhanced)
+        {
+            Assert.Contains($"id=\"{anchor}\"", redirected, StringComparison.Ordinal);
+            Assert.Contains("tabindex=\"-1\"", PaymentRow(redirected, "Autokar i nocleg"), StringComparison.Ordinal);
+        }
         using var freshClient = app.CreateClient();
         var reopened = await ReadPageAsync(freshClient, item, ct);
         foreach (var detail in new[] { redirected, reopened })
@@ -94,8 +105,10 @@ public sealed partial class ItemPaymentTests : IAsyncLifetime
         Assert.Contains("<h3>Bilety</h3>", PaymentCard(home), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task UndoRejectsAnotherItemsPaymentAndKeepsBothPaid()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UndoRejectsAnotherItemsPaymentAndKeepsBothPaid(bool enhanced)
     {
         var ct = TestContext.Current.CancellationToken;
         using var app = CreateHost(new ExtractedPayment("Zaliczka", new DateOnly(2026, 1, 14), null, 150, "PLN", null));
@@ -108,6 +121,10 @@ public sealed partial class ItemPaymentTests : IAsyncLifetime
         var secondRow = PaymentRow(await ReadPageAsync(client, secondItem, ct), "Zaliczka");
         var (action, fields) = ReadForm(firstRow);
         fields["paymentId"] = ReadForm(secondRow).Fields["paymentId"];
+        if (enhanced)
+        {
+            client.DefaultRequestHeaders.Add("X-Household-Region", $"payment-{fields["paymentId"]}");
+        }
 
         using var form = new FormUrlEncodedContent(fields);
         using var response = await client.PostAsync(action, form, ct);
@@ -117,8 +134,10 @@ public sealed partial class ItemPaymentTests : IAsyncLifetime
         AssertStatus(PaymentRow(await ReadPageAsync(client, secondItem, ct), "Zaliczka"), paid: true);
     }
 
-    [Fact]
-    public async Task UndoWithoutRequestTokenIsRejectedAndPaymentStaysPaid()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UndoWithoutRequestTokenIsRejectedAndPaymentStaysPaid(bool enhanced)
     {
         var ct = TestContext.Current.CancellationToken;
         using var app = CreateHost(new ExtractedPayment("Zaliczka", new DateOnly(2026, 1, 14), null, 150, "PLN", null));
@@ -127,6 +146,10 @@ public sealed partial class ItemPaymentTests : IAsyncLifetime
         await MarkPaidAsync(client, PaymentRow(await ReadPageAsync(client, "/", ct), "Zaliczka"), ct);
         var (action, fields) = ReadForm(PaymentRow(await ReadPageAsync(client, item, ct), "Zaliczka"));
         fields.Remove("__RequestVerificationToken");
+        if (enhanced)
+        {
+            client.DefaultRequestHeaders.Add("X-Household-Region", $"payment-{fields["paymentId"]}");
+        }
 
         using var form = new FormUrlEncodedContent(fields);
         using var response = await client.PostAsync(action, form, ct);
@@ -212,7 +235,7 @@ public sealed partial class ItemPaymentTests : IAsyncLifetime
     [GeneratedRegex("id=\"(payment-[0-9a-f-]{36})\"")]
     private static partial Regex PaymentAnchor();
 
-    [GeneratedRegex("<form method=\"post\" action=\"([^\"]+)\"")]
+    [GeneratedRegex("<form method=\"post\"[^>]* action=\"([^\"]+)\"")]
     private static partial Regex FormAction();
 
     [GeneratedRegex("<input[^>]* name=\"([^\"]+)\"[^>]* value=\"([^\"]*)\"")]
