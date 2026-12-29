@@ -1,0 +1,61 @@
+/* NEW in #91: whose event it is, and one control for all shared events.
+   Add these rules to calendar.css, before its media query, and put the last block inside that query.
+   .list-head takes over the divider and the space above it from .from. */
+
+/* Where the list starts: the start line on the left, the control on the right.
+   The control's 44 px replace most of the old padding, so the first event moves down by about 14 px only. */
+.list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-s);
+  margin-top: var(--space-s);
+  padding-top: var(--space-s);
+  border-top: 1px solid var(--color-tint);
+}
+.list-head .from { min-width: 0; margin: 0; padding: 0; border: 0; line-height: var(--line-height-tight); }
+
+.shared-toggle {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--space-touch);
+  padding: 0 calc(var(--space-s) + var(--space-xs));
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+/* While shared events are hidden the control has a ring, the same mark as the selected day: a choice is in force. */
+.month[data-shared="hidden"] .shared-toggle { box-shadow: inset 0 0 0 2px var(--color-ink); }
+.shared-toggle:hover { background: var(--color-ink); color: var(--color-white); }
+
+/* Failed: directly below the control, above the unchanged list */
+.list-head + .action-problem { margin: var(--space-s) 0 var(--space-m); }
+
+/* Whose event: plain text with a small picture. No pill, because pills are controls and "Nowe". */
+.whose {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-s);
+  color: var(--color-ink);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+}
+/* You are always the left circle, the other person the right one. The filled circle is the one who added the event. */
+.whose svg {
+  flex: none;
+  width: var(--space-l);
+  height: calc(var(--font-size-small) * var(--line-height-text));
+}
+.whose circle { fill: none; stroke: var(--color-ink-soft); stroke-width: 1.5; }
+.whose .by { fill: var(--color-ink); stroke: var(--color-white); }
+.row .whose { margin-top: var(--space-xs); }
+
+@media (min-width: 60rem) {
+  .list-head { margin-top: var(--space-m); padding-top: var(--space-m); }
+  .shared-toggle { padding: 0 var(--space-m); }
+}

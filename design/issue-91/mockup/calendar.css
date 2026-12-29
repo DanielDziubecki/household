@@ -1,0 +1,163 @@
+/* The calendar.css the app already has, unchanged. Repeated only so the mockup stands alone; the new rules are in shared.css. */
+
+.month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-s);
+  margin-bottom: var(--space-s);
+}
+.month-head h2 {
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+}
+.month-head h2::first-letter { text-transform: uppercase; }
+.month-head h2 span {
+  display: block;
+  color: var(--color-ink-soft);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-regular);
+}
+.month-nav { display: flex; flex: none; gap: var(--space-s); margin-left: auto; }
+.month-nav a {
+  display: grid;
+  place-items: center;
+  width: var(--space-touch);
+  height: var(--space-touch);
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+}
+.month-nav .to-today {
+  width: auto;
+  min-width: var(--space-touch);
+  padding: 0 calc(var(--space-s) + var(--space-xs));
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+.month-nav a:hover { background: var(--color-ink); color: var(--color-white); }
+.month-nav .icon { width: var(--space-l); height: var(--space-l); }
+
+.days {
+  width: calc(100% + var(--space-m));
+  margin: 0 calc(var(--space-s) * -1);
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.days th {
+  padding: 0 0 var(--space-xs);
+  color: var(--color-ink-soft);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-regular);
+}
+.days td { padding: 0; }
+.days td > * {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: var(--space-touch);
+  height: var(--space-touch);
+  margin: 0 auto;
+  border-radius: var(--radius-pill);
+  text-decoration: none;
+}
+.days .has-events { font-weight: var(--font-weight-semibold); }
+.days .has-events::after {
+  content: "";
+  position: absolute;
+  bottom: var(--space-s);
+  width: var(--space-xs);
+  height: var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: currentColor;
+}
+.days .selected { background: var(--color-tint); }
+.days .selected::before {
+  content: "";
+  position: absolute;
+  inset: var(--space-xs);
+  border: 2px solid currentColor;
+  border-radius: var(--radius-pill);
+}
+.days [aria-current] { background: var(--color-ink); color: var(--color-white); }
+.days a:hover { background: var(--color-tint); color: var(--color-ink); }
+.days a:focus-visible { z-index: 1; outline-offset: 0; }
+
+.from { margin-top: var(--space-s); padding-top: var(--space-m); border-top: 1px solid var(--color-tint); }
+
+.row {
+  display: grid;
+  grid-template-columns: var(--space-date) minmax(0, 1fr);
+  gap: var(--space-m);
+  padding: var(--space-m) 0 var(--space-s);
+}
+.row + .row { border-top: 1px solid var(--color-tint); }
+.row:last-child { padding-bottom: 0; }
+.row .day { font-weight: var(--font-weight-medium); }
+.row h3 {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-text);
+  overflow-wrap: break-word;
+}
+.row .time { color: var(--color-ink-soft); }
+.new {
+  display: inline-block;
+  margin-bottom: var(--space-xs);
+  padding: 0 var(--space-s);
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+}
+.row.lead { display: block; padding-top: var(--space-xs); }
+.row.lead:not(:last-child) { padding-bottom: var(--space-s); }
+.row.lead h3 {
+  margin-bottom: var(--space-s);
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-tight);
+}
+.row.lead .when { font-weight: var(--font-weight-medium); }
+.row.lead .when time { display: flex; flex-wrap: wrap; column-gap: var(--space-m); }
+.row.gone h3, .row.gone .day, .row.gone .when { font-weight: var(--font-weight-regular); }
+
+.none {
+  margin-top: var(--space-xs);
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-tight);
+}
+
+.more {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  min-height: calc(var(--space-touch) + var(--space-s));
+  margin-top: var(--space-l);
+  padding: 0 var(--space-l);
+  border-radius: var(--radius-pill);
+  background: var(--color-tint);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+.more .icon { width: var(--space-l); height: var(--space-l); }
+.more:hover { background: var(--color-ink); color: var(--color-white); }
+
+@media (min-width: 60rem) {
+  .month { padding-top: var(--space-xl); padding-bottom: var(--space-xl); }
+  .month-head { margin-bottom: var(--space-m); }
+  .month-head h2 span { display: inline; font-size: inherit; }
+  .days { width: 100%; margin: 0; }
+  .from { margin-top: var(--space-m); padding-top: var(--space-l); }
+  .row.lead { padding-top: var(--space-s); }
+  .row.lead:not(:last-child) { padding-bottom: var(--space-m); }
+  .row.lead h3 { font-size: var(--font-size-display); font-weight: var(--font-weight-medium); }
+  .row.lead.gone h3 { font-weight: var(--font-weight-regular); }
+  .row.lead .when { margin-bottom: var(--space-xs); font-size: var(--font-size-title); font-weight: var(--font-weight-regular); }
+}
