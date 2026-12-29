@@ -250,7 +250,7 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .button-main { width: 100%; background: var(--color-ink); color: var(--color-white); }
 .privacy { margin-top: var(--space-m); color: var(--color-ink-soft); font-size: var(--font-size-small); }
 
-/* One notice at a time, above the cards. Opaque, so the sky never affects it. */
+/* Opaque notices, so the sky never affects them. */
 .notice {
   display: flex;
   gap: var(--space-m);

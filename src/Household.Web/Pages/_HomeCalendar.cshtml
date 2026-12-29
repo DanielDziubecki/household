@@ -1,10 +1,10 @@
 @using Household.Web.Calendar
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 @model HomeCalendar
-<div class="events">
-<section class="card week" aria-labelledby="week-label">
+<div class="events" id="calendar">
+<section class="card week" id="week" aria-labelledby="week-label">
   <div class="week-head">
-    <h2 class="card-title" id="week-label">Najbliższe 7 dni</h2>
+    <h2 class="card-title" id="week-label" tabindex="-1">Najbliższe 7 dni</h2>
     <p class="range">@Model.WeekRange</p>
   </div>
   @if (Model.WeekEvents.FirstOrDefault() is { } lead)
@@ -39,7 +39,7 @@
   }
 </section>
 
-<section class="card month" id="month" aria-labelledby="month-label">
+<section class="card month" id="month" aria-labelledby="month-label" data-month="@HomeCalendar.MonthQuery(Model.Month)">
   <div class="month-head">
     <h2 id="month-label" tabindex="-1">@HomeCalendar.MonthName(Model.Month) <span>@Model.Month.Year</span></h2>
     <nav class="month-nav" aria-label="Zmiana miesiąca">

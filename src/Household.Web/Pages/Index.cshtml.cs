@@ -8,23 +8,35 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Household.Web.Pages;
 
-public sealed class IndexModel(HouseholdDbContext database, SourceStore sources, ItemTypeStore types, IEventExtractor extractor, TimeProvider clock) : PageModel
+public sealed class IndexModel(HouseholdDbContext database, SourceStore sources, ItemTypeStore types, IEventExtractor extractor,
+    TimeProvider clock, IHostApplicationLifetime lifetime) : PageModel
 {
     private const string JustPaidKey = "JustPaidPayment";
     private const string RegionHeader = "X-Household-Region";
 
     private bool IsPaymentRegionRequest => Request.Headers[RegionHeader] == "payments";
     private bool IsTypeRegionRequest => Request.Headers[RegionHeader] == "types";
+    public bool IsIntakeRegionRequest => Request.Headers[RegionHeader] == "intake-feedback";
 
     public static Problem MixedIntakeProblem { get; } = new("Wybierz plik albo notatkę",
         "Naraz można dodać tylko jedno z nich. Nic nie zostało zapisane ani wysłane. Notatka jest nadal w polu: dodaj ją teraz albo ją usuń i wybierz plik ponownie.",
-        "M8 8h12v12H8zM16 8V4H4v12h4", ReturnToForm: true);
+        "M8 8h12v12H8zM16 8V4H4v12h4");
+
+    public static Problem OversizedIntakeProblem { get; } = Unreadable("Plik przekracza 10 MiB.");
+
+    public static Problem UnconfirmedIntakeProblem { get; } = new("Nie udało się potwierdzić wyniku",
+        "Zanim dodasz to jeszcze raz, sprawdź, czy nie ma tego już na liście.",
+        "M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1", CheckSavedItems: true);
 
     public HomeCalendar Calendar { get; private set; } = new(default, null, [], null);
     public UpcomingPayments Payments { get; private set; } = new(default, []);
     public Problem? Notice { get; private set; }
     public string? NoteText { get; private set; }
     public SavedItemNotice? SavedItem { get; private set; }
+    public Guid? SubmittedSource { get; private set; }
+    public bool RefreshCalendar { get; private set; }
+    public bool RefreshPayments { get; private set; }
+    public bool RefreshUntyped { get; private set; }
     public AssignedTypeNotice? AssignedType { get; private set; }
     public UntypedItems? Untyped { get; private set; }
 
@@ -34,9 +46,9 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
         {
             AssignedType = await ReadAssignmentAsync(id, added, cancellationToken);
         }
-        if (Request.Headers.ContainsKey(RegionHeader))
+        if (Request.Headers.ContainsKey(RegionHeader) || submitted is not null || tooLarge)
         {
-            // A background read must not consume a native paid confirmation or rewrite its cookie.
+            // Widget reads and intake receipts must not consume a native paid confirmation.
             await LoadHomeAsync(cancellationToken, month, submitted, tooLarge);
             return;
         }
@@ -119,14 +131,14 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
             }
 
             var savedNote = await sources.SaveAsync(null, null, note, intake, cancellationToken);
-            return await ExtractAsync(savedNote, Encoding.UTF8.GetBytes(note), "text/plain", cancellationToken);
+            return await ExtractAsync(savedNote, Encoding.UTF8.GetBytes(note), "text/plain", lifetime.ApplicationStopping);
         }
 
         if (file is null)
         {
             return await RejectAsync(new("Nie ma czego dodać",
                 "Notatka jest pusta i nie wybrano pliku. Wpisz, co i kiedy się odbędzie, albo wybierz plik.",
-                "M4 20h4L19 9l-4-4L4 16zM12.5 7.5l4 4", ReturnToForm: true), cancellationToken);
+                "M4 20h4L19 9l-4-4L4 16zM12.5 7.5l4 4"), cancellationToken);
         }
         if (file.Length == 0 || file.Length > DocumentFormat.MaxBytes)
         {
@@ -143,7 +155,7 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
         }
 
         var source = await sources.SaveAsync(bytes, mediaType, null, intake, cancellationToken);
-        return await ExtractAsync(source, bytes, mediaType, cancellationToken);
+        return await ExtractAsync(source, bytes, mediaType, lifetime.ApplicationStopping);
     }
 
     public async Task<IActionResult> OnPostPaidAsync(Guid id, CancellationToken cancellationToken)
@@ -185,6 +197,10 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
     private async Task<IActionResult> RejectAsync(Problem problem, CancellationToken cancellationToken)
     {
         Notice = problem;
+        if (IsIntakeRegionRequest)
+        {
+            return Partial("_IntakeFeedback", this);
+        }
         await LoadHomeAsync(cancellationToken);
         return Page();
     }
@@ -193,21 +209,42 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
     {
         var result = await extractor.ExtractAsync(bytes, mediaType, HomeCalendar.WarsawDay(source.IntakeAt),
             await types.LoadCatalogAsync(cancellationToken), cancellationToken);
-        source.Status = result.Status;
-        if (result.Item is { } item)
+        await using (var transaction = await database.Database.BeginTransactionAsync(cancellationToken))
         {
-            database.Items.Add(ItemFacts.From(source.Id, item));
-            if (item.TypeSuggestion is { } suggestion)
+            // Claim the still-existing source before inserting facts. This row lock also orders a concurrent deletion.
+            var updated = await database.Sources.Where(row => row.Id == source.Id)
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, result.Status), cancellationToken);
+            if (updated == 0)
             {
-                database.TypeSuggestions.Add(new(source.Id, suggestion.Name, suggestion.Description));
+                return IsIntakeRegionRequest ? Partial("_IntakeFeedback", this) : RedirectToPage();
             }
-            database.Events.AddRange(item.Events.Select(fact => new CalendarEvent(Guid.NewGuid(), source.Id,
-                fact.Label, fact.Date, fact.Time, fact.DateReason)));
-            database.Payments.AddRange(item.Payments.Select(fact => new Payment(Guid.NewGuid(), source.Id,
-                fact.Label, fact.Date, fact.DateReason, fact.Amount, fact.Currency, fact.AmountReason)));
+            if (result.Item is { } item)
+            {
+                database.Items.Add(ItemFacts.From(source.Id, item));
+                if (item.TypeSuggestion is { } suggestion)
+                {
+                    database.TypeSuggestions.Add(new(source.Id, suggestion.Name, suggestion.Description));
+                }
+                database.Events.AddRange(item.Events.Select(fact => new CalendarEvent(Guid.NewGuid(), source.Id,
+                    fact.Label, fact.Date, fact.Time, fact.DateReason)));
+                database.Payments.AddRange(item.Payments.Select(fact => new Payment(Guid.NewGuid(), source.Id,
+                    fact.Label, fact.Date, fact.DateReason, fact.Amount, fact.Currency, fact.AmountReason)));
+            }
+            await database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
-        await database.SaveChangesAsync(cancellationToken);
-        return RedirectToPage(new { submitted = source.Id });
+        if (!IsIntakeRegionRequest)
+        {
+            return RedirectToPage(pageName: "/Index", pageHandler: null, routeValues: new { submitted = source.Id }, fragment: "intake-feedback");
+        }
+        if (!HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            await LoadIntakeNoticeAsync(source.Id, cancellationToken);
+            RefreshCalendar = SavedItem is { EventCount: > 0 };
+            RefreshPayments = SubmittedSource is not null && result.Item?.Payments.Any(payment => payment.Date is not null) == true;
+            RefreshUntyped = SavedItem is { Item.TypeName: null, Item.TypeRejection: null };
+        }
+        return Partial("_IntakeFeedback", this);
     }
 
     private async Task<UntypedItems> LoadUntypedAsync(CancellationToken cancellationToken, Guid? submitted = null, RefusedType? refused = null)
@@ -254,40 +291,62 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
         EventView? justAdded = null;
         if (tooLarge)
         {
-            Notice = Unreadable("Plik przekracza 10 MiB.");
+            Notice = OversizedIntakeProblem;
         }
         else if (submitted is { } id)
         {
-            var source = await database.Sources.Where(item => item.Id == id)
-                .Select(item => new { item.Status, item.MediaType, item.Note }).SingleOrDefaultAsync(cancellationToken);
-            if (source is { Status: SourceStatus.Succeeded or SourceStatus.Uncertain })
+            var status = await LoadIntakeNoticeAsync(id, cancellationToken);
+            if (status == SourceStatus.Succeeded || SavedItem is not null)
             {
-                SavedItem = await database.Items.Where(item => item.SourceId == id)
-                    .Select(item => new SavedItemNotice(item, source.Status == SourceStatus.Uncertain,
-                        database.Events.Count(e => e.SourceId == id && e.Date != null),
-                        database.Payments.Count(p => p.SourceId == id && p.Date != null && p.Amount != null)))
-                    .SingleOrDefaultAsync(cancellationToken);
-                if (source.Status == SourceStatus.Succeeded || SavedItem is not null)
+                var region = Request.Headers[RegionHeader];
+                if (region == "calendar" || region == "month")
+                {
+                    var view = new HomeCalendar(today, month, items, null);
+                    month = HomeCalendar.MonthQuery(view.Month);
+                    justAdded = view.WeekEvents.FirstOrDefault(item => item.SourceId == id)
+                        ?? view.MonthEvents.FirstOrDefault(item => item.SourceId == id);
+                }
+                else
                 {
                     justAdded = items.FirstOrDefault(item => item.SourceId == id && item.Date >= today)
                         ?? items.FirstOrDefault(item => item.SourceId == id);
                 }
             }
-            if (SavedItem is { IsUncertain: true, EventCount: 0, PaymentCount: 0 })
-            {
-                // Nothing confirmed was added, so a note can be completed and sent again without duplicates.
-                NoteText = source?.Note;
-            }
-            else if (SavedItem is null && source is not null && source.Status != SourceStatus.Succeeded)
-            {
-                NoteText = source.Note;
-                if (ForExtraction(source.Status, id, source.MediaType) is { } problem)
-                {
-                    Notice = problem with { IsNote = source.Note is not null };
-                }
-            }
         }
         Calendar = new HomeCalendar(today, month, items, justAdded);
+    }
+
+    private async Task<SourceStatus?> LoadIntakeNoticeAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var source = await database.Sources.Where(item => item.Id == id)
+            .Select(item => new { item.Status, item.MediaType, item.Note }).SingleOrDefaultAsync(cancellationToken);
+        if (source is null)
+        {
+            return null;
+        }
+        SubmittedSource = id;
+        if (source.Status is SourceStatus.Succeeded or SourceStatus.Uncertain)
+        {
+            SavedItem = await database.Items.Where(item => item.SourceId == id)
+                .Select(item => new SavedItemNotice(item, source.Status == SourceStatus.Uncertain,
+                    database.Events.Count(e => e.SourceId == id && e.Date != null),
+                    database.Payments.Count(p => p.SourceId == id && p.Date != null && p.Amount != null)))
+                .SingleOrDefaultAsync(cancellationToken);
+        }
+        if (SavedItem is { IsUncertain: true, EventCount: 0, PaymentCount: 0 })
+        {
+            // Nothing confirmed was added, so a note can be completed and sent again without duplicates.
+            NoteText = source.Note;
+        }
+        else if (SavedItem is null && source.Status != SourceStatus.Succeeded)
+        {
+            NoteText = source.Note;
+            if (ForExtraction(source.Status, id, source.MediaType) is { } problem)
+            {
+                Notice = problem with { IsNote = source.Note is not null };
+            }
+        }
+        return source.Status;
     }
 
     private static Problem Unreadable(string? detail) => new("Nie można odczytać pliku",
@@ -338,7 +397,7 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
     };
 }
 
-public sealed record Problem(string Title, string Body, string Path, Guid? SourceId = null, string? Detail = null, bool ReturnToForm = false, bool IsNote = false);
+public sealed record Problem(string Title, string Body, string Path, Guid? SourceId = null, string? Detail = null, bool IsNote = false, bool CheckSavedItems = false);
 
 public sealed record UpcomingPayments(DateOnly Today, IReadOnlyList<UpcomingPayment> Items, PaidConfirmation? JustPaid = null, bool AnnounceConfirmation = true);
 
