@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using Household.Web.Data;
@@ -261,6 +262,200 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         Assert.Contains("Obcy przeglad", week, StringComparison.Ordinal);
         Assert.DoesNotContain("Nowe", week, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task EveryDayOfTheMonthSelectsItselfAndEventDaysKeepTheirMarkers()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var host = CreateHost(December29InWarsaw, new InventedEvent("Kontrola pieca", new DateOnly(2026, 12, 29), null), new InventedEvent("Pranie dywanu", new DateOnly(2026, 12, 3), null));
+        using var client = host.CreateClient();
+        var empty = Section(await OpenHomeAsync(client, "/?month=2027-02", ct), "month-label");
+        Assert.Equal(Enumerable.Range(1, 28).Select(day => $"/?month=2027-02&day=2027-02-{day:00}#month"), DayCells(empty).Select(cell => cell.Href));
+        Assert.DoesNotContain("pokaż wydarzenia", empty, StringComparison.Ordinal);
+        Assert.DoesNotContain("has-events", empty, StringComparison.Ordinal);
+        await AddSourceAsync(client, ct);
+        await AddSourceAsync(client, ct);
+
+        var month = Section(await OpenHomeAsync(client, "/?month=2026-12&day=2026-12-29", ct), "month-label");
+
+        var days = DayCells(month);
+        Assert.Equal(Enumerable.Range(1, 31).Select(day => $"/?month=2026-12&day=2026-12-{day:00}#month"), days.Select(cell => cell.Href));
+        Assert.Equal(4, Regex.Count(month, "<td[^>]*>\\s*</td>", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.Equal("3 grudnia, pokaż wydarzenia", days[2].Name);
+        Assert.Equal("4 grudnia", days[3].Name);
+        Assert.Equal("29 grudnia, dzisiaj, wybrany, pokaż wydarzenia", days[28].Name);
+        Assert.Equal([3, 29], days.Where(cell => cell.Classes.Contains("has-events", StringComparison.Ordinal)).Select(cell => cell.Day));
+        Assert.Equal([29], days.Where(cell => cell.Classes.Contains("selected", StringComparison.Ordinal)).Select(cell => cell.Day));
+        Assert.Single(Regex.Matches(month, "aria-current=\"date\"", RegexOptions.None, TimeSpan.FromSeconds(1)));
+    }
+
+    [Theory]
+    [InlineData("2026-12-20", new[] { "Kontrola pieca", "Odbior okien" })]
+    [InlineData("2026-12-29", new[] { "Kontrola pieca", "Odbior okien" })]
+    [InlineData("2026-12-03", new[] { "Pranie dywanu", "Kontrola pieca", "Odbior okien" })]
+    [InlineData("2026-12-30", new[] { "Odbior okien" })]
+    public async Task MonthListStartsAtTheSelectedDayAndEndsWithTheMonth(string day, string[] expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var host = await CreateBusyDecemberAsync(ct);
+        using var client = host.CreateClient();
+        var plain = await OpenHomeAsync(client, "/", ct);
+
+        var home = await OpenHomeAsync(client, $"/?month=2026-12&day={day}", ct);
+
+        Assert.Equal(expected, Titles(home));
+        Assert.Equal([day], SelectedDays(home));
+        Assert.Equal(Section(plain, "week-label"), Section(home, "week-label"));
+    }
+
+    [Fact]
+    public async Task SelectedDayWithNothingAfterItSaysSoAndKeepsEarlierMarkers()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var host = await CreateBusyDecemberAsync(ct);
+        using var client = host.CreateClient();
+
+        var home = await OpenHomeAsync(client, "/?month=2026-12&day=2026-12-31", ct);
+        Assert.Empty(Titles(home));
+        var month = Section(home, "month-label");
+        Assert.Contains("Od tego dnia do końca miesiąca nie ma wydarzeń.", month, StringComparison.Ordinal);
+        Assert.DoesNotContain("W wybranym miesiącu nie ma wydarzeń.", month, StringComparison.Ordinal);
+        Assert.Equal([3, 29, 30], DayCells(month).Where(cell => cell.Name.EndsWith(", pokaż wydarzenia", StringComparison.Ordinal)).Select(cell => cell.Day));
+
+        var empty = Section(await OpenHomeAsync(client, "/?month=2026-11&day=2026-11-10", ct), "month-label");
+        Assert.Contains("W wybranym miesiącu nie ma wydarzeń.", empty, StringComparison.Ordinal);
+        Assert.DoesNotContain("Od tego dnia", empty, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ArrowsKeepTheSelectedDayWhileAnotherMonthIsListedWhole()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var host = await CreateBusyDecemberAsync(ct);
+        using var client = host.CreateClient();
+        var december = await OpenHomeAsync(client, "/?month=2026-12&day=2026-12-29", ct);
+
+        var next = MonthLink(december, "Następny miesiąc: styczeń 2027");
+        Assert.Equal("/?month=2027-01&day=2026-12-29", next);
+        var january = await OpenHomeAsync(client, next, ct);
+        AssertMonth(january, "styczeń", 2027);
+        Assert.Equal(["Zebranie szkolne", "Wizyta kominiarza"], Titles(january));
+        Assert.Empty(SelectedDays(january));
+
+        var back = await OpenHomeAsync(client, MonthLink(january, "Poprzedni miesiąc: grudzień 2026"), ct);
+        Assert.Equal(Section(december, "month-label"), Section(back, "month-label"));
+        Assert.Equal(["2026-12-29"], SelectedDays(back));
+    }
+
+    [Fact]
+    public async Task TodayLinkSelectsTheWarsawDateWhenUtcIsStillInThePreviousYear()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var host = CreateHost(new DateTimeOffset(2026, 12, 31, 23, 30, 0, TimeSpan.Zero), new InventedEvent("Spacer noworoczny", new DateOnly(2027, 1, 1), null));
+        using var client = host.CreateClient();
+        await AddSourceAsync(client, ct);
+
+        foreach (var path in new[] { "/", "/?month=2026-10&day=2026-10-05", "/?month=2027-01&day=2027-01-01" })
+        {
+            var home = await OpenHomeAsync(client, await TodayLinkAsync(path), ct);
+            AssertMonth(home, "styczeń", 2027);
+            Assert.Equal(["2027-01-01"], SelectedDays(home));
+            Assert.Equal(["Spacer noworoczny"], Titles(home));
+        }
+
+        async Task<string> TodayLinkAsync(string path) => Assert.Single(Regex.Matches(await OpenHomeAsync(client, path, ct),
+            "<a [^>]*href=\"([^\"]+)\"[^>]*><span>Dziś</span></a>", RegexOptions.None, TimeSpan.FromSeconds(1))).Groups[1].Value.Split('#')[0];
+    }
+
+    [Theory]
+    [InlineData("2026-02-30")]
+    [InlineData("abc")]
+    [InlineData("2026-12")]
+    [InlineData("29.12.2026")]
+    [InlineData("")]
+    public async Task InvalidDaySelectsNothingAndListsTheWholeMonth(string day)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var host = await CreateBusyDecemberAsync(ct);
+        using var client = host.CreateClient();
+
+        var home = await OpenHomeAsync(client, $"/?month=2026-12&day={day}", ct);
+
+        AssertMonth(home, "grudzień", 2026);
+        Assert.Empty(SelectedDays(home));
+        Assert.Equal(["Pranie dywanu", "Kontrola pieca", "Odbior okien"], Titles(home));
+    }
+
+    [Theory]
+    [InlineData("/?day=2027-01-10")]
+    [InlineData("/?month=2027-13&day=2027-01-10")]
+    public async Task ValidDayWithoutAValidMonthOpensItsOwnMonth(string path)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var host = await CreateBusyDecemberAsync(ct);
+        using var client = host.CreateClient();
+
+        var home = await OpenHomeAsync(client, path, ct);
+
+        AssertMonth(home, "styczeń", 2027);
+        Assert.Equal(["2027-01-10"], SelectedDays(home));
+        Assert.Equal(["Wizyta kominiarza"], Titles(home));
+    }
+
+    [Theory]
+    [InlineData(20, true)]
+    [InlineData(10, false)]
+    public async Task CalendarRefreshKeepsTheSelectedDayAndMarksTheNewEventOnlyWhenItIsShown(int eventDay, bool isShown)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var host = CreateHost(December29InWarsaw, new InventedEvent("Nowe zebranie", new DateOnly(2026, 12, eventDay), null));
+        using var client = host.CreateClient();
+        var source = HomeClient.SourceId(await AddSourceAsync(client, ct));
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"/?month=2026-12&submitted={source:D}&day=2026-12-15", UriKind.Relative));
+        request.Headers.Add("X-Household-Region", "calendar");
+
+        using var response = await client.SendAsync(request, ct);
+        var home = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct));
+
+        AssertMonth(home, "grudzień", 2026);
+        Assert.Equal(["2026-12-15"], SelectedDays(home));
+        Assert.Equal(isShown ? ["Nowe zebranie"] : [], Titles(home));
+        Assert.Equal(isShown, home.Contains("id=\"event-new\"", StringComparison.Ordinal));
+    }
+
+    /// <summary>Events before, on and after 29 December 2026 and in January, each from its own source.</summary>
+    private async Task<IntakeHost> CreateBusyDecemberAsync(CancellationToken ct)
+    {
+        InventedEvent[] events =
+        [
+            new("Odbior okien", new DateOnly(2026, 12, 30), null),
+            new("Zebranie szkolne", new DateOnly(2027, 1, 5), null),
+            new("Pranie dywanu", new DateOnly(2026, 12, 3), null),
+            new("Wizyta kominiarza", new DateOnly(2027, 1, 15), null),
+            new("Kontrola pieca", new DateOnly(2026, 12, 29), null),
+        ];
+        var host = CreateHost(December29InWarsaw, events);
+        using var client = host.CreateClient();
+        for (var i = 0; i < events.Length; i++)
+        {
+            await AddSourceAsync(client, ct);
+        }
+        return host;
+    }
+
+    private static (int Day, string Href, string Name, string Classes)[] DayCells(string month) =>
+        [.. Regex.Matches(month, "<td[^>]*>\\s*<a([^>]*)>(\\d+)</a>\\s*</td>", RegexOptions.None, TimeSpan.FromSeconds(1)).Select(cell =>
+            (int.Parse(cell.Groups[2].Value, CultureInfo.InvariantCulture), Attribute(cell, "href"), Attribute(cell, "aria-label"), Attribute(cell, "class")))];
+
+    private static string Attribute(Match cell, string name) =>
+        Regex.Match(cell.Groups[1].Value, $" {name}=\"([^\"]*)\"", RegexOptions.None, TimeSpan.FromSeconds(1)).Groups[1].Value;
+
+    /// <summary>The ISO dates of the days announced as selected.</summary>
+    private static string[] SelectedDays(string home) => [.. DayCells(Section(home, "month-label"))
+        .Where(cell => cell.Name.Contains(", wybrany", StringComparison.Ordinal)).Select(cell => cell.Href.Split("day=")[1].Split('#')[0])];
+
+    private static string[] Titles(string home) => [.. Regex.Matches(Section(home, "month-label"), "<h3>([^<]*)</h3>",
+        RegexOptions.None, TimeSpan.FromSeconds(1)).Select(title => title.Groups[1].Value)];
 
     private static string NoticeLink(string html) =>
         Assert.Single(Regex.Matches(html, "<a href=\"([^\"]+)\"[^>]*>Przejdź do wydarzenia</a>", RegexOptions.None, TimeSpan.FromSeconds(1))).Groups[1].Value;

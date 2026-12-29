@@ -47,6 +47,18 @@ button.pay-button[aria-busy="true"]::before { left: calc(50% - var(--space-xl) -
   animation: busy-in 1ms linear 200ms both;
 }
 
+/* A picked day keeps its look; an open ring turns where the selection ring will be. */
+.days a[aria-busy="true"] { cursor: progress; }
+.days a[aria-busy="true"]::before {
+  content: "";
+  position: absolute;
+  inset: var(--space-xs);
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-pill);
+  animation: busy-in 1ms linear 200ms both, busy-turn 800ms linear 200ms infinite;
+}
+
 @keyframes busy-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes busy-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes busy-turn { to { transform: rotate(1turn); } }
@@ -54,6 +66,7 @@ button.pay-button[aria-busy="true"]::before { left: calc(50% - var(--space-xl) -
   :is(.month-nav a, .pay-button, .undo-button, .undo)[aria-busy="true"]::before {
     animation: busy-in 1ms linear 200ms both;
   }
+  .days a[aria-busy="true"]::before { animation: busy-in 1ms linear 200ms both; }
 }
 
 /* 2. Failed. Always directly below the control that failed, so the control never moves. */

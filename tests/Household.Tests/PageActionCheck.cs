@@ -496,8 +496,8 @@ internal static class PageActionCheck
             "document.querySelector('#month-label')?.textContent.trim() === 'styczeń 2027'");
         await TimeAsync(page, timings, "Home: previous month", () => page.Locator("[data-direction=previous]").ClickAsync(),
             "document.querySelector('#month-label')?.textContent.trim() === 'grudzień 2026'");
-        await TimeAsync(page, timings, "Home: jump to a calendar day", () => page.Locator("#month .days a").First.ClickAsync(),
-            "document.querySelector('#month :target')");
+        await TimeAsync(page, timings, "Home: pick a calendar day", () => page.Locator("#month [data-day='2026-12-30']").ClickAsync(),
+            "document.querySelector('#month [data-day=\"2026-12-30\"].selected')");
         await TimeAsync(page, timings, "Home: jump to payments (Płatności)", () => Link(page, "Płatności").ClickAsync(),
             "document.querySelector('#payments:target')");
         await TimeAsync(page, timings, "Home: jump to intake (Dodaj)", () => Link(page, "Dodaj").ClickAsync(),
