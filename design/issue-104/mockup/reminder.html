@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Treść przypomnienia – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="sheet.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Przypomnienie</h1>
+      <p class="today">Jedno dziennie, o tym, co jutro</p>
+    </div>
+  </header>
+  <main class="preview">
+    <section class="lock" aria-labelledby="lock-label">
+      <h2 id="lock-label">Ekran blokady</h2>
+      <p class="clock">18:00</p>
+      <p class="lock-date">wtorek, 29 grudnia</p>
+      <div class="alert">
+        <img src="household-icon.svg" alt="">
+        <div>
+          <strong>Przegląd kotła</strong>
+          <p>30 grudnia 2026 · jeszcze 2 tego dnia</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card cases" aria-labelledby="cases-label">
+      <h2 class="card-title" id="cases-label">Co się pokaże, gdy…</h2>
+
+      <article class="case">
+        <h3>Jutro jest jedna rzecz</h3>
+        <p>Nazwa i data. Dotknięcie otwiera tę pozycję.</p>
+        <div class="alert">
+          <img src="household-icon.svg" alt="">
+          <div>
+            <strong>Składka za ubezpieczenie mieszkania i piwnicy</strong>
+            <p>30 grudnia 2026</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="case">
+        <h3>Jutro jest kilka rzeczy</h3>
+        <p>Pierwsza nazwa, data i liczba pozostałych. Dotknięcie otwiera Dzisiaj.</p>
+        <div class="alert">
+          <img src="household-icon.svg" alt="">
+          <div>
+            <strong>Przegląd kotła</strong>
+            <p>30 grudnia 2026 · jeszcze 2 tego dnia</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="case">
+        <h3>Nazwa wydarzenia ma cyfrę, walutę lub ponad 60 znaków</h3>
+        <p>Na przykład „Wizyta, gabinet 12”. Zamiast niej jest ogólne słowo.</p>
+        <div class="alert">
+          <img src="household-icon.svg" alt="">
+          <div>
+            <strong>Wydarzenie</strong>
+            <p>30 grudnia 2026</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="case">
+        <h3>To samo z nazwą płatności</h3>
+        <p>Na przykład „Rata 642,50 zł za polisę”. Kwota nigdy się nie pokaże.</p>
+        <div class="alert">
+          <img src="household-icon.svg" alt="">
+          <div>
+            <strong>Płatność</strong>
+            <p>30 grudnia 2026 · jeszcze 1 tego dnia</p>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+</div>
+</body>
+</html>
