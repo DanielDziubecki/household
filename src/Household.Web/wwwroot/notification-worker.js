@@ -1,7 +1,8 @@
-// Shows a shared event alert and opens the item it is about. It caches nothing and handles no requests.
+// Shows a shared event alert or a day-before reminder and opens its item, or Home when it is about several entries. It caches nothing and handles no requests.
 const itemPath = /^\/items\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-function itemAddress(value) {
+function targetAddress(value) {
+  if (value === '/') return `${self.location.origin}/`;
   try {
     const url = new URL(value, self.location.origin);
     return url.origin === self.location.origin && itemPath.test(url.pathname) ? url.origin + url.pathname : null;
@@ -24,6 +25,6 @@ self.addEventListener('push', event => {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const address = itemAddress(event.notification.data?.itemUrl);
+  const address = targetAddress(event.notification.data?.itemUrl);
   if (address) event.waitUntil(self.clients.openWindow(address));
 });

@@ -96,3 +96,89 @@
   .notify .button { width: calc(var(--space-date) * 2.5); }
   .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* The day-before reminder, only while notifications are on. */
+
+/* A hairline sets the dependent choice apart from the master switch above it. */
+.remind { grid-column: 1 / -1; padding-top: var(--space-l); border-top: 1px solid var(--color-tint); }
+
+/* The switch and its gap are as wide as the bell and its gap, so the label starts right below the state. */
+.remind-row {
+  position: relative;
+  display: flex;
+  gap: var(--space-s);
+  min-height: var(--space-touch);
+}
+.remind-row > div { min-width: 0; }
+.remind-row label {
+  display: block;
+  padding-top: var(--space-xs);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+/* The whole row is the target, not only the switch. */
+.remind-row label::after { content: ""; position: absolute; inset: 0; }
+.remind-row p { max-width: calc(var(--space-page) / 2); color: var(--color-ink-soft); font-size: var(--font-size-small); }
+.remind > .action-problem { margin-top: var(--space-m); }
+
+/* Off: an outlined track, the knob on the left. */
+.switch {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: calc(var(--space-touch) + var(--space-m));
+  height: var(--space-peek);
+  margin: 0;
+  border: 2px solid var(--color-ink-soft);
+  border-radius: var(--radius-pill);
+  background: var(--color-white);
+  color: var(--color-ink-soft);
+  cursor: pointer;
+  transition: background-color 150ms, border-color 150ms;
+}
+.switch::before {
+  content: "";
+  position: absolute;
+  top: var(--space-xs);
+  left: var(--space-xs);
+  width: calc(var(--space-l) - var(--space-xs));
+  height: calc(var(--space-l) - var(--space-xs));
+  border: 2px solid transparent;
+  border-radius: var(--radius-pill);
+  background-color: currentColor;
+  transition: translate 150ms;
+}
+
+/* On: filled like the bell above, the knob on the right with a check mark. */
+.switch:checked { border-color: var(--color-ink); background: var(--color-ink); color: var(--color-white); }
+.switch:checked::before { translate: calc(var(--space-peek) - var(--space-xs)) 0; }
+.switch:checked::after {
+  content: "";
+  position: absolute;
+  top: var(--space-s);
+  right: calc(var(--space-s) + var(--space-xs) - 1px);
+  width: calc(var(--space-s) - 2px);
+  height: calc(var(--space-s) + 2px);
+  border: solid var(--color-ink);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+/* Saving: the switch has already moved. After 200 ms its knob becomes the ring used by the app's buttons. */
+.switch[aria-busy="true"], .switch[aria-busy="true"] + div label { cursor: progress; }
+.switch[aria-busy="true"]::before { animation: switch-ring 1ms linear 200ms both, busy-turn 800ms linear 200ms infinite; }
+.switch[aria-busy="true"]::after { animation: busy-out 1ms linear 200ms both; }
+@keyframes switch-ring {
+  to { border-color: currentColor transparent currentColor currentColor; background-color: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch, .switch::before { transition: none; }
+  .switch[aria-busy="true"]::before { animation: switch-ring 1ms linear 200ms both; }
+}
+/* Windows high contrast removes the fills, so show the system's own check box there. */
+@media (forced-colors: active) {
+  .switch { -webkit-appearance: auto; appearance: auto; }
+  .switch::before, .switch::after { display: none; }
+}
