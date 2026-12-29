@@ -9,7 +9,7 @@
   </div>
   @if (Model.WeekEvents.FirstOrDefault() is { } lead)
   {
-      <div class="lead" id="@Model.RowAnchor(lead, isMonth: false)">
+      <div class="lead" data-event-source="@lead.SourceId" id="@Model.RowAnchor(lead, isMonth: false)">
         @if (Model.IsNew(lead))
         {
             <span class="new">Nowe</span>
@@ -39,7 +39,7 @@
   }
 </section>
 
-<section class="card month" id="month" aria-labelledby="month-label" data-month="@HomeCalendar.MonthQuery(Model.Month)" data-selected-day="@(Model.SelectedDay is { } selectedDay ? HomeCalendar.IsoDate(selectedDay) : null)">
+<section class="card month" id="month" aria-labelledby="month-label" data-month="@HomeCalendar.MonthQuery(Model.Month)" data-shown="@Model.Shown" data-selected-day="@(Model.SelectedDay is { } selectedDay ? HomeCalendar.IsoDate(selectedDay) : null)">
   <div class="month-head">
     <h2 id="month-label" tabindex="-1">@HomeCalendar.MonthName(Model.Month) <span>@Model.Month.Year</span></h2>
     <nav class="month-nav" aria-label="Zmiana miesiąca">
@@ -55,7 +55,7 @@
     </nav>
   </div>
   <table class="days">
-    <caption class="vh">Dni miesiąca. Wybierz dzień, aby zobaczyć wydarzenia od tego dnia do końca miesiąca.</caption>
+    <caption class="vh">Dni miesiąca. Wybierz dzień, aby zobaczyć wydarzenia od tego dnia.</caption>
     <thead><tr><th scope="col" aria-label="poniedziałek">pn</th><th scope="col" aria-label="wtorek">wt</th><th scope="col" aria-label="środa">śr</th><th scope="col" aria-label="czwartek">cz</th><th scope="col" aria-label="piątek">pt</th><th scope="col" aria-label="sobota">sb</th><th scope="col" aria-label="niedziela">nd</th></tr></thead>
     <tbody>
       @for (var start = 1 - Model.LeadingBlanks; start <= Model.DaysInMonth; start += 7)
@@ -94,17 +94,18 @@
   {
       <p class="key">Najbliższe 7 dni</p>
   }
+  <p class="from label">@Model.TimelineLabel</p>
   @if (Model.ListedEvents.Count > 0)
   {
-      <ul><partial name="_EventRows" model="(Model.ListedEvents.AsEnumerable(), Model, true)" /></ul>
-  }
-  else if (Model.MonthEvents.Count > 0)
-  {
-      <p class="none">Od tego dnia do końca miesiąca nie ma wydarzeń.</p>
+      <ul class="timeline"><partial name="_EventRows" model="(Model.ListedEvents.AsEnumerable(), Model, true)" /></ul>
+      @if (Model.MoreLink is { } more)
+      {
+          <a class="more" href="@more" data-region="month" data-more><span>Pokaż więcej<span class="vh"> wydarzeń</span></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg></a>
+      }
   }
   else
   {
-      <p class="none">W wybranym miesiącu nie ma wydarzeń.</p>
+      <p class="none">Od wybranego dnia nie ma wydarzeń.</p>
   }
 </section>
 </div>

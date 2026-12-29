@@ -203,3 +203,40 @@
   .month-head h2 { font-size: var(--font-size-display); }
   .month-head h2 span { display: inline; font-size: inherit; }
 }
+
+.from { margin-top: var(--space-m); padding-top: var(--space-l); border-top: 1px solid var(--color-tint); }
+.month .from + ul { margin-top: 0; border-top: 0; }
+.from + .none { margin-top: var(--space-xs); padding-top: 0; border-top: 0; }
+
+.row.lead { display: block; margin-top: 0; padding-top: var(--space-s); }
+.row.lead:not(:last-child) { padding-bottom: var(--space-m); }
+.row.lead h3 {
+  margin-bottom: var(--space-s);
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-tight);
+}
+.row.lead .when { margin-bottom: var(--space-xs); font-size: var(--font-size-body); }
+.month .row:focus-visible { border-radius: var(--space-xs); outline-offset: var(--space-s); }
+
+@media (min-width: 60rem) {
+  .row.lead h3 { font-size: var(--font-size-display); font-weight: var(--font-weight-medium); }
+  .row.lead.gone h3 { font-weight: var(--font-weight-regular); }
+  .row.lead .when { font-size: var(--font-size-title); }
+}
+
+.more {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  min-height: calc(var(--space-touch) + var(--space-s));
+  margin-top: var(--space-l);
+  padding: 0 var(--space-l);
+  border-radius: var(--radius-pill);
+  background: var(--color-white);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+.more .icon { width: var(--space-l); height: var(--space-l); }
+.more:hover { background: var(--color-ink); color: var(--color-white); }

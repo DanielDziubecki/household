@@ -87,6 +87,8 @@ internal static class BrowserReviewHost
     {
         public const string FirstNote = "Zaplanuj przegląd komina";
         public const string OutsideNote = "Zaplanuj wiosenną wycieczkę";
+        public const string PastNote = "Zapisz zeszłomiesięczne zebranie";
+        public const string EarlierPastNote = "Zapisz poranne warsztaty z listopada";
         public const string VisibleEventAndPaymentNote = "Zaplanuj przegląd roweru i zapisz opłatę za serwis";
         public const string PaymentOnlyNote = "Zapisz opłatę za naprawę lampy";
         public const string UncertainNote = "Może w sobotę spotkanie";
@@ -112,6 +114,12 @@ internal static class BrowserReviewHost
                     return new(SourceStatus.Succeeded, new ExtractedItem("Podróże", null, "Wiosenna wycieczka", null,
                         [], [], [], [new("Wiosenna wycieczka", intakeDay.AddDays(90), null, null)],
                         [new("Opłata za wycieczkę", intakeDay.AddDays(90), null, 25, "PLN", null)]));
+                case EarlierPastNote:
+                    return new(SourceStatus.Succeeded, new ExtractedItem("Szkoła", null, "Warsztaty jesienne", null,
+                        [], [], [], [.. Enumerable.Range(6, 12).Select(hour => new ExtractedDate($"Warsztat {hour:00}", new DateOnly(2026, 11, 18), new TimeOnly(hour, 0), null))], []));
+                case PastNote:
+                    return new(SourceStatus.Succeeded, new ExtractedItem("Szkoła", null, "Zebranie jesienne", null,
+                        [], [], [], [new("Zebranie jesienne", new DateOnly(2026, 11, 18), new TimeOnly(20, 0), null)], []));
                 case VisibleEventAndPaymentNote:
                     return new(SourceStatus.Succeeded, new ExtractedItem("Dom i naprawy", null, "Przegląd roweru", null,
                         [], [], [], [new("Przegląd roweru", intakeDay.AddDays(1), new TimeOnly(10, 0), null)],

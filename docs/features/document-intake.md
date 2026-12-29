@@ -7,7 +7,7 @@ Item detail shows saved rows, extracted facts and uncertainty reasons and lets D
 ## How to get there
 - `src/Household.Web/Pages/Index.cshtml(.cs)`: intake, notices, and the ordered calendar event/source read.
   `Note.cshtml(.cs)` shows saved notes without interpreting markup.
-- `src/Household.Web/Calendar/HomeCalendar.cs` and `Pages/_HomeCalendar.cshtml`: the Warsaw seven-day window and browsable month grid and list; `wwwroot/`: calendar styles, design tokens, and browser-local theme.
+- `src/Household.Web/Calendar/HomeCalendar.cs` and `Pages/_HomeCalendar.cshtml`: the Warsaw seven-day window, browsable month grid, and paged timeline from the selected day; `wwwroot/`: calendar styles, design tokens, and browser-local theme.
 - `src/Household.Web/Pages/_UpcomingPayments.cshtml` and `wwwroot/payments.css`: the payments card.
   `IndexModel` loads it for every Home render and handles `Cofnij` on Home.
   A native paid mark shows its confirmation once after the redirect; an in-place confirmation stays on the current document across month changes and unpaid-list refreshes.

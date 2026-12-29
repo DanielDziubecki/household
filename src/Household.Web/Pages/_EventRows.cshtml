@@ -6,16 +6,27 @@
 {
     var dayAnchor = Model.IsMonth && item.Date != previousDay ? $"day-{HomeCalendar.IsoDate(item.Date)}" : null;
     var isPast = Model.IsMonth && item.Date < Model.Calendar.Today;
+    var isLead = Model.IsMonth && previousDay is null;
     previousDay = item.Date;
-    <li class="@(isPast ? "row gone" : "row")" id="@Model.Calendar.RowAnchor(item, Model.IsMonth)">
-      <p class="day" id="@dayAnchor">@HomeCalendar.DayLabel(item.Date) @if (!Model.IsMonth && item.Date.Year != Model.Calendar.Today.Year) { <span>@item.Date.Year</span> }</p>
+    <li class="row@(isLead ? " lead" : "")@(isPast ? " gone" : "")" data-event-source="@item.SourceId" id="@Model.Calendar.RowAnchor(item, Model.IsMonth)">
+      @if (!isLead)
+      {
+          <p class="day" id="@dayAnchor">@HomeCalendar.DayLabel(item.Date) @if (item.Date.Year != Model.Calendar.Today.Year) { <span>@item.Date.Year</span> }</p>
+      }
       <div>
         @if (Model.Calendar.IsNew(item))
         {
             <span class="new">Nowe</span>
         }
         <h3>@item.Title</h3>
-        <p class="time"><time datetime="@HomeCalendar.DateTimeAttribute(item)">@HomeCalendar.Weekday(item), @HomeCalendar.TimeLabel(item)</time></p>
+        @if (isLead)
+        {
+            <p class="when" id="@dayAnchor"><time datetime="@HomeCalendar.DateTimeAttribute(item)">@Model.Calendar.DateLabel(item) <span>@HomeCalendar.TimeLabel(item)</span></time></p>
+        }
+        else
+        {
+            <p class="time"><time datetime="@HomeCalendar.DateTimeAttribute(item)">@HomeCalendar.Weekday(item), @HomeCalendar.TimeLabel(item)</time></p>
+        }
         <partial name="_EventSource" model="item" />
       </div>
     </li>
