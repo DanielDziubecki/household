@@ -68,8 +68,8 @@ public static partial class HouseholdAuth
         services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
     }
 
-    /// <summary>Stops the app when sign-in is not configured. Names the settings, never their values.</summary>
-    public static void RequireSettings(IConfiguration configuration)
+    /// <summary>Names missing sign-in settings, never their values.</summary>
+    public static string? MissingSettingsMessage(IConfiguration configuration)
     {
         var missing = new List<string>();
         if (string.IsNullOrWhiteSpace(configuration[ClientIdKey]))
@@ -84,10 +84,7 @@ public static partial class HouseholdAuth
         {
             missing.Add($"{AllowedEmailsKey} (HOUSEHOLD_AUTH_ALLOWED_EMAILS in .env)");
         }
-        if (missing.Count > 0)
-        {
-            throw new InvalidOperationException($"Household cannot start without sign-in. Missing or empty settings: {string.Join(", ", missing)}.");
-        }
+        return missing.Count == 0 ? null : $"Household cannot start without sign-in. Missing or empty settings: {string.Join(", ", missing)}.";
     }
 
     public static void MapSignOut(this IEndpointRouteBuilder endpoints) =>

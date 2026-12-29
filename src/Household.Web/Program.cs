@@ -2,66 +2,137 @@ using Household.Web.Auth;
 using Household.Web.Data;
 using Household.Web.Extraction;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using OpenTelemetry.Trace;
 
-var builder = WebApplication.CreateBuilder(args);
-if (builder.Configuration["urls"] is null)
+var migrateOnly = args is ["--migrate"];
+try
 {
-    builder.WebHost.UseUrls("http://127.0.0.1:8080");
+    return await RunAsync(args, migrateOnly);
+}
+catch (Exception exception) when (exception is not Microsoft.Extensions.Hosting.HostAbortedException)
+{
+    Console.Error.WriteLine(migrateOnly ? "Household database migration failed." : "Household startup failed.");
+    return 1;
 }
 
-// Do not log request data, database parameter values, or exception messages from these boundaries.
-builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.None);
-builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
-builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation());
-builder.Services.AddDbContext<HouseholdDbContext>((services, options) => options.UseNpgsql(
-    services.GetRequiredService<IConfiguration>().GetConnectionString("Household")));
-builder.Services.AddScoped<SourceStore>();
-builder.Services.AddScoped<ItemTypeStore>();
-builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddHouseholdAuth();
-builder.Services.AddRazorPages();
-builder.Services.AddScoped<IEventExtractor, OpenRouterEventExtractor>();
-builder.Services.AddHttpClient(OpenRouterEventExtractor.ClientName, client => client.Timeout = TimeSpan.FromSeconds(90))
-    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
-    .RemoveAllLoggers();
-
-var app = builder.Build();
-HouseholdAuth.RequireSettings(app.Configuration);
-app.UseExceptionHandler(new ExceptionHandlerOptions
+static async Task<int> RunAsync(string[] args, bool migrateOnly)
 {
-    SuppressDiagnosticsCallback = _ => true,
-    ExceptionHandler = context => context.Response.WriteAsync("Nie udało się wykonać operacji.", context.RequestAborted),
-});
-app.UseAuthentication();
-app.UseAuthorization();
-app.MapStaticAssets().AllowAnonymous();
-app.MapGet("/health", () => Results.Ok()).AllowAnonymous();
-app.MapSignOut();
-app.MapRazorPages();
-app.MapGet("/sources/{id:guid}", async (Guid id, SourceStore store, HttpContext context, CancellationToken cancellationToken) =>
-{
-    var source = await store.FindAsync(id, cancellationToken);
-    if (source is null)
+    var builder = WebApplication.CreateBuilder(migrateOnly ? [] : args);
+    if (migrateOnly)
     {
-        return Results.NotFound();
+        builder.Logging.ClearProviders();
+    }
+    if (builder.Configuration["urls"] is null)
+    {
+        builder.WebHost.UseUrls("http://127.0.0.1:8080");
     }
 
-    context.Response.Headers.XContentTypeOptions = "nosniff";
-    if (source.Bytes is not { } bytes)
+    // Do not log request data, database parameter values, or exception messages from these boundaries.
+    builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.None);
+    builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
+    builder.Logging.AddFilter("Microsoft.Extensions.Hosting", LogLevel.None);
+    builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing
+        .AddAspNetCoreInstrumentation(options =>
+        {
+            options.RecordException = false;
+            options.EnrichWithHttpResponse = (activity, _) =>
+            {
+                // Keep the route template, not submitted query keys or values or a request path.
+                activity.SetTag("url.query", null);
+                activity.SetTag("url.path", null);
+            };
+        })
+        .AddHttpClientInstrumentation(options => options.RecordException = false));
+    builder.Services.AddDbContext<HouseholdDbContext>((services, options) => options.UseNpgsql(
+        services.GetRequiredService<IConfiguration>().GetConnectionString("Household")));
+    builder.Services.AddScoped<SourceStore>();
+    builder.Services.AddScoped<ItemTypeStore>();
+    builder.Services.AddSingleton(TimeProvider.System);
+    builder.Services.AddHouseholdAuth();
+    builder.Services.AddRazorPages();
+    builder.Services.AddScoped<IEventExtractor, OpenRouterEventExtractor>();
+    builder.Services.AddHttpClient(OpenRouterEventExtractor.ClientName, client => client.Timeout = TimeSpan.FromSeconds(90))
+        .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+        .RemoveAllLoggers();
+
+    var app = builder.Build();
+    if (migrateOnly)
     {
-        return Results.Text(source.Note);
+        await using (app)
+        {
+            await MigrateAsync(app.Services);
+        }
+        return 0;
     }
 
-    var inline = source.MediaType is "application/pdf" or "image/png" or "image/jpeg" or "image/webp";
-    return Results.File(bytes, source.MediaType, inline ? null : "source", enableRangeProcessing: true);
-});
-await using (var scope = app.Services.CreateAsyncScope())
+    if (HouseholdAuth.MissingSettingsMessage(app.Configuration) is { } message)
+    {
+        Console.Error.WriteLine(message);
+        await app.DisposeAsync();
+        return 1;
+    }
+    if (app.Configuration.GetValue<bool>("Hosting:BehindHttpsProxy"))
+    {
+        // The Railway edge supplies the scheme; there is no fixed proxy IP. Do not trust forwarded hosts or clients.
+        var forwarding = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedProto, ForwardLimit = 1 };
+        forwarding.KnownProxies.Clear();
+        forwarding.KnownIPNetworks.Clear();
+        app.UseForwardedHeaders(forwarding);
+        app.UseCookiePolicy(new CookiePolicyOptions { Secure = CookieSecurePolicy.Always });
+    }
+
+    app.Use(async (context, next) =>
+    {
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+            return Task.CompletedTask;
+        });
+        await next(context);
+    });
+    app.UseExceptionHandler(new ExceptionHandlerOptions
+    {
+        SuppressDiagnosticsCallback = _ => true,
+        ExceptionHandler = context => context.Response.WriteAsync("Nie udało się wykonać operacji.", context.RequestAborted),
+    });
+    app.UseAuthentication();
+    app.UseAuthorization();
+    app.MapStaticAssets().AllowAnonymous();
+    app.MapGet("/health", () => Results.Text("OK")).AllowAnonymous();
+    app.MapSignOut();
+    app.MapRazorPages();
+    app.MapGet("/sources/{id:guid}", async (Guid id, SourceStore store, HttpContext context, CancellationToken cancellationToken) =>
+    {
+        var source = await store.FindAsync(id, cancellationToken);
+        if (source is null)
+        {
+            return Results.NotFound();
+        }
+
+        context.Response.Headers.XContentTypeOptions = "nosniff";
+        if (source.Bytes is not { } bytes)
+        {
+            return Results.Text(source.Note);
+        }
+
+        var inline = source.MediaType is "application/pdf" or "image/png" or "image/jpeg" or "image/webp";
+        return Results.File(bytes, source.MediaType, inline ? null : "source", enableRangeProcessing: true);
+    });
+    if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
+    {
+        await MigrateAsync(app.Services);
+    }
+
+    await app.RunAsync();
+    return 0;
+}
+
+static async Task MigrateAsync(IServiceProvider services)
 {
+    await using var scope = services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<HouseholdDbContext>().Database.MigrateAsync();
 }
-
-await app.RunAsync();
 
 public partial class Program;
