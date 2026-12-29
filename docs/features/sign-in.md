@@ -9,6 +9,8 @@ Sessions last 30 days, are extended by use and survive an app restart, but end o
 - `src/Household.Web/Pages/SignIn.cshtml(.cs)`: the public sign-in and refusal page.
   The sign-out form is in the header of `Index.cshtml`.
 - `src/Household.Web/Program.cs`: the endpoints that allow anonymous access.
+- `src/Household.Web/Mail/GmailProof.cs`: the optional Gmail consent, a separate Google client that never signs anyone in.
+  `MailboxConnections.cs` beside it stores mailbox credentials per owner, encrypted with their own key instead of the session key ring.
 - `HouseholdDbContext.DataProtectionKeys`: the key ring that keeps cookies readable after a restart.
 - `tests/Household.Tests/IntakeHost.cs`: the invented identity for tests and browser review; `realSignIn: true` keeps the app's own sign-in.
 

@@ -21,10 +21,13 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
 
         Assert.Equal(0, first.ExitCode);
         Assert.DoesNotContain("Now listening", first.Output, StringComparison.Ordinal);
-        Assert.Contains("sources", await TablesAsync(database));
+        var tables = await TablesAsync(database);
+        Assert.Contains("sources", tables);
+        Assert.Contains("mailbox_connections", tables);
         var history = await MigrationHistoryAsync(database);
         Assert.Contains(history, id => id.EndsWith("_PersistDataProtectionKeys", StringComparison.Ordinal));
         Assert.Contains(history, id => id.EndsWith("_AddSourceOwnership", StringComparison.Ordinal));
+        Assert.Single(history, id => id.EndsWith("_AddMailboxConnections", StringComparison.Ordinal));
 
         var second = await RunAppAsync(database, migrate: true);
 

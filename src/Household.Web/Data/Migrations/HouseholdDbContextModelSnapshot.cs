@@ -199,6 +199,62 @@ namespace Household.Web.Data.Migrations
                     b.ToTable("type_suggestions", (string)null);
                 });
 
+            modelBuilder.Entity("Household.Web.Mail.GmailProofCheck", b =>
+                {
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("LastFailedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LastReadAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("LastReadCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("NextCheckAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("ConnectionId");
+
+                    b.ToTable("gmail_proof_checks", (string)null);
+                });
+
+            modelBuilder.Entity("Household.Web.Mail.StoredMailboxConnection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("AccessLostAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ConnectedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Owner")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<byte[]>("ProtectedCredential")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Owner", "Purpose")
+                        .IsUnique();
+
+                    b.ToTable("mailbox_connections", (string)null);
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
                 {
                     b.Property<int>("Id")
@@ -250,6 +306,15 @@ namespace Household.Web.Data.Migrations
                     b.HasOne("Household.Web.Data.ItemFacts", null)
                         .WithOne()
                         .HasForeignKey("Household.Web.Data.StoredTypeSuggestion", "SourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Household.Web.Mail.GmailProofCheck", b =>
+                {
+                    b.HasOne("Household.Web.Mail.StoredMailboxConnection", null)
+                        .WithOne()
+                        .HasForeignKey("Household.Web.Mail.GmailProofCheck", "ConnectionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
