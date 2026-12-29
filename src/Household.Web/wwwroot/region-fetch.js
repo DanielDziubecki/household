@@ -22,7 +22,7 @@
         location.assign(signIn);
         return null;
       }
-      return { ok: response.ok, page: parser.parseFromString(await response.text(), 'text/html') };
+      return { ok: response.ok, redirected: response.redirected, url: response.url, page: parser.parseFromString(await response.text(), 'text/html') };
     } finally {
       clearTimeout(deadline);
       signal?.removeEventListener('abort', abort);
@@ -110,12 +110,12 @@
     try { sessionStorage.setItem(scrollKey(here), window.scrollY); } catch { /* Optional storage. */ }
   }
 
-  function showPosition(entry) {
+  function showPosition(entry, fallback = 0) {
     let top = null;
     try { top = sessionStorage.getItem(scrollKey(entry)); } catch { /* Optional storage. */ }
     const anchor = top === null && location.hash && byId(decodeURIComponent(location.hash.slice(1)));
     if (anchor) anchor.scrollIntoView({ behavior: 'instant' });
-    else window.scrollTo({ top: Number(top), behavior: 'instant' });
+    else window.scrollTo({ top: Number(top ?? fallback), behavior: 'instant' });
     settled = true;
   }
 
@@ -556,30 +556,44 @@
     byId('action-status').textContent = '';
   }
 
+  function swapPage(page, wanted) {
+    useStyles(wanted);
+    document.title = page.title;
+    document.body.replaceChildren(...page.body.childNodes);
+    bindPage();
+    document.dispatchEvent(new Event('household:page'));
+  }
+
+  // A live region announces only what changes after it is on the page.
+  function announce(message) {
+    const status = byId('action-status');
+    if (status && message) setTimeout(() => { status.textContent ||= message; }, 100);
+  }
+
   // Replaces the whole page. An `entry` means Back or Forward: the browser has already changed the URL.
-  async function showPage(url, { entry, savedList = null }) {
+  // `loaded` is a page that a submitted form has already brought; `scrollY` is where a new entry starts.
+  async function showPage(url, { entry, savedList = null, loaded: brought, scrollY, message }) {
     pageRequest?.abort();
     stopRegionRequests();
     const request = new AbortController();
     pageRequest = request;
     try {
-      const loaded = await load(url, 'page', { signal: request.signal });
+      const loaded = brought ?? await load(url, 'page', { signal: request.signal });
       if (!loaded || request.signal.aborted) return;
       const { page } = loaded;
       if (!page.body.hasAttribute('data-household-page')) throw new Error('Not a Household page');
       const wanted = await loadStyles(page);
       if (request.signal.aborted) return;
+      // A month or a search asked for while this page was loading belongs to the page being left.
+      stopRegionRequests();
       if (!entry) {
         rememberScroll();
         pushEntry(url, newId(), savedList);
       }
       shownVisit = here.visit;
-      useStyles(wanted);
-      document.title = page.title;
-      document.body.replaceChildren(...page.body.childNodes);
-      bindPage();
-      document.dispatchEvent(new Event('household:page'));
-      showPosition(here);
+      swapPage(page, wanted);
+      showPosition(here, scrollY);
+      announce(message);
     } catch {
       if (request.signal.aborted) return;
       if (entry) location.reload();
@@ -588,6 +602,68 @@
       if (pageRequest === request) pageRequest = null;
     }
   }
+
+  const pageActions = {
+    correct: { progress: 'Zapisuję poprawki…', done: () => 'Zapisano poprawki.' },
+    delete: { progress: 'Usuwam na zawsze…', done: form => `Usunięto: ${form.dataset.title}.` },
+  };
+
+  // Sends the form once. A redirect means it was done; any other Household page is the server's refusal, shown at the same URL.
+  async function submitPage(form, control) {
+    pageRequest?.abort();
+    const request = new AbortController();
+    pageRequest = request;
+    const action = pageActions[form.dataset.pageAction];
+    const status = byId('action-status');
+    const errorHost = form.closest('section') || form.querySelector('.save');
+    errorHost.querySelector('.action-problem')?.remove();
+    setBusy(control, true);
+    status.textContent = action.progress;
+    try {
+      const loaded = await load(form.action, 'page', { method: 'POST',
+        body: new URLSearchParams(new FormData(form, control)), signal: request.signal });
+      if (!loaded || request.signal.aborted) return;
+      const { page } = loaded;
+      if (!page.body.hasAttribute('data-household-page')) throw new Error('Not a Household page');
+      if (!loaded.redirected) {
+        const wanted = await loadStyles(page);
+        if (request.signal.aborted) return;
+        swapPage(page, wanted);
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        const heading = byId('notice-title') || document.querySelector('h1');
+        heading.tabIndex = -1;
+        focusNearby(heading);
+        return;
+      }
+      const arrived = new URL(loaded.url);
+      const message = action.done(form);
+      const { savedList } = here;
+      if (form.dataset.pageAction !== 'delete') {
+        await showPage(arrived, { loaded, savedList, message });
+      } else if (savedList) {
+        const list = new URL(savedList.url, location.origin);
+        await showPage(list, { loaded: list.href === arrived.href ? loaded : null, scrollY: savedList.scrollY, message });
+      } else {
+        await showPage(arrived, { loaded, message });
+      }
+    } catch {
+      if (request.signal.aborted) return;
+      showError(errorHost, null, 'Nie udało się potwierdzić zmiany',
+        'Spróbuj jeszcze raz albo odśwież stronę, aby zobaczyć aktualny stan.');
+    } finally {
+      status.textContent = '';
+      setBusy(control, false);
+      if (pageRequest === request) pageRequest = null;
+    }
+  }
+
+  document.addEventListener('submit', event => {
+    const form = event.target;
+    if (event.defaultPrevented || !form.matches('form[data-page-action]')) return;
+    event.preventDefault();
+    const control = event.submitter || form.querySelector('button[type="submit"]');
+    if (!control.hasAttribute('aria-busy')) void submitPage(form, control);
+  });
 
   const pagePath = /^\/(?:items(?:\/[^/]+(?:\/(?:edit|delete))?)?|notes\/[^/]+)?$/;
   const itemIdIn = url => url.pathname.match(/^\/items\/([^/]+)/)?.[1];
@@ -643,6 +719,6 @@
   history.replaceState(here, '');
   bindPage();
 
-  // For the delete confirmation: the Zapisane URL and scroll position its item was opened from, or null.
+  // The Zapisane URL and scroll position its item was opened from, or null.
   window.householdPages = { savedListReturn: () => here.savedList && { ...here.savedList } };
 })();

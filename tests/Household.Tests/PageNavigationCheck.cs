@@ -13,14 +13,14 @@ namespace Household.Tests;
 /// </summary>
 internal static class PageNavigationCheck
 {
-    private const int ItemCount = 300;
-    private const string FileTitle = "Polisa wymyślonego mieszkania";
-    private const string NoteTitle = "Przegląd wymyślonego roweru";
-    private const string School = "Szkoła i przedszkole";
+    internal const int ItemCount = 300;
+    internal const string FileTitle = "Polisa wymyślonego mieszkania";
+    internal const string NoteTitle = "Przegląd wymyślonego roweru";
+    internal const string School = "Szkoła i przedszkole";
 
     // A new document would lose this value.
-    private const string MarkDocument = "() => window.householdDocument = 'original'";
-    private const string IsSameDocument = "() => window.householdDocument === 'original'";
+    internal const string MarkDocument = "() => window.householdDocument = 'original'";
+    internal const string IsSameDocument = "() => window.householdDocument === 'original'";
 
     public static async Task RunAsync(IBrowser browser, TimeProvider clock)
     {
@@ -64,7 +64,12 @@ internal static class PageNavigationCheck
             await InNewContextAsync(browser, page => CheckReadingAcrossPagesAsync(page, home, extractor.File));
         }
 
-        Console.WriteLine($"Navigation timings, Chromium {browser.Version}, {ItemCount} items (the empty-list link: 0 items). Path, median, slowest, runs:");
+        PrintTimings($"Navigation timings, Chromium {browser.Version}, {ItemCount} items (the empty-list link: 0 items)", timings);
+    }
+
+    internal static void PrintTimings(string heading, List<(string Path, double Milliseconds)> timings)
+    {
+        Console.WriteLine($"{heading}. Path, median, slowest, runs:");
         foreach (var path in timings.GroupBy(timing => timing.Path))
         {
             var sorted = path.Select(timing => timing.Milliseconds).Order().ToArray();
@@ -72,7 +77,7 @@ internal static class PageNavigationCheck
         }
     }
 
-    private static async Task InNewContextAsync(IBrowser browser, Func<IPage, Task> check, bool scripts = true)
+    internal static async Task InNewContextAsync(IBrowser browser, Func<IPage, Task> check, bool scripts = true)
     {
         await using var context = await browser.NewContextAsync(new() { JavaScriptEnabled = scripts, ViewportSize = new() { Width = 375, Height = 800 } });
         var page = await context.NewPageAsync();
@@ -82,7 +87,7 @@ internal static class PageNavigationCheck
         Assert.Empty(errors);
     }
 
-    private static async Task SeedAsync(IntakeHost host, TimeProvider clock)
+    internal static async Task SeedAsync(IntakeHost host, TimeProvider clock)
     {
         using var scope = host.Services.CreateScope();
         var store = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
@@ -209,7 +214,7 @@ internal static class PageNavigationCheck
     private static ILocator WeekLink(IPage page, string label, string title) =>
         page.Locator(".week a").Filter(new() { HasText = $"{label}: {title}" });
 
-    private static string Title(string page) => $"{page} – Household";
+    internal static string Title(string page) => $"{page} – Household";
 
     /// <summary>The box, colors and type size of every element, to compare a swapped page with a full load.</summary>
     private static async Task<string> LookAsync(IPage page)
@@ -245,9 +250,9 @@ internal static class PageNavigationCheck
     }
 
     // Activates the control where it is: Playwright's own click would first scroll the page.
-    private static async Task ActivateAsync(ILocator control) => await control.EvaluateAsync("element => element.click()");
+    internal static async Task ActivateAsync(ILocator control) => await control.EvaluateAsync("element => element.click()");
 
-    private static async Task ScrollToAsync(IPage page, int top) => await page.EvaluateAsync("top => scrollTo({ top, behavior: 'instant' })", top);
+    internal static async Task ScrollToAsync(IPage page, int top) => await page.EvaluateAsync("top => scrollTo({ top, behavior: 'instant' })", top);
 
     private static async Task CheckHistoryAsync(IPage page, Uri home, List<(string, double)> timings)
     {

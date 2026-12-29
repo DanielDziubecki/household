@@ -38,6 +38,7 @@
     </div>
   </header>
   <main>
+    <p class="vh" role="status" id="action-status"></p>
     @if (Model.FormError is not null || Model.Errors.Count > 0)
     {
         <section class="notice problem" aria-labelledby="notice-title">
@@ -57,7 +58,7 @@
           </div>
         </section>
     }
-    <form class="edit" method="post" autocomplete="off">
+    <form class="edit" method="post" autocomplete="off" data-page-action="correct">
       <div class="@(Model.Item is null ? null : "home")">
         <div class="events">
           <section class="@(Model.Item is null ? "card lead manual" : "card lead")" aria-labelledby="edit-title">
@@ -197,7 +198,7 @@
           <p>Kalendarz i płatności zmienią się razem z danymi. Oryginał zostaje bez zmian.</p>
         </div>
         <div class="save-actions">
-          <button class="button button-main" type="submit">Zapisz poprawki</button>
+          <button class="button button-main" type="submit" data-busy="Zapisuję…"><span>Zapisz poprawki</span></button>
           <a class="cancel" href="@Model.DetailLink">Anuluj</a>
         </div>
       </div>

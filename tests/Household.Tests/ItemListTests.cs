@@ -92,6 +92,28 @@ public sealed class ItemListTests : IAsyncLifetime
         Assert.Contains("Typ odrzucony", untyped, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ATypeWithNoItemsLeftStaysSelectedWithTheSearchText(bool otherItemsRemain)
+    {
+        using var app = new IntakeHost(_postgres.ConnectionString);
+        using var client = app.CreateClient();
+        if (otherItemsRemain)
+        {
+            await SaveAsync(app, Intake, title: "Polisa roweru", type: "Ubezpieczenia");
+        }
+
+        var page = WebUtility.HtmlDecode(await ReadAsync(client, Query("rower", "Zdrowie")));
+
+        var selected = Assert.Single(Regex.Matches(page, "<option[^>]*selected[^>]*>([^<]*)</option>", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.Equal("Zdrowie", selected.Groups[1].Value);
+        Assert.Matches("<input[^>]* name=\"q\" value=\"rower\"", page);
+        Assert.Contains("Nic nie pasuje", page, StringComparison.Ordinal);
+        Assert.Contains("Znaleziono: 0", page, StringComparison.Ordinal);
+        Assert.Empty(ListedIds(page));
+    }
+
     [Fact]
     public async Task CombinesSearchAndTypeAndClearsBothWhenFollowingClearLink()
     {
