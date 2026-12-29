@@ -494,12 +494,14 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         return await browser.SendAsync(request);
     }
 
-    internal static IntakeHost CreateHost(string connectionString, AuthTests.FakeGoogle google) => new(connectionString, services =>
+    internal static IntakeHost CreateHost(string connectionString, AuthTests.FakeGoogle google, Action<IServiceCollection>? configure = null,
+        Dictionary<string, string?>? settings = null) => new(connectionString, services =>
     {
         services.Configure<GoogleOptions>(GoogleDefaults.AuthenticationScheme, options => options.BackchannelHttpHandler = google);
         services.AddSingleton<IEventExtractor, InventedExtractor>();
         services.AddSingleton<TimeProvider>(new FixedClock());
-    }, new Dictionary<string, string?> { ["Authentication:AllowedEmails"] = $"{SecondEmail},{IntakeHost.AllowedEmail}" }, realSignIn: true);
+        configure?.Invoke(services);
+    }, new Dictionary<string, string?>(settings ?? []) { ["Authentication:AllowedEmails"] = $"{SecondEmail},{IntakeHost.AllowedEmail}" }, realSignIn: true);
 
     internal static async Task SignInAsync(AuthTests.FakeGoogle google, AuthTests.Browser browser, string subject, string email)
     {

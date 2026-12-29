@@ -98,6 +98,7 @@ public sealed class StoredSource
     public DateTimeOffset IntakeAt { get; init; }
     public string OwnerKey { get; init; } = HouseholdDbContext.LegacyOwnerKey;
     public bool IsShared { get; init; }
+    public DateTimeOffset? SharedEventAlertClaimedAt { get; init; }
     public SourceStatus Status { get; internal set; }
     public string Link => $"/sources/{Id:D}";
 }

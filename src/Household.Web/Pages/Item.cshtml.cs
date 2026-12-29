@@ -1,13 +1,14 @@
 using System.Globalization;
 using Household.Web.Calendar;
 using Household.Web.Data;
+using Household.Web.Push;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
 namespace Household.Web.Pages;
 
-public sealed class ItemModel(HouseholdDbContext database, SourceStore sources, TimeProvider clock) : PageModel
+public sealed class ItemModel(HouseholdDbContext database, SourceStore sources, TimeProvider clock, SharedEventAlerts alerts) : PageModel
 {
     private const string JustSharedKey = "JustSharedItem";
     private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
@@ -98,6 +99,10 @@ public sealed class ItemModel(HouseholdDbContext database, SourceStore sources, 
         if (!await sources.SetSharedAsync(id, requested, cancellationToken))
         {
             return NotFound();
+        }
+        if (requested)
+        {
+            await alerts.TrySendAsync(id, HttpContext);
         }
         if (Request.Headers[IndexModel.RegionHeader] == "sharing")
         {
