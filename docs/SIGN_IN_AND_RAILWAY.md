@@ -30,11 +30,16 @@ Before that move, also rehearse a restore with [the restore checklist](RAILWAY_R
    | `Authentication__LegacyOwnerEmail` | The same owner's Google email address, which must stay on the allowlist. |
    | `OpenRouter__ApiKey` | Your app-only OpenRouter key, never the factory key. |
 
+   Bootstrap also generates a matching Web Push key pair (`Push__PublicKey` and `Push__PrivateKey`) if neither is set and stores it on `app` without displaying it.
+   Run bootstrap again in the linked project to add these keys to an existing deployment.
+   If only one key is set, bootstrap stops before deployment; remove the remaining key in Railway and rerun bootstrap to generate a matching pair.
+   Keep an existing pair: replacing it requires browsers to subscribe again.
+   The infrastructure sets the Web Push contact (`Push__Subject`) to the app's public HTTPS address.
    The infrastructure sets `ConnectionStrings__Household` from private `postgres` references, `PORT=8080`, `ASPNETCORE_URLS`, `AllowedHosts`, `Database__MigrateOnStartup=false` and `Hosting__BehindHttpsProxy=true`.
    `AllowedHosts` includes the generated app domain and `healthcheck.railway.app`; do not use a wildcard.
    The plain image service has no public TCP proxy; as a safeguard, the script still checks and removes any it finds before it deploys the app.
    Do not add a public domain or TCP proxy to `postgres`, and do not copy any of its credential values into the app variables.
-5. Once all five values are in Railway, read the plan the script shows (Railway redacts variable values in it) and confirm the deployment at the final prompt.
+5. Once the sign-in settings, OpenRouter key and Web Push pair are in Railway, read the plan the script shows (Railway redacts variable values in it) and confirm the deployment at the final prompt.
    Once `app` is connected to GitHub, turn off its automatic GitHub deploys in Railway so only intentional deploys and the factory's post-merge deploy run.
    Create a Railway project token scoped to `production` and enter it in the factory's secret store, not in this checkout.
    Configure the factory's `products/household/deploy.yml` to deploy only `app` from the merged commit, and to run the argument list `["scripts/smoke.sh"]` with `E2E_BASE_URL` set to the HTTPS app address.
@@ -99,6 +104,17 @@ Without all four `GmailProof__` variables the proof has no card, no endpoints an
 - In the browser's network view, check the Google redirect URI is HTTPS, and the session, correlation, antiforgery and payment confirmation cookies carry `Secure`.
 - Check that `X-Robots-Tag: noindex, nofollow` appears on pages, redirects and static files, and on an invented source link.
 - Redeploy and reopen Home in the same browser without signing in again.
+
+### Check shared-calendar notifications on devices
+
+1. With the push keys deployed, use two approved accounts and invented data only.
+   On the receiving account, turn on notifications on Android, on a desktop browser, and on an iPhone or iPad with iOS/iPadOS 16.4 or newer after adding Household to the home screen and opening it from that icon.
+2. In the sending account, save a new private item with a dated event such as `Dentysta Oli` on 19 January 2027 at 17:00, then share it.
+   Check that each enabled browser gets one alert, the sender gets none, and the locked screens (or the desktop notification area) show `Dentysta Oli` and `19 stycznia 2027` without the time, sender, payment or other details.
+   Change the date and share the item again; check that neither action sends another alert.
+3. Tap an alert while signed in and verify it opens that item directly.
+   For the signed-out check, create a fresh invented alert, sign out on the receiving device without turning off notifications, then tap it and verify Google sign-in returns to that item.
+4. Turn off notifications on a receiving device and share a fresh dated item; verify that this device stays silent and any other still-enabled receiving devices get one alert each.
 
 ### Check that a failed migration leaves the old app serving
 

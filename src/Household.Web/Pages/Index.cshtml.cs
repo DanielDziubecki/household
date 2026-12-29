@@ -3,6 +3,7 @@ using Household.Web.Calendar;
 using Household.Web.Data;
 using Household.Web.Extraction;
 using Household.Web.Mail;
+using Household.Web.Push;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,7 @@ namespace Household.Web.Pages;
 
 public sealed partial class IndexModel(HouseholdDbContext database, SourceStore sources, ItemTypeStore types, IEventExtractor extractor,
     TimeProvider clock, IHostApplicationLifetime lifetime, GmailProofSettings gmailProofSettings, GmailProofChecks gmailProofChecks,
-    ILogger<IndexModel> logger) : PageModel
+    SharedEventAlerts alerts, ILogger<IndexModel> logger) : PageModel
 {
     private const string JustPaidKey = "JustPaidPayment";
     internal const string RegionHeader = "X-Household-Region";
@@ -251,6 +252,10 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
             }
             await database.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+        }
+        if (result.Item?.Events.Any(row => row.Date != null) == true)
+        {
+            await alerts.TrySendAsync(source.Id, HttpContext);
         }
         if (!IsIntakeRegionRequest)
         {

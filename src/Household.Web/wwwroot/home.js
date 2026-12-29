@@ -206,11 +206,11 @@ function setUpNotifications() {
       location.assign(response.url);
       return new Promise(() => {});
     }
-    if (!response.ok) throw new Error('Subscription request failed');
+    if (!response.ok) throw Object.assign(new Error('Subscription request failed'), { status: response.status });
     return (await response.json()).registered;
   }
 
-  // Reads only: nothing here may ask for permission.
+  // Restores the card state without asking for permission.
   async function read() {
     const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     if (isAppleMobile && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches) return 'install';
@@ -252,9 +252,14 @@ function setUpNotifications() {
     regions?.setBusy(button, true);
     try {
       show(await action());
-    } catch {
+    } catch (error) {
       show(stateOnFailure);
-      regions.showError(card, null, problem, detail);
+      if (action === enable && error?.status === 409) {
+        regions.showError(card, null, 'W tej przeglądarce powiadomienia ma już inna osoba',
+          'Najpierw musi się tu zalogować i wyłączyć swoje. Potem włączysz własne.');
+      } else {
+        regions.showError(card, null, problem, detail);
+      }
     } finally {
       pending = false;
       regions?.setBusy(button, false);

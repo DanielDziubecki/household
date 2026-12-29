@@ -33,6 +33,7 @@ export default defineRailway(() => {
       Database__MigrateOnStartup: "false",
       Hosting__BehindHttpsProxy: "true",
       AllowedHosts: "${{RAILWAY_PUBLIC_DOMAIN}};healthcheck.railway.app",
+      Push__Subject: "https://${{RAILWAY_PUBLIC_DOMAIN}}",
       ConnectionStrings__Household:
         `Host=${postgres.env.RAILWAY_PRIVATE_DOMAIN};Port=5432;Database=${postgres.env.POSTGRES_DB};` +
         `Username=${postgres.env.POSTGRES_USER};Password=${postgres.env.POSTGRES_PASSWORD}`,
@@ -41,7 +42,7 @@ export default defineRailway(() => {
 
   return project("household", {
     environments: ["production"],
-    variables: { managed: true, ignore: ["RAILWAY_*", "app/Authentication__*", "app/OpenRouter__*", "app/GmailProof__*"] },
+    variables: { managed: true, ignore: ["RAILWAY_*", "app/Authentication__*", "app/OpenRouter__*", "app/GmailProof__*", "app/Push__PublicKey", "app/Push__PrivateKey"] },
     resources: [data, postgres, app],
   });
 });

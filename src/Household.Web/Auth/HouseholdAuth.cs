@@ -115,13 +115,14 @@ public static partial class HouseholdAuth
     [LoggerMessage(LogLevel.Warning, "Google sign-in failed: {FailureType}.")]
     private static partial void LogSignInFailed(ILogger logger, string? failureType);
 
-    private static string[] AllowedEmails(IConfiguration configuration) =>
+    internal static string[] AllowedEmails(IConfiguration configuration) =>
         [.. (configuration[AllowedEmailsKey] ?? "").Split(',', StringSplitOptions.TrimEntries).Where(email => email.Contains('@'))];
 
     internal static VerifiedAccount? RequestAccount(HttpContext? context) =>
         context?.User.Identity?.IsAuthenticated == true && IsAllowed(context, context.User)
             && context.User.FindFirstValue(ClaimTypes.NameIdentifier) is { Length: > 0 } subject
-            ? new($"google:{subject}", string.Equals(context.User.FindFirstValue(ClaimTypes.Email),
+            && context.User.FindFirstValue(ClaimTypes.Email) is { } email
+            ? new($"google:{subject}", email.ToLowerInvariant(), string.Equals(email,
                 context.RequestServices.GetRequiredService<IConfiguration>()[LegacyOwnerEmailKey]?.Trim(), StringComparison.OrdinalIgnoreCase))
             : null;
 
@@ -162,11 +163,19 @@ public static partial class HouseholdAuth
         }
     }
 
+    internal static string? ItemDestination(string? path) =>
+        path is { Length: 43 } && path.StartsWith("/items/", StringComparison.Ordinal)
+            && Guid.TryParseExact(path.AsSpan(7), "D", out var id) ? $"/items/{id:D}" : null;
+
     private static Task RedirectToSignIn(RedirectContext<CookieAuthenticationOptions> context)
     {
-        context.Response.Redirect(SignInPath);
+        var destination = HttpMethods.IsGet(context.Request.Method) ? ItemDestination(context.Request.Path.Value) : null;
+        context.Response.Redirect(destination is null ? SignInPath : $"{SignInPath}{QueryString.Create("destination", destination)}");
         return Task.CompletedTask;
     }
 }
 
-internal sealed record VerifiedAccount(string Key, bool IsOwner);
+internal sealed record VerifiedAccount(string Key, string Email, bool IsOwner)
+{
+    public override string ToString() => nameof(VerifiedAccount);
+}

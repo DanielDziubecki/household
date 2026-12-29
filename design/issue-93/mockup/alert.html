@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Treść powiadomienia – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="alert.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Powiadomienie</h1>
+      <p class="today">Nazwa i data, nic więcej</p>
+    </div>
+  </header>
+  <main class="preview">
+    <section class="lock" aria-labelledby="lock-label">
+      <h2 id="lock-label">Ekran blokady</h2>
+      <p class="clock">18:42</p>
+      <p class="lock-date">wtorek, 29 grudnia</p>
+      <div class="alert">
+        <img src="household-icon.svg" alt="">
+        <div>
+          <strong>Dentysta Oli</strong>
+          <p>19 stycznia 2027</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card cases" aria-labelledby="cases-label">
+      <h2 class="card-title" id="cases-label">Co się pokaże, gdy…</h2>
+
+      <article class="case">
+        <h3>Nazwa jest dłuższa, ale ma do 60 znaków</h3>
+        <p>Pokazujemy ją w całości. Telefon może ją skrócić.</p>
+        <div class="alert">
+          <img src="household-icon.svg" alt="">
+          <div>
+            <strong>Zebranie rodziców i wybór rady klasowej przed feriami</strong>
+            <p>14 stycznia 2027</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="case">
+        <h3>Nazwa ma cyfrę, walutę lub ponad 60 znaków</h3>
+        <p>Na przykład „Rata 642,50 zł za polisę”. Zostaje tylko data.</p>
+        <div class="alert">
+          <img src="household-icon.svg" alt="">
+          <div>
+            <strong>Nowe wspólne wydarzenie</strong>
+            <p>19 stycznia 2027</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="case">
+        <h3>Do przeglądarki nie dotarły nazwa i data</h3>
+        <p>Zostaje dotychczasowy, ogólny tekst.</p>
+        <div class="alert">
+          <img src="household-icon.svg" alt="">
+          <div>
+            <strong>Nowość we wspólnym kalendarzu</strong>
+            <p>Otwórz Household, aby zobaczyć szczegóły.</p>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+</div>
+</body>
+</html>

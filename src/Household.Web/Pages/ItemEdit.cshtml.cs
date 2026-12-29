@@ -2,13 +2,14 @@ using System.Globalization;
 using Household.Web.Calendar;
 using Household.Web.Data;
 using Household.Web.Extraction;
+using Household.Web.Push;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
 namespace Household.Web.Pages;
 
-public sealed partial class ItemEditModel(HouseholdDbContext database, ItemTypeStore types) : PageModel
+public sealed partial class ItemEditModel(HouseholdDbContext database, ItemTypeStore types, SharedEventAlerts alerts) : PageModel
 {
     private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
     // The catalog reserves this name; an empty selection explicitly clears the type instead.
@@ -121,6 +122,7 @@ public sealed partial class ItemEditModel(HouseholdDbContext database, ItemTypeS
             }
         }
         await database.SaveChangesAsync(cancellationToken);
+        await alerts.TrySendAsync(id, HttpContext);
         return RedirectToPage("/Item", new { id });
     }
 
