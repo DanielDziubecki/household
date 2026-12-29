@@ -1,6 +1,7 @@
 using System.Net;
 using Household.Web.Data;
 using Household.Web.Extraction;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit.Runner.InProc.SystemConsole;
 
@@ -17,7 +18,7 @@ internal static class BrowserReviewHost
         _ => ConsoleRunner.Run(args),
     };
 
-    internal static IntakeHost Create(string connectionString, SourceStatus outcome, TimeProvider? clock = null, bool untyped = false, IEventExtractor? extractor = null)
+    internal static IntakeHost Create(string connectionString, SourceStatus outcome, TimeProvider? clock = null, bool untyped = false, IEventExtractor? extractor = null, IStartupFilter? observer = null)
     {
         var host = new IntakeHost(connectionString, services =>
         {
@@ -25,6 +26,10 @@ internal static class BrowserReviewHost
             if (clock is not null)
             {
                 services.AddSingleton(clock);
+            }
+            if (observer is not null)
+            {
+                services.AddSingleton(observer);
             }
         });
         host.UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
@@ -74,22 +79,53 @@ internal static class BrowserReviewHost
     internal sealed class RegionExtractor : IEventExtractor
     {
         public const string FirstNote = "Zaplanuj przegląd komina";
-        public const string DelayedNote = "Zapisz nowy rachunek";
-        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public const string OutsideNote = "Zaplanuj wiosenną wycieczkę";
+        public const string UncertainNote = "Może w sobotę spotkanie";
+        public const string UntypedNote = "Zapisz kurs ceramiki";
+        public ReadingGate File { get; } = new();
+        public ReadingGate Outside { get; } = new();
+        public ReadingGate Uncertain { get; } = new();
+        public ReadingGate Untyped { get; } = new();
 
         public async Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, TypeCatalog catalog, CancellationToken cancellationToken)
         {
-            if (System.Text.Encoding.UTF8.GetString(bytes) == DelayedNote)
+            if (mediaType != "text/plain")
             {
-                Started.TrySetResult();
-                await Release.Task.WaitAsync(cancellationToken);
-                return new(SourceStatus.Succeeded, new ExtractedItem("Rachunki i płatności", null, "Nowy rachunek", null,
-                    [], [], [], [], [new("Nowy rachunek", intakeDay.AddDays(5), null, 60, "PLN", null)]));
+                await File.HoldAsync(cancellationToken);
+                return new(SourceStatus.Succeeded, new ExtractedItem(null, null, "Nowy rachunek", null,
+                    [], [], [], [new("Spis licznika", intakeDay.AddDays(1), null, null)],
+                    [new("Nowy rachunek", intakeDay.AddDays(5), null, 60, "PLN", null)]));
             }
-            return new(SourceStatus.Succeeded, new ExtractedItem("Dom i naprawy", null, "Przegląd komina", null,
+            switch (System.Text.Encoding.UTF8.GetString(bytes))
+            {
+                case OutsideNote:
+                    await Outside.HoldAsync(cancellationToken);
+                    return new(SourceStatus.Succeeded, new ExtractedItem("Podróże", null, "Wiosenna wycieczka", null,
+                        [], [], [], [new("Wiosenna wycieczka", intakeDay.AddDays(90), null, null)],
+                        [new("Opłata za wycieczkę", intakeDay.AddDays(90), null, 25, "PLN", null)]));
+                case UncertainNote:
+                    await Uncertain.HoldAsync(cancellationToken);
+                    return new(SourceStatus.Uncertain, new ExtractedItem("Dom i naprawy", null, "Spotkanie", null,
+                        [], [], [], [new("Spotkanie", null, null, "Nie podano daty.")], []));
+                case UntypedNote:
+                    await Untyped.HoldAsync(cancellationToken);
+                    return new(SourceStatus.Succeeded, new ExtractedItem(null, null, "Kurs ceramiki", null, [], [], [], [], []));
+            }
+            return new(SourceStatus.Succeeded, new ExtractedItem(null, null, "Przegląd komina", null,
                 [], [], [], [new("Przegląd komina", intakeDay.AddDays(45), null, null)],
                 [new("Zaliczka za komin", intakeDay.AddDays(2), null, 100, "PLN", null)]));
+        }
+    }
+
+    internal sealed class ReadingGate
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task HoldAsync(CancellationToken cancellationToken)
+        {
+            Started.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken);
         }
     }
 

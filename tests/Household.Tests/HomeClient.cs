@@ -15,10 +15,27 @@ internal static partial class HomeClient
     public static async Task<string> SubmitAsync(HttpClient client, string? note, (byte[] Bytes, string Name)? upload, CancellationToken cancellationToken)
     {
         var home = await client.GetStringAsync(new Uri("/", UriKind.Relative), cancellationToken);
-        var token = RequestToken().Match(home).Groups[1].Value;
+        using var request = IntakeRequest(home, note, upload, enhanced: false);
+        using var response = await client.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync(cancellationToken);
+    }
+
+    public static string IntakeToken(string html)
+    {
+        var token = RequestToken().Match(html).Groups[1].Value;
         Assert.NotEmpty(token);
-        using var form = new MultipartFormDataContent();
-        form.Add(new StringContent(token), "__RequestVerificationToken");
+        return token;
+    }
+
+    public static HttpRequestMessage IntakeRequest(string home, string? note, (byte[] Bytes, string Name)? upload,
+        bool enhanced, string? token = null, bool omitToken = false)
+    {
+        var form = new MultipartFormDataContent();
+        if (!omitToken)
+        {
+            form.Add(new StringContent(token ?? IntakeToken(home)), "__RequestVerificationToken");
+        }
         if (note is not null)
         {
             form.Add(new StringContent(note), "note");
@@ -29,9 +46,12 @@ internal static partial class HomeClient
             file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             form.Add(file, "file", document.Name);
         }
-        using var response = await client.PostAsync(new Uri("/", UriKind.Relative), form, cancellationToken);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync(cancellationToken);
+        var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/", UriKind.Relative)) { Content = form };
+        if (enhanced)
+        {
+            request.Headers.Add("X-Household-Region", "intake-feedback");
+        }
+        return request;
     }
 
     /// <summary>Submits one of the item's own type forms from the given Home page, with its antiforgery token.</summary>
@@ -109,12 +129,12 @@ internal static partial class HomeClient
     public static Guid SourceId(string html) => Guid.Parse(SourceLink().Match(html).Groups[1].Value);
 
     /// <summary>
-    /// Removes the hidden notice that home.js clones, so notice assertions see only what the page shows.
+    /// Removes the hidden notices that home.js clones, so assertions see only what the page shows.
     /// </summary>
     public static string WithoutIntakeTemplate(string html)
     {
-        var template = Assert.Single(IntakeTemplate().Matches(html));
-        return html.Remove(template.Index, template.Length);
+        Assert.Single(IntakeTemplate().Matches(html), match => match.Groups[1].Value == "mixed");
+        return IntakeTemplate().Replace(html, "");
     }
 
     [GeneratedRegex("name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"")]
@@ -123,7 +143,7 @@ internal static partial class HomeClient
     [GeneratedRegex("<form[^>]* action=\"([^\"]*handler=[^\"]*)\"[^>]*>.*?</form>", RegexOptions.Singleline)]
     private static partial Regex TypeForm();
 
-    [GeneratedRegex("<template[^>]* id=\"mixed-intake-problem\"[^>]*>.*?</template>", RegexOptions.Singleline)]
+    [GeneratedRegex("<template[^>]* id=\"(mixed|oversized|unconfirmed)-intake-problem\"[^>]*>.*?</template>", RegexOptions.Singleline)]
     private static partial Regex IntakeTemplate();
 
     [GeneratedRegex("href=\"/sources/([0-9a-f-]{36})\"")]
