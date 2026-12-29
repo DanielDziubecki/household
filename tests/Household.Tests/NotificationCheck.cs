@@ -78,10 +78,13 @@ internal static class NotificationCheck
             }
             await PageNavigationCheck.InNewContextAsync(browser, page => CheckEnableAndDisableAsync(page, home, item, host));
             await PageNavigationCheck.InNewContextAsync(browser, page => CheckFailuresAsync(page, home, host));
+            await PageNavigationCheck.InNewContextAsync(browser, page => CheckOtherAccountAsync(page, home, host));
             await PageNavigationCheck.InNewContextAsync(browser, page => CheckRefusalAsync(page, home));
             await PageNavigationCheck.InNewContextAsync(browser, page => CheckExplanationAsync(page, home, "unsupported", "Niedostępne", "delete window.PushManager;"));
             await PageNavigationCheck.InNewContextAsync(browser, page => CheckExplanationAsync(page, home, "install", "Potrzebna aplikacja",
                 "delete window.PushManager; Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)' });"));
+            // Headless Chromium does not surface a notification from CDP's deliverPushMessage here.
+            // Verify the worker's visible text and click output in the browser; real delivery is a device check.
             await PageNavigationCheck.InNewContextAsync(browser, page => CheckWorkerAsync(page, home));
         }
         await using (var host = BrowserReviewHost.Create(database.ConnectionString, SourceStatus.Succeeded, clock))
@@ -100,6 +103,8 @@ internal static class NotificationCheck
         await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
         await page.GetByRole(AriaRole.Link, new() { Name = "Dzisiaj" }).ClickAsync();
         await ExpectStateAsync(page, "off", "Wyłączone");
+        await Assertions.Expect(page.Locator("#notifications .notify-about")).ToHaveTextAsync(
+            "Włącz, a damy znać, gdy we wspólnym kalendarzu pojawi się coś nowego. Powiadomienie pokazuje tylko nazwę i datę wydarzenia.");
         Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
         await Assertions.Expect(page.Locator("link[rel=manifest]")).ToHaveAttributeAsync("href", "/manifest.webmanifest");
         await Assertions.Expect(page.Locator("link[rel=apple-touch-icon]")).ToHaveAttributeAsync("href", "/household-192.png");
@@ -110,6 +115,8 @@ internal static class NotificationCheck
 
         await Button(page, "Włącz powiadomienia").PressAsync("Enter");
         await ExpectStateAsync(page, "on", "Włączone");
+        await Assertions.Expect(page.Locator("#notifications .notify-about")).ToHaveTextAsync(
+            "Damy znać, gdy we wspólnym kalendarzu pojawi się coś nowego. Powiadomienie pokazuje tylko nazwę i datę wydarzenia.");
         await Assertions.Expect(page.Locator("#action-status")).ToHaveTextAsync("Powiadomienia włączone");
         await Assertions.Expect(Button(page, "Wyłącz powiadomienia")).ToBeFocusedAsync();
         Assert.Equal(1, await page.EvaluateAsync<int>(PermissionAsked));
@@ -122,6 +129,8 @@ internal static class NotificationCheck
         await ExpectStateAsync(page, "on", "Włączone");
         Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
 
+        // The restored card can already say "on" while it checks the subscription again.
+        await Assertions.Expect(Button(page, "Wyłącz powiadomienia")).ToBeEnabledAsync();
         await Button(page, "Wyłącz powiadomienia").PressAsync("Enter");
         await ExpectStateAsync(page, "off", "Wyłączone");
         await Assertions.Expect(page.Locator("#action-status")).ToHaveTextAsync("Powiadomienia wyłączone");
@@ -172,6 +181,36 @@ internal static class NotificationCheck
         await ExpectStateAsync(page, "off", "Wyłączone");
         Assert.False(await page.EvaluateAsync<bool>(BrowserSubscribed));
         Assert.Empty(await RegistrationsAsync(host));
+    }
+
+    private static async Task CheckOtherAccountAsync(IPage page, Uri home, IntakeHost host)
+    {
+        const string endpoint = "https://push.example.test/already-registered";
+        await using var database = OpenDatabase(host);
+        database.PushSubscriptions.Add(new PushSubscription(endpoint, "google:other-invented-subject", "invented", "invented"));
+        await database.SaveChangesAsync();
+        try
+        {
+            await page.AddInitScriptAsync(FakePush + $$"""
+
+                localStorage.setItem('fake-worker', 'registered');
+                localStorage.setItem('fake-permission', 'granted');
+                localStorage.setItem('fake-subscription', '{{endpoint}}');
+                """);
+            await page.GotoAsync(home.AbsoluteUri);
+            await ExpectStateAsync(page, "off", "Wyłączone");
+            await Button(page, "Włącz powiadomienia").ClickAsync();
+            var problem = page.Locator("#notifications .action-problem[role=alert]");
+            await Assertions.Expect(problem.Locator("strong")).ToHaveTextAsync("W tej przeglądarce powiadomienia ma już inna osoba");
+            await Assertions.Expect(problem.Locator("p")).ToHaveTextAsync("Najpierw musi się tu zalogować i wyłączyć swoje. Potem włączysz własne.");
+            await ExpectStateAsync(page, "off", "Wyłączone");
+            await Assertions.Expect(Button(page, "Włącz powiadomienia")).ToBeEnabledAsync();
+            await AssertNoOverflowAsync(page);
+        }
+        finally
+        {
+            await database.PushSubscriptions.Where(row => row.Endpoint == endpoint).ExecuteDeleteAsync();
+        }
     }
 
     private static async Task CheckRefusalAsync(IPage page, Uri home)
@@ -244,8 +283,10 @@ internal static class NotificationCheck
 
         const string id = "0b0e7a52-3c5e-4d0c-9a55-0f1f4f6f2a11";
         var item = new Uri(home, $"/items/{id}").AbsoluteUri;
+        var alert = JsonSerializer.Serialize(new { itemUrl = $"/items/{id}", title = "Dentysta Oli", body = "19 stycznia 2027" });
         foreach (var (payload, opened) in new (string?, string?)[]
         {
+            (alert, item),
             (JsonSerializer.Serialize(new { itemUrl = $"/items/{id}", title = "Tajna wizyta" }), item),
             (JsonSerializer.Serialize(new { itemUrl = item }), item),
             (JsonSerializer.Serialize(new { itemUrl = $"https://elsewhere.example.test/items/{id}" }), null),
@@ -266,6 +307,7 @@ internal static class NotificationCheck
                     const shown = [];
                     const opened = [];
                     let work;
+                    let closed = false;
                     const waitUntil = promise => { work = promise; };
                     new Function('self', code)({
                         location,
@@ -275,13 +317,15 @@ internal static class NotificationCheck
                     });
                     handlers.push({ data: payload === null ? null : { json: () => JSON.parse(payload) }, waitUntil });
                     await work;
-                    handlers.notificationclick({ notification: { data: shown[0].data, close() {} }, waitUntil });
+                    handlers.notificationclick({ notification: { data: shown[0].data, close() { closed = true; } }, waitUntil });
                     await work;
-                    return { count: shown.length, text: `${shown[0].title}|${shown[0].body}`, opened, all: JSON.stringify(shown) };
+                    return { count: shown.length, text: `${shown[0].title}|${shown[0].body}`, opened, closed, all: JSON.stringify(shown) };
                 }
                 """, payload);
             Assert.Equal(1, result.GetProperty("count").GetInt32());
-            Assert.Equal("Nowość we wspólnym kalendarzu|Otwórz Household, aby zobaczyć szczegóły.", result.GetProperty("text").GetString());
+            Assert.True(result.GetProperty("closed").GetBoolean());
+            Assert.Equal(payload == alert ? "Dentysta Oli|19 stycznia 2027" : "Nowość we wspólnym kalendarzu|Otwórz Household, aby zobaczyć szczegóły.",
+                result.GetProperty("text").GetString());
             Assert.DoesNotContain("Tajna", result.GetProperty("all").GetString(), StringComparison.Ordinal);
             Assert.Equal(opened is null ? [] : [opened], result.GetProperty("opened").EnumerateArray().Select(url => url.GetString()));
         }
