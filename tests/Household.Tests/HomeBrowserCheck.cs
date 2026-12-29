@@ -698,6 +698,157 @@ internal static class HomeBrowserCheck
         await nativePage.GotoAsync(itemUrl.AbsoluteUri);
         await nativePage.GetByRole(AriaRole.Button, new() { Name = "Cofnij" }).PressAsync("Enter");
         await Assertions.Expect(nativePage.Locator(".item-payments li:target")).ToContainTextAsync("Nie zapłacono");
+
+        await CheckDelayedRefreshesKeepDraftInPlaceAsync(page, home);
+        await CheckDelayedPaymentKeepsScrollWhenIntakeIsOffscreenAsync(page, home);
+    }
+
+    private static async Task CheckDelayedRefreshesKeepDraftInPlaceAsync(IPage page, Uri home)
+    {
+        await page.GotoAsync(home.AbsoluteUri);
+        var week = page.Locator("#week");
+        var month = page.Locator("#month");
+        var monthLabel = month.Locator("#month-label");
+        var paymentList = page.Locator("#payments-list");
+        var payment = paymentList.GetByRole(AriaRole.Listitem).Filter(new() { HasText = "Opłata za serwis roweru" });
+        var draft = page.GetByLabel("Wpisz notatkę");
+        var form = page.Locator("#intake form");
+        var submit = form.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" });
+        var receipt = page.Locator("#intake-feedback .notice:not(.problem)");
+        const string freshDraft = "Pamiętać o lampce do roweru";
+        var calendarReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var paymentsReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var deliverCalendar = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var deliverPayments = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Func<IRoute, Task> holdRefreshes = async route =>
+        {
+            var region = route.Request.Headers.GetValueOrDefault("x-household-region");
+            if (route.Request.Method != "GET" || region is not ("calendar" or "payments-list"))
+            {
+                await route.ContinueAsync();
+                return;
+            }
+            var response = await route.FetchAsync();
+            var (ready, deliver) = region == "calendar" ? (calendarReady, deliverCalendar) : (paymentsReady, deliverPayments);
+            ready.TrySetResult();
+            await deliver.Task;
+            await route.FulfillAsync(new() { Response = response });
+        };
+        const string pattern = "**/*";
+        await page.RouteAsync(pattern, holdRefreshes);
+        try
+        {
+            await draft.FillAsync(BrowserReviewHost.RegionExtractor.VisibleEventAndPaymentNote);
+            await submit.PressAsync("Enter");
+            await Assertions.Expect(receipt).ToContainTextAsync("Zapisano: Przegląd roweru");
+            await Task.WhenAll(calendarReady.Task, paymentsReady.Task).WaitAsync(TimeSpan.FromSeconds(10));
+            await Assertions.Expect(week.GetByText("Przegląd roweru")).ToHaveCountAsync(0);
+            await Assertions.Expect(month.GetByText("Przegląd roweru")).ToHaveCountAsync(0);
+            await draft.FillAsync(freshDraft);
+            await draft.FocusAsync();
+            await page.EvaluateAsync("() => { window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }); window.scrollBy({ top: -32, behavior: 'instant' }); }");
+            var weekHeight = (await BoxAsync(week)).Height;
+            var monthHeight = (await BoxAsync(month)).Height;
+            var calendarBaseline = await MeasureVisibleDraftAsync();
+
+            deliverCalendar.TrySetResult();
+            await Assertions.Expect(week.GetByText("Przegląd roweru", new() { Exact = true })).ToBeVisibleAsync();
+            await Assertions.Expect(month.GetByText("Przegląd roweru", new() { Exact = true })).ToBeVisibleAsync();
+            await Assertions.Expect(monthLabel).ToHaveTextAsync("grudzień 2026");
+            await Assertions.Expect(payment).ToHaveCountAsync(0);
+            Assert.True(Math.Abs((await BoxAsync(week)).Height - weekHeight) > 1, "Week must change height.");
+            Assert.True(Math.Abs((await BoxAsync(month)).Height - monthHeight) > 1, "Month must change height.");
+            await AssertDraftInPlaceAsync(calendarBaseline);
+
+            // Move again so keeping the calendar's old coordinates would fail this check.
+            var scrollBefore = await ScrollAsync(page);
+            await page.EvaluateAsync("() => window.scrollBy({ top: -24, behavior: 'instant' })");
+            Assert.InRange(scrollBefore - await ScrollAsync(page), 23, 25);
+            var paymentsHeight = (await BoxAsync(paymentList)).Height;
+            var paymentsBaseline = await MeasureVisibleDraftAsync();
+
+            deliverPayments.TrySetResult();
+            await Assertions.Expect(payment).ToBeVisibleAsync();
+            await Assertions.Expect(submit).Not.ToHaveAttributeAsync("aria-busy", "true");
+            Assert.True(Math.Abs((await BoxAsync(paymentList)).Height - paymentsHeight) > 1, "Payment list must change height.");
+            await AssertDraftInPlaceAsync(paymentsBaseline);
+        }
+        finally
+        {
+            deliverCalendar.TrySetResult();
+            deliverPayments.TrySetResult();
+            await page.UnrouteAsync(pattern, holdRefreshes);
+        }
+
+        async Task<(LocatorBoundingBoxResult Form, LocatorBoundingBoxResult Receipt)> MeasureVisibleDraftAsync()
+        {
+            await Assertions.Expect(form).ToBeInViewportAsync();
+            await Assertions.Expect(receipt).ToBeInViewportAsync();
+            await Assertions.Expect(draft).ToBeFocusedAsync();
+            return (await BoxAsync(form), await BoxAsync(receipt));
+        }
+
+        async Task AssertDraftInPlaceAsync((LocatorBoundingBoxResult Form, LocatorBoundingBoxResult Receipt) before)
+        {
+            var formAfter = await BoxAsync(form);
+            var receiptAfter = await BoxAsync(receipt);
+            Assert.InRange(formAfter.Y - before.Form.Y, -1, 1);
+            Assert.InRange(receiptAfter.Y - before.Receipt.Y, -1, 1);
+            Assert.InRange(formAfter.X - before.Form.X, -1, 1);
+            Assert.InRange(receiptAfter.X - before.Receipt.X, -1, 1);
+            await Assertions.Expect(draft).ToHaveValueAsync(freshDraft);
+            await Assertions.Expect(draft).ToBeFocusedAsync();
+        }
+    }
+
+    private static async Task CheckDelayedPaymentKeepsScrollWhenIntakeIsOffscreenAsync(IPage page, Uri home)
+    {
+        await page.GotoAsync(home.AbsoluteUri);
+        var intake = page.Locator("#intake");
+        var submit = intake.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" });
+        var paymentList = page.Locator("#payments-list");
+        var payment = paymentList.GetByRole(AriaRole.Listitem).Filter(new() { HasText = "Opłata za naprawę lampy" });
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var deliver = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Func<IRoute, Task> holdPayment = async route =>
+        {
+            if (route.Request.Method != "GET" || route.Request.Headers.GetValueOrDefault("x-household-region") != "payments-list")
+            {
+                await route.ContinueAsync();
+                return;
+            }
+            var response = await route.FetchAsync();
+            ready.TrySetResult();
+            await deliver.Task;
+            await route.FulfillAsync(new() { Response = response });
+        };
+        await page.RouteAsync(home.AbsoluteUri, holdPayment);
+        try
+        {
+            await intake.GetByLabel("Wpisz notatkę").FillAsync(BrowserReviewHost.RegionExtractor.PaymentOnlyNote);
+            await submit.PressAsync("Enter");
+            await Assertions.Expect(intake.Locator("#intake-feedback")).ToContainTextAsync("Zapisano: Naprawa lampy");
+            await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Assertions.Expect(intake.Locator("form")).ToBeInViewportAsync();
+            await Assertions.Expect(payment).ToHaveCountAsync(0);
+
+            await page.EvaluateAsync("() => window.scrollTo({ top: 64, behavior: 'instant' })");
+            await Assertions.Expect(intake).Not.ToBeInViewportAsync();
+            var before = await ScrollAsync(page);
+            Assert.InRange(before, 63, 65);
+            var heightBefore = (await BoxAsync(paymentList)).Height;
+
+            deliver.TrySetResult();
+            await Assertions.Expect(payment).ToBeVisibleAsync();
+            await Assertions.Expect(submit).Not.ToHaveAttributeAsync("aria-busy", "true");
+            Assert.True((await BoxAsync(paymentList)).Height > heightBefore + 1, "Payment list must grow.");
+            Assert.InRange(await ScrollAsync(page) - before, -1, 1);
+        }
+        finally
+        {
+            deliver.TrySetResult();
+            await page.UnrouteAsync(home.AbsoluteUri, holdPayment);
+        }
     }
 
     private static async Task CheckTypeActionDuringIntakeAsync(IPage page, Uri home, BrowserReviewHost.ReadingGate reading)

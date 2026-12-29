@@ -143,8 +143,8 @@ function setUpIntake() {
       if (submittedFile === fileRevision) clearFile();
       if (feedback.firstElementChild && outcome.keepNote !== 'true' && noteRevision === submittedNote && note.value === text) note.value = '';
       await Promise.all([
-        outcome.calendar === 'true' && regions.refreshCalendar(outcome.source),
-        outcome.payments === 'true' && regions.refresh('payments-list'),
+        outcome.calendar === 'true' && regions.refreshCalendar(outcome.source, { anchorIntake: true }),
+        outcome.payments === 'true' && regions.refresh('payments-list', { anchorIntake: true }),
         outcome.untyped === 'true' && addUntyped(outcome.source),
       ]);
     } catch {
