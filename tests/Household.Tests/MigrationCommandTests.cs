@@ -195,8 +195,13 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         var upgraded = await ColumnsAsync(connection);
         Assert.Empty(columns.Except(upgraded));
         Assert.All(upgraded.Except(columns), column => Assert.StartsWith("push_subscriptions.", column, StringComparison.Ordinal));
-        context.PushSubscriptions.Add(new PushSubscription("https://push.example.test/upgrade", "google:invented-owner", "invented", "invented"));
-        await context.SaveChangesAsync(Ct);
+        await using (var previousBuild = new NpgsqlCommand("""
+            INSERT INTO push_subscriptions ("Endpoint", "AccountKey", "P256dh", "Auth") VALUES
+                ('https://push.example.test/upgrade', 'google:invented-owner', 'invented', 'invented');
+            """, connection))
+        {
+            await previousBuild.ExecuteNonQueryAsync(Ct);
+        }
 
         await migrator.MigrateAsync(previous, Ct);
 
@@ -206,6 +211,75 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
             SELECT count(*) FROM sources WHERE "OwnerKey" = 'google:invented-owner' AND "IsShared"
             """, connection);
         Assert.Equal(1L, await ownership.ExecuteScalarAsync(Ct));
+    }
+
+    [Fact]
+    public async Task AlertMigrationBackfillsOnlySharedDatedItemsAndKeepsExistingContentOnUpgradeAndRollback()
+    {
+        const string previous = "20261229151500_AddPushSubscriptions";
+        var database = postgres.NewDatabase();
+        await using var context = new HouseholdDbContext(new DbContextOptionsBuilder<HouseholdDbContext>().UseNpgsql(database).Options);
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync(previous, Ct);
+        await using var connection = new NpgsqlConnection(database);
+        await connection.OpenAsync(Ct);
+        var shared = await SeedBeforeAlertsAsync(connection);
+        var before = await ContentAsync(connection);
+        var columns = await ColumnsAsync(connection);
+
+        Assert.Equal(0, (await RunAppAsync(database, migrate: true)).ExitCode);
+
+        Assert.Equal(before, await ContentAsync(connection));
+        await using (var claimed = new NpgsqlCommand("""
+            SELECT "Id" FROM sources WHERE "SharedEventAlertClaimedAt" IS NOT NULL
+            """, connection))
+        {
+            await using var rows = await claimed.ExecuteReaderAsync(Ct);
+            Assert.True(await rows.ReadAsync(Ct));
+            Assert.Equal(shared, rows.GetGuid(0));
+            Assert.False(await rows.ReadAsync(Ct));
+        }
+        await using (var subscription = new NpgsqlCommand("""
+            SELECT "Endpoint", "AccountKey", "P256dh", "Auth", "VerifiedEmail" FROM push_subscriptions
+            """, connection))
+        {
+            await using var rows = await subscription.ExecuteReaderAsync(Ct);
+            Assert.True(await rows.ReadAsync(Ct));
+            Assert.Equal("https://push.example.test/before-alerts", rows.GetString(0));
+            Assert.Equal("google:invented-owner", rows.GetString(1));
+            Assert.Equal("invented-point", rows.GetString(2));
+            Assert.Equal("invented-auth", rows.GetString(3));
+            Assert.True(await rows.IsDBNullAsync(4, Ct));
+            Assert.False(await rows.ReadAsync(Ct));
+        }
+
+        await migrator.MigrateAsync(previous, Ct);
+        Assert.Equal(columns, await ColumnsAsync(connection));
+        Assert.Equal(before, await ContentAsync(connection));
+    }
+
+    internal static async Task<Guid> SeedBeforeAlertsAsync(NpgsqlConnection connection)
+    {
+        var privateDated = Guid.NewGuid();
+        var sharedUndated = Guid.NewGuid();
+        var sharedDated = Guid.NewGuid();
+        await using var seed = new NpgsqlCommand("""
+            INSERT INTO sources ("Id", "Note", "IntakeAt", "Status", "IsShared") VALUES
+                (@private, 'Dawne prywatne zajęcia', '2026-12-01 10:00:00+00', 'Pending', false),
+                (@undated, 'Dawne zajęcia bez daty', '2026-12-01 10:00:00+00', 'Pending', true),
+                (@shared, 'Dawne zajęcia z datą', '2026-12-01 10:00:00+00', 'Pending', true);
+            INSERT INTO events ("Id", "SourceId", "Title", "Date") VALUES
+                (gen_random_uuid(), @private, 'Prywatne zajęcia', '2026-12-29'),
+                (gen_random_uuid(), @undated, 'Zajęcia bez daty', NULL),
+                (gen_random_uuid(), @shared, 'Wspólne zajęcia', '2026-12-29');
+            INSERT INTO push_subscriptions ("Endpoint", "AccountKey", "P256dh", "Auth") VALUES
+                ('https://push.example.test/before-alerts', 'google:invented-owner', 'invented-point', 'invented-auth');
+            """, connection);
+        seed.Parameters.AddWithValue("private", privateDated);
+        seed.Parameters.AddWithValue("undated", sharedUndated);
+        seed.Parameters.AddWithValue("shared", sharedDated);
+        await seed.ExecuteNonQueryAsync(Ct);
+        return sharedDated;
     }
 
     private static async Task<string[]> ColumnsAsync(NpgsqlConnection connection)
@@ -223,11 +297,11 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         return [.. rows];
     }
 
-    /// <summary>Everything the previous build could store, without the two new columns.</summary>
+    /// <summary>Household content without ownership and delivery metadata.</summary>
     private static async Task<string[]> ContentAsync(NpgsqlConnection connection)
     {
         await using var command = new NpgsqlCommand("""
-            SELECT (to_jsonb(s) - 'OwnerKey' - 'IsShared')::text AS content FROM sources s
+            SELECT (to_jsonb(s) - 'OwnerKey' - 'IsShared' - 'SharedEventAlertClaimedAt')::text AS content FROM sources s
             UNION ALL SELECT to_jsonb(i)::text FROM item_facts i
             UNION ALL SELECT to_jsonb(t)::text FROM type_suggestions t
             UNION ALL SELECT to_jsonb(e)::text FROM events e

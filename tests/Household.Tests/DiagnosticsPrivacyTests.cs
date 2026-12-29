@@ -158,6 +158,61 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
     }
 
     [Fact]
+    public async Task SuccessfulFailedAndExpiredPushSpansAndLogsNeverContainAlertOrRegistrationData()
+    {
+        const string endpointMarker = "invented-subscription-endpoint-marker";
+        const string providerMarker = "invented-push-error-marker";
+        const string eventMarker = "invented-event-name-marker";
+        await using var push = new LoopbackGoogle((target, _) => target.Split('/')[^1] switch
+        {
+            "success" => (201, ""),
+            "expired" => (410, providerMarker),
+            _ => (500, providerMarker),
+        });
+        var google = new AuthTests.FakeGoogle();
+        var logs = new CaptureLogs();
+        var traces = new CaptureTraces();
+        var settings = SharedEventAlertTests.PushSettings();
+        using var app = OwnerPrivacyTests.CreateHost(postgres.NewDatabase(), google, services =>
+        {
+            services.Configure<HttpClientFactoryOptions>(SharedEventAlertTests.PushClient, options => options.HttpMessageHandlerBuilderActions.Add(builder =>
+                builder.PrimaryHandler = new ToLoopback(push.Port) { InnerHandler = builder.PrimaryHandler }));
+            services.AddSingleton<ILoggerProvider>(logs);
+            services.AddOpenTelemetry().WithTracing(tracing => tracing.AddProcessor(traces));
+        }, settings);
+        using var owner = new AuthTests.Browser(app);
+        using var recipient = new AuthTests.Browser(app);
+        await SharedEventAlertTests.SignInBothAsync(google, owner, recipient);
+        var markers = new List<string> { endpointMarker, providerMarker, eventMarker, IntakeHost.AllowedEmail, OwnerPrivacyTests.SecondEmail,
+            settings["Push:PrivateKey"] ?? "", settings["Push:PublicKey"] ?? "", "exception.message", "exception.stacktrace" };
+        foreach (var status in new[] { "success", "error", "expired" })
+        {
+            var fields = SharedEventAlertTests.SubscriptionFields($"https://fcm.googleapis.com/{endpointMarker}/{status}");
+            markers.AddRange(fields.Values);
+            fields.Add("operation", "enable");
+            using var registered = await OwnerPrivacyTests.PostAsync(recipient, "/push/subscriptions", fields: fields);
+            Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
+        }
+        var item = await OwnerPrivacyTests.SaveAsync(owner, "Aster typed");
+        var edit = $"/items/{item:D}/edit";
+        using var saved = await owner.SendAsync(HomeClient.CorrectionRequest(edit, await owner.ReadAsync(edit), new() { ["event-1-name"] = eventMarker }));
+        Assert.Equal($"/items/{item:D}", saved.Headers.Location?.OriginalString);
+
+        await SharedEventAlertTests.SetSharedAsync(owner, item, true);
+
+        await traces.WaitForServerSpansAsync(owner.RequestsSent + recipient.RequestsSent, SpanTimeLimit);
+        await traces.WaitForClientSpansAsync(3, SpanTimeLimit);
+        Assert.Equal(3, push.Requests.Count);
+        foreach (var status in new[] { 201, 410, 500 })
+        {
+            Assert.Contains(traces.Spans, span => span.Contains($"http.response.status_code={status}", StringComparison.Ordinal));
+        }
+        Assert.Contains(logs.Messages, message => message.Contains("Shared event alert delivery did not complete", StringComparison.Ordinal));
+        var diagnostics = string.Join('\n', logs.Messages.Concat(traces.Spans));
+        Assert.All(markers, marker => Assert.DoesNotContain(marker, diagnostics, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public async Task WaitFailsAtItsTimeLimitWhenOnlyAnotherKindOfSpanFinishedInstead()
     {
         using var source = new ActivitySource($"invented-source-{Guid.NewGuid():N}");
