@@ -1,10 +1,13 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using Household.Web.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -42,6 +45,7 @@ internal sealed class IntakeHost(string connectionString, Action<IServiceCollect
                 ["Authentication:Google:ClientId"] = "invented-client",
                 ["Authentication:Google:ClientSecret"] = Guid.NewGuid().ToString("N"),
                 ["Authentication:AllowedEmails"] = AllowedEmail,
+                ["Authentication:LegacyOwnerEmail"] = AllowedEmail,
             });
             if (settings is not null)
             {
@@ -71,6 +75,18 @@ internal sealed class IntakeHost(string connectionString, Action<IServiceCollect
             });
     }
 
+    internal static HouseholdDbContext OpenDatabaseAsInventedAccount(IServiceProvider services) => new(
+        services.GetRequiredService<DbContextOptions<HouseholdDbContext>>(),
+        new FixtureRequest { HttpContext = new DefaultHttpContext { User = InventedPrincipal(), RequestServices = services } });
+
+    private static ClaimsPrincipal InventedPrincipal() => new(new ClaimsIdentity(
+        [new Claim(ClaimTypes.NameIdentifier, "invented-subject"), new Claim(ClaimTypes.Email, AllowedEmail)], InventedIdentityHandler.Scheme));
+
+    private sealed class FixtureRequest : IHttpContextAccessor
+    {
+        public HttpContext? HttpContext { get; set; }
+    }
+
     private sealed class InventedIdentityHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
         : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
     {
@@ -78,8 +94,7 @@ internal sealed class IntakeHost(string connectionString, Action<IServiceCollect
 
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "invented-subject")], Scheme);
-            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme)));
+            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(InventedPrincipal(), Scheme)));
         }
     }
 }

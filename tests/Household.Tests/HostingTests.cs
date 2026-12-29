@@ -118,6 +118,7 @@ public sealed partial class HostingTests(PostgresFixture postgres) : IClassFixtu
                 ["USERPROFILE"] = cleanHome.FullName,
                 ["LOCALAPPDATA"] = cleanHome.FullName,
                 ["Authentication__AllowedEmails"] = HostingEmail,
+                ["Authentication__LegacyOwnerEmail"] = HostingEmail,
                 ["Database__MigrateOnStartup"] = "false",
                 ["Hosting__BehindHttpsProxy"] = "true",
                 ["AllowedHosts"] = RailwayHost,
@@ -178,6 +179,7 @@ public sealed partial class HostingTests(PostgresFixture postgres) : IClassFixtu
     }, new Dictionary<string, string?>
     {
         ["Authentication:AllowedEmails"] = HostingEmail,
+        ["Authentication:LegacyOwnerEmail"] = HostingEmail,
         ["Hosting:BehindHttpsProxy"] = railway ? "true" : "false",
         ["AllowedHosts"] = railway ? $"{RailwayHost};healthcheck.railway.app" : "localhost;127.0.0.1;[::1]",
     }, realSignIn: true);

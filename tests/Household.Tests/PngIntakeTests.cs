@@ -2,6 +2,7 @@ using System.Text.Encodings.Web;
 using System.Text.RegularExpressions;
 using Household.Web.Data;
 using Household.Web.Extraction;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -42,7 +43,7 @@ public sealed class PngIntakeTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal("image/png", original.Content.Headers.ContentType?.MediaType);
         Assert.Equal(bytes, await original.Content.ReadAsByteArrayAsync(ct));
         using var scope = restarted.Services.CreateScope();
-        var saved = Assert.IsType<StoredSource>(await scope.ServiceProvider.GetRequiredService<SourceStore>().FindAsync(sourceId, ct));
+        var saved = await scope.ServiceProvider.GetRequiredService<HouseholdDbContext>().Sources.IgnoreQueryFilters().SingleAsync(source => source.Id == sourceId, ct);
         Assert.Equal(intake, saved.IntakeAt);
         Assert.Equal(SourceStatus.Succeeded, saved.Status);
     }

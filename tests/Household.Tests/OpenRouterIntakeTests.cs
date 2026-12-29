@@ -281,7 +281,7 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         Assert.Equal(status, (await ReadSourceAsync(host, id, ct)).Status);
         using var scope = host.Services.CreateScope();
         var database = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
-        Assert.False(await database.Events.AnyAsync(item => item.SourceId == id, ct));
+        Assert.False(await database.Events.IgnoreQueryFilters().AnyAsync(item => item.SourceId == id, ct));
     }
 
     [Theory]
@@ -532,7 +532,7 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         AssertContainsNoEvent(await client.GetStringAsync(new Uri("/", UriKind.Relative), ct));
         Assert.Empty(transport.Requests);
         using var scope = host.Services.CreateScope();
-        Assert.False(await scope.ServiceProvider.GetRequiredService<HouseholdDbContext>().Sources.AnyAsync(ct));
+        Assert.False(await scope.ServiceProvider.GetRequiredService<HouseholdDbContext>().Sources.IgnoreQueryFilters().AnyAsync(ct));
         AssertPrivate(logs, bytes, transport);
     }
 
@@ -740,7 +740,7 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
     private static async Task<StoredSource> ReadSourceAsync(IntakeHost host, Guid id, CancellationToken ct)
     {
         using var scope = host.Services.CreateScope();
-        return Assert.IsType<StoredSource>(await scope.ServiceProvider.GetRequiredService<SourceStore>().FindAsync(id, ct));
+        return await scope.ServiceProvider.GetRequiredService<HouseholdDbContext>().Sources.IgnoreQueryFilters().SingleAsync(source => source.Id == id, ct);
     }
 
     private static void AssertBlamesTheReplyStructure(string home)
@@ -754,9 +754,9 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
     {
         using var scope = host.Services.CreateScope();
         var database = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
-        Assert.False(await database.Items.AnyAsync(ct));
-        Assert.False(await database.Events.AnyAsync(ct));
-        Assert.False(await database.Payments.AnyAsync(ct));
+        Assert.False(await database.Items.IgnoreQueryFilters().AnyAsync(ct));
+        Assert.False(await database.Events.IgnoreQueryFilters().AnyAsync(ct));
+        Assert.False(await database.Payments.IgnoreQueryFilters().AnyAsync(ct));
     }
 
     private static void AssertContainsNoEvent(string home)

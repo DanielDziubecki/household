@@ -18,7 +18,8 @@ internal static class BrowserReviewHost
         _ => ConsoleRunner.Run(args),
     };
 
-    internal static IntakeHost Create(string connectionString, SourceStatus outcome, TimeProvider? clock = null, bool untyped = false, IEventExtractor? extractor = null, IStartupFilter? observer = null)
+    internal static IntakeHost Create(string connectionString, SourceStatus outcome, TimeProvider? clock = null, bool untyped = false, IEventExtractor? extractor = null, IStartupFilter? observer = null,
+        IReadOnlyDictionary<string, string?>? settings = null)
     {
         var host = new IntakeHost(connectionString, services =>
         {
@@ -31,7 +32,7 @@ internal static class BrowserReviewHost
             {
                 services.AddSingleton(observer);
             }
-        });
+        }, settings);
         host.UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
         return host;
     }
@@ -40,7 +41,7 @@ internal static class BrowserReviewHost
     {
         var status = scenario switch
         {
-            "success" or "untyped" => SourceStatus.Succeeded,
+            "success" or "untyped" or "untyped-second" => SourceStatus.Succeeded,
             "missing-key" => SourceStatus.MissingKey,
             "no-route" => SourceStatus.NoEligibleRoute,
             "invalid" => SourceStatus.InvalidOutput,
@@ -49,7 +50,7 @@ internal static class BrowserReviewHost
         };
         if (status == SourceStatus.Pending)
         {
-            Console.Error.WriteLine("Use success, untyped, missing-key, no-route, invalid, or uncertain.");
+            Console.Error.WriteLine("Use success, untyped, untyped-second, missing-key, no-route, invalid, or uncertain.");
             return 2;
         }
 
@@ -60,7 +61,13 @@ internal static class BrowserReviewHost
         {
             await using var database = new PostgresFixture();
             await database.InitializeAsync();
-            await using var host = Create(database.ConnectionString, status, untyped: scenario == "untyped");
+            // In "untyped-second" somebody else owns the household, so the invented account can only pick types.
+            await using var host = Create(database.ConnectionString, status, untyped: scenario is "untyped" or "untyped-second",
+                settings: scenario != "untyped-second" ? null : new Dictionary<string, string?>
+                {
+                    ["Authentication:AllowedEmails"] = $"owner@example.test,{IntakeHost.AllowedEmail}",
+                    ["Authentication:LegacyOwnerEmail"] = "owner@example.test",
+                });
             using var client = host.CreateClient();
             Console.WriteLine($"Open {client.BaseAddress} for the '{scenario}' browser review. Press Ctrl+C to stop.");
             await Task.Delay(Timeout.InfiniteTimeSpan, stop.Token);

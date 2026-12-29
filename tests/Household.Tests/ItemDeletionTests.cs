@@ -127,11 +127,11 @@ public sealed class ItemDeletionTests : IAsyncLifetime
         using (var scope = app.Services.CreateScope())
         {
             var database = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
-            Assert.Equal(survivor, Assert.Single(await database.Sources.Select(row => row.Id).ToListAsync(Ct)));
-            Assert.Equal(survivor, Assert.Single(await database.Items.Select(row => row.SourceId).ToListAsync(Ct)));
-            Assert.Equal(survivor, Assert.Single(await database.Events.Select(row => row.SourceId).ToListAsync(Ct)));
-            Assert.Equal(survivor, Assert.Single(await database.Payments.Select(row => row.SourceId).ToListAsync(Ct)));
-            Assert.Equal(survivor, Assert.Single(await database.TypeSuggestions.Select(row => row.SourceId).ToListAsync(Ct)));
+            Assert.Equal(survivor, Assert.Single(await database.Sources.IgnoreQueryFilters().Select(row => row.Id).ToListAsync(Ct)));
+            Assert.Equal(survivor, Assert.Single(await database.Items.IgnoreQueryFilters().Select(row => row.SourceId).ToListAsync(Ct)));
+            Assert.Equal(survivor, Assert.Single(await database.Events.IgnoreQueryFilters().Select(row => row.SourceId).ToListAsync(Ct)));
+            Assert.Equal(survivor, Assert.Single(await database.Payments.IgnoreQueryFilters().Select(row => row.SourceId).ToListAsync(Ct)));
+            Assert.Equal(survivor, Assert.Single(await database.TypeSuggestions.IgnoreQueryFilters().Select(row => row.SourceId).ToListAsync(Ct)));
             Assert.Equal(sharedType, Assert.Single(await database.ApprovedTypes.ToListAsync(Ct)));
         }
         await AssertMissingAsync(client, original);

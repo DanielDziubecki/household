@@ -28,7 +28,14 @@ public sealed class RailwayBootstrapTests : IDisposable
                 ;;
             'tcp-proxy list '*) cat "$here/proxies.json" ;;
             'domain list '*) echo '["household-invented.up.railway.app"]' ;;
-            'variable list '*) cat "$here/variables.json" ;;
+            'variable list '*)
+                if [[ -f "$here/owner.input" ]]; then
+                    node -e 'const fs = require("node:fs"); const values = JSON.parse(fs.readFileSync(process.argv[1] + "/variables.json")); values.Authentication__LegacyOwnerEmail = fs.readFileSync(process.argv[1] + "/owner.input", "utf8"); console.log(JSON.stringify(values));' "$here"
+                else
+                    cat "$here/variables.json"
+                fi
+                ;;
+            'variable set Authentication__LegacyOwnerEmail --stdin --skip-deploys '*) cat > "$here/owner.input" ;;
             *) echo "unexpected railway call: $*" >&2; exit 64 ;;
         esac
         """;
@@ -132,13 +139,30 @@ public sealed class RailwayBootstrapTests : IDisposable
         Assert.DoesNotContain(Calls(), call => call.StartsWith("redeploy", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task OwnerOnlyAllowlistCanDeployAfterHiddenLegacyOwnerInput()
+    {
+        const string ownerAddress = "one@example.com";
+        var result = await RunBootstrapAsync(applyExit: 0, applyOutput: ApplySucceeded,
+            variables: """{"Authentication__Google__ClientId":"set","Authentication__Google__ClientSecret":null,"Authentication__AllowedEmails":"one@example.com","OpenRouter__ApiKey":null}""",
+            input: $"{ownerAddress}\ny");
+
+        Assert.Equal(0, result.ExitCode);
+        var calls = Calls();
+        Assert.Contains(calls, call => call.StartsWith("variable set Authentication__LegacyOwnerEmail --stdin --skip-deploys ", StringComparison.Ordinal));
+        Assert.Equal(ownerAddress, await File.ReadAllTextAsync(Path.Combine(_stubs, "owner.input"), Ct));
+        Assert.DoesNotContain(ownerAddress, result.Stdout + result.Stderr + string.Join('\n', calls), StringComparison.Ordinal);
+        Assert.StartsWith("redeploy ", calls[^1], StringComparison.Ordinal);
+    }
+
     private void AssertStoppedAtApply() => Assert.StartsWith("config apply ", Calls()[^1], StringComparison.Ordinal);
 
     private string[] Calls() => File.ReadAllLines(Path.Combine(_stubs, "calls.log"));
 
     private static string[] Lines(string output) => output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
-    private async Task<(int ExitCode, string Stdout, string Stderr)> RunBootstrapAsync(int applyExit, string applyOutput, string proxies = """{"proxies":[]}""")
+    private async Task<(int ExitCode, string Stdout, string Stderr)> RunBootstrapAsync(int applyExit, string applyOutput, string proxies = """{"proxies":[]}""",
+        string? variables = null, string input = "y")
     {
         AddCommand("railway", RailwayStub);
         AddCommand("node", NodeStub);
@@ -149,7 +173,7 @@ public sealed class RailwayBootstrapTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(_stubs, "proxies.json"), proxies, Ct);
         await File.WriteAllTextAsync(
             Path.Combine(_stubs, "variables.json"),
-            """{"Authentication__Google__ClientId":"set","Authentication__Google__ClientSecret":null,"Authentication__AllowedEmails":"one@example.com,two@example.com","OpenRouter__ApiKey":null}""",
+            variables ?? """{"Authentication__Google__ClientId":"set","Authentication__Google__ClientSecret":null,"Authentication__AllowedEmails":"one@example.com,two@example.com","Authentication__LegacyOwnerEmail":"one@example.com","OpenRouter__ApiKey":null}""",
             Ct);
 
         var start = new ProcessStartInfo("bash", [Path.Combine(RepositoryRoot(), "scripts", "railway-bootstrap.sh")])
@@ -168,7 +192,7 @@ public sealed class RailwayBootstrapTests : IDisposable
             var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
             try
             {
-                await process.StandardInput.WriteLineAsync("y".AsMemory(), timeout.Token);
+                await process.StandardInput.WriteLineAsync(input.AsMemory(), timeout.Token);
                 process.StandardInput.Close();
             }
             catch (IOException)
