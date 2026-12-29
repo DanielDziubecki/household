@@ -233,19 +233,103 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         Assert.Contains($"Przypisano typ: {PetName}", Decode(resolved), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Accept", PetName, PetDescription)]
+    [InlineData("Approve", "Opieka nad psem", "Szkolenia i leczenie.")]
+    [InlineData("Pick", "Zdrowie", null)]
+    public async Task EnhancedAssignmentConfirmsTheTypeEvenAfterTheLastItem(string handler, string type, string? description)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var app = CreateHost(new InventedExtractor(DogCourse(), Untyped("Kolejna wizyta", null)));
+        using var client = app.CreateClient();
+        var (home, id) = await UploadAsync(client, ct);
+        var before = Options(Card(home));
+        var fields = handler switch
+        {
+            "Approve" => new Dictionary<string, string> { ["name"] = type, ["description"] = description ?? "" },
+            "Pick" => new() { ["type"] = type },
+            _ => [],
+        };
+
+        var assigned = Decode(await HomeClient.PostTypeFormAsync(client, home, handler, id, fields, ct, enhanced: true));
+
+        Assert.Contains("id=\"types\" data-type-outcome=\"assigned\"", assigned, StringComparison.Ordinal);
+        Assert.Contains($"Przypisano typ: {type}", assigned, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/items/{id:D}\">Zobacz odczytane dane", assigned, StringComparison.Ordinal);
+        Assert.DoesNotContain("Wybierz typ", assigned, StringComparison.Ordinal);
+        Assert.Contains($"</span>{type}</p>", Decode(await GetAsync(client, $"/items/{id:D}", ct)), StringComparison.Ordinal);
+        var (nextHome, _) = await UploadAsync(client, ct);
+        var expected = handler == "Pick" ? before : before.Append(type);
+        Assert.Equal(expected.Order(), Options(Card(nextHome)).Order());
+    }
+
+    [Theory]
+    [InlineData("Approve")]
+    [InlineData("Pick")]
+    [InlineData("Accept")]
+    public async Task EnhancedRefusalKeepsTheItemUntypedAndShowsTheReasonBesideTheAction(string handler)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var app = CreateHost(new InventedExtractor(DogCourse(), Untyped("Szczepienie kota", new ItemType(PetName, "Szczepienia."))));
+        using var client = app.CreateClient();
+        var (_, firstId) = await UploadAsync(client, ct);
+        var (beforeApproval, id) = await UploadAsync(client, ct);
+        await HomeClient.PostTypeFormAsync(client, beforeApproval, "Accept", firstId, [], ct);
+        var afterApproval = await GetAsync(client, "/", ct);
+        Assert.Matches($"<option[^>]*selected[^>]*>{PetName}</option>", Decode(afterApproval));
+        var fields = handler switch
+        {
+            "Approve" => new Dictionary<string, string> { ["name"] = "Inne", ["description"] = "Szczepienia i wydatki." },
+            "Pick" => new() { ["type"] = "" },
+            _ => [],
+        };
+
+        var refused = Decode(await HomeClient.PostTypeFormAsync(client, handler == "Accept" ? beforeApproval : afterApproval, handler, id, fields, ct, enhanced: true));
+
+        Assert.Contains("id=\"types\" data-type-outcome=\"refused\"", refused, StringComparison.Ordinal);
+        Assert.DoesNotContain("Przypisano typ:", refused, StringComparison.Ordinal);
+        var card = Card(refused);
+        var key = id.ToString("N");
+        if (handler == "Approve")
+        {
+            Assert.Contains("value=\"Inne\"", card, StringComparison.Ordinal);
+            Assert.Contains("Szczepienia i wydatki.</textarea>", card, StringComparison.Ordinal);
+            Assert.Contains($"aria-describedby=\"name-{key}-wrong\"", card, StringComparison.Ordinal);
+            Assert.Contains("Nazwy „Inne” nie można użyć.", card, StringComparison.Ordinal);
+        }
+        else if (handler == "Pick")
+        {
+            Assert.DoesNotMatch($"<option[^>]*selected[^>]*>{PetName}</option>", card);
+            Assert.Contains("<option value=\"\" selected=\"selected\">Wybierz z listy", card, StringComparison.Ordinal);
+            Assert.Contains($"aria-describedby=\"pick-{key}-wrong\"", card, StringComparison.Ordinal);
+            Assert.Contains("Tego typu nie ma na liście. Wybierz inny.", card, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains($"Typ „{PetName}” już istnieje.", card, StringComparison.Ordinal);
+        }
+        var readback = Card(await GetAsync(client, "/", ct));
+        Assert.Contains("Szczepienie kota", readback, StringComparison.Ordinal);
+        Assert.Equal(Options(Card(afterApproval)), Options(readback));
+    }
+
     [Fact]
     public async Task ApprovalWithoutAnAntiforgeryTokenChangesNothing()
     {
         var ct = TestContext.Current.CancellationToken;
         using var app = CreateHost(new InventedExtractor(DogCourse()));
         using var client = app.CreateClient();
-        var (_, id) = await UploadAsync(client, ct);
+        var (home, id) = await UploadAsync(client, ct);
 
         using var empty = new FormUrlEncodedContent([]);
-        using var response = await client.PostAsync(new Uri($"/?id={id:D}&handler=Accept", UriKind.Relative), empty, ct);
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"/?id={id:D}&handler=Accept", UriKind.Relative)) { Content = empty };
+        request.Headers.Add("X-Household-Region", "types");
+        using var response = await client.SendAsync(request, ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Empty(await ApprovedAsync(app, ct));
+        var readback = Card(await GetAsync(client, "/", ct));
+        Assert.Contains("Kurs dla psa", readback, StringComparison.Ordinal);
+        Assert.Equal(Options(Card(home)), Options(readback));
     }
 
     [Fact]

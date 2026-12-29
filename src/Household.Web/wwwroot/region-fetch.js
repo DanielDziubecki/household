@@ -6,20 +6,31 @@
   const parser = new DOMParser();
   const byId = id => document.getElementById(id);
 
-  async function loadRegion(url, id, options) {
-    const response = await fetch(url, { mode: 'same-origin', cache: 'no-store',
-      headers: { [header]: id }, ...options });
-    const signIn = new URL('/sign-in', location.origin).href;
-    if (response.redirected && response.url === signIn) {
-      // Navigate with a GET, not a retry of the original request (which may be a payment POST).
-      location.assign(signIn);
-      return null;
+  async function loadRegion(url, id, { signal, ...options } = {}) {
+    const request = new AbortController();
+    const abort = () => request.abort();
+    if (signal?.aborted) abort();
+    signal?.addEventListener('abort', abort, { once: true });
+    const deadline = setTimeout(abort, 15_000);
+    try {
+      const response = await fetch(url, { mode: 'same-origin', cache: 'no-store',
+        headers: { [header]: id }, ...options, signal: request.signal });
+      request.signal.throwIfAborted();
+      const signIn = new URL('/sign-in', location.origin).href;
+      if (response.redirected && response.url === signIn) {
+        // Navigate with a GET, not a retry of the original request (which may be a POST).
+        location.assign(signIn);
+        return null;
+      }
+      if (!response.ok) throw new Error('Region request failed');
+      const html = parser.parseFromString(await response.text(), 'text/html');
+      const region = html.getElementById(id);
+      if (!region) throw new Error('Missing region');
+      return region;
+    } finally {
+      clearTimeout(deadline);
+      signal?.removeEventListener('abort', abort);
     }
-    if (!response.ok) throw new Error('Region request failed');
-    const html = parser.parseFromString(await response.text(), 'text/html');
-    const region = html.getElementById(id);
-    if (!region) throw new Error('Missing region');
-    return region;
   }
 
   function preserveScroll(update) {
@@ -36,11 +47,20 @@
     });
   }
 
+  function focusNearby(target) {
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    const { top, bottom } = target.getBoundingClientRect();
+    if (top < 0 || bottom > window.innerHeight) {
+      target.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+  }
+
   function setBusy(control, busy) {
     if (!control) return;
     if (busy) control.setAttribute('aria-busy', 'true');
     else control.removeAttribute('aria-busy');
-    if (control instanceof HTMLButtonElement) {
+    if (control instanceof HTMLButtonElement || control.matches('[data-clear-saved]')) {
       if (busy) control.setAttribute('aria-disabled', 'true');
       else control.removeAttribute('aria-disabled');
     }
@@ -63,10 +83,10 @@
   let monthSearch = location.search;
   let monthRequest;
 
-  function visitMonthUrl(url) {
+  function visitUrl(url, state = null) {
     if (url.href === location.href) return;
     history.scrollRestoration = 'manual';
-    history.pushState(null, '', url);
+    history.pushState(state, '', url);
   }
 
   function jumpToEvent(event) {
@@ -79,7 +99,7 @@
     const current = byId('month');
     const targetId = control && url.hash === '#event-new' ? 'event-new' : null;
     if (targetId && byId(targetId)) {
-      visitMonthUrl(url);
+      visitUrl(url);
       monthSearch = url.search;
       jumpToEvent(byId(targetId));
       return;
@@ -100,7 +120,7 @@
       const heading = next.querySelector('#month-label');
       if (!heading) throw new Error('Missing month heading');
       replace(current, next, () => next.querySelector(`[data-direction="${direction}"]`) || heading);
-      if (!fromHistory) visitMonthUrl(url);
+      if (!fromHistory) visitUrl(url);
       monthSearch = url.search;
       if (event) jumpToEvent(event);
       status.textContent = `Wyświetlono: ${heading.textContent.trim()}.`;
@@ -183,14 +203,201 @@
     void request.finally(() => paymentRequests.delete(current.id));
   });
 
+  const typeRegion = byId('types');
+  if (typeRegion) {
+    let changingType = false;
+    const itemIn = (region, id) => [...region.querySelectorAll('article[data-type-item]')]
+      .find(item => item.dataset.typeItem === id);
+
+    function applyAssignment(next, item, confirmation) {
+      const card = next.querySelector('.untyped');
+      if (card) {
+        const oldRest = typeRegion.querySelector('.rest');
+        const rest = card.querySelector('.rest');
+        const wasInRest = oldRest?.contains(item);
+        if (rest && oldRest?.open) rest.open = true;
+        const group = wasInRest && rest ? rest : card;
+        const ordered = [...typeRegion.querySelectorAll('article[data-type-item]')];
+        const before = ordered.slice(ordered.indexOf(item) + 1)
+          .map(later => itemIn(card, later.dataset.typeItem))
+          .find(later => later?.parentElement === group);
+        if (before) before.before(confirmation);
+        else if (!wasInRest && rest) rest.before(confirmation);
+        else group.append(confirmation);
+      }
+      const hadFocus = typeRegion.contains(document.activeElement);
+      preserveScroll(() => typeRegion.replaceChildren(...next.children));
+      if (hadFocus) focusNearby(confirmation.querySelector('a'));
+      status.textContent = confirmation.dataset.typeConfirmation;
+    }
+
+    async function changeType(form, control, url, item) {
+      const action = form.dataset.typeAction;
+      const errorHost = action === 'accept' ? form.closest('.choices') : form;
+      preserveScroll(() => {
+        errorHost.querySelector('.action-problem')?.remove();
+        errorHost.querySelector('[data-type-refusal]')?.remove();
+      });
+      const data = new FormData(form, control);
+      setBusy(control, true);
+      status.textContent = `Przypisuję typ: ${item.dataset.typeTitle}…`;
+      try {
+        const next = await loadRegion(url, typeRegion.id, { method: 'POST', body: new URLSearchParams(data) });
+        if (!next) return;
+        if (next.dataset.typeItem !== item.dataset.typeItem) throw new Error('Unexpected type response');
+        const updated = itemIn(next, item.dataset.typeItem);
+        if (next.dataset.typeOutcome === 'assigned') {
+          const confirmation = next.querySelector('[data-type-confirmation]');
+          if (updated || !confirmation?.dataset.typeConfirmation || !confirmation.querySelector('a[href]')) {
+            throw new Error('Missing assignment');
+          }
+          applyAssignment(next, item, confirmation);
+        } else if (next.dataset.typeOutcome === 'refused') {
+          const problem = next.querySelector('[data-type-refusal]');
+          if (updated?.querySelector('[role="alert"]')) {
+            const hadFocus = item.contains(document.activeElement);
+            preserveScroll(() => item.replaceWith(updated));
+            if (hadFocus) focusNearby(updated.querySelector('[aria-invalid="true"]') ||
+              updated.querySelector('.choices details[open] summary, .accept button') || updated.querySelector('.choices summary'));
+          } else if (problem) {
+            preserveScroll(() => errorHost.append(problem));
+          } else {
+            throw new Error('Missing refusal');
+          }
+          status.textContent = '';
+        } else {
+          throw new Error('Missing type outcome');
+        }
+      } catch {
+        status.textContent = '';
+        showError(errorHost, null, 'Nie udało się potwierdzić zmiany',
+          'Spróbuj jeszcze raz albo odśwież stronę, aby zobaczyć aktualny stan.');
+      } finally {
+        setBusy(control, false);
+        changingType = false;
+      }
+    }
+
+    typeRegion.addEventListener('submit', event => {
+      const form = event.target;
+      if (event.defaultPrevented || !form.matches('form[data-type-action]')) return;
+      const url = new URL(form.action);
+      const item = form.closest('article[data-type-item]');
+      if (!item || url.origin !== location.origin) return;
+      event.preventDefault();
+      if (changingType) return;
+      changingType = true;
+      void changeType(form, event.submitter || form.querySelector('button'), url, item);
+    });
+  }
+
+  function plainLink(event, link) {
+    return link && !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey &&
+      !event.shiftKey && !event.altKey && !link.target && link.origin === location.origin;
+  }
+
   document.addEventListener('click', event => {
     const link = event.target.closest('a[data-region="month"]');
-    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
-      event.shiftKey || event.altKey || link.target || link.origin !== location.origin) return;
+    if (!plainLink(event, link)) return;
     if (!byId('month')) return;
     event.preventDefault();
     if (!monthRequest) void showMonth(new URL(link.href), link);
   });
+
+  const searchForm = byId('saved-search');
+  if (searchForm) {
+    const query = byId('q');
+    const type = byId('type');
+    let renderedUrl = location.href;
+    let renderedEntry = history.state?.savedEntry ?? 0;
+    let searchRequest;
+    history.replaceState({ savedEntry: renderedEntry }, '');
+    history.scrollRestoration = 'manual';
+
+    async function showSaved(url, control, clearLink, historyEntry) {
+      const request = new AbortController();
+      searchRequest = request;
+      const found = byId('found');
+      const results = byId('results');
+      const finder = searchForm.parentElement;
+      preserveScroll(() => {
+        finder.querySelector('.action-problem')?.remove();
+        results.querySelector('.action-problem')?.remove();
+      });
+      setBusy(control, true);
+      status.textContent = clearLink ? 'Wczytuję wszystkie zapisane…' : 'Szukam…';
+      try {
+        const nextResults = await loadRegion(url, 'results', { signal: request.signal });
+        if (!nextResults || request.signal.aborted) return;
+        const page = nextResults.ownerDocument;
+        const nextFound = page.getElementById('found');
+        const nextCount = nextFound?.querySelector('p');
+        const nextQuery = page.getElementById('q');
+        const nextType = page.getElementById('type');
+        if (!nextFound || !nextResults.firstElementChild ||
+            (!nextFound.hidden && (!nextCount || !nextQuery || !nextType))) throw new Error('Missing saved view');
+
+        const active = document.activeElement;
+        const needsFocus = found.contains(active) || results.contains(active);
+        const selectedType = nextType?.value ?? '';
+        preserveScroll(() => {
+          found.replaceWith(nextFound);
+          results.replaceWith(nextResults);
+          query.value = nextQuery?.value ?? url.searchParams.get('q') ?? '';
+          if (nextType && type.innerHTML !== nextType.innerHTML) type.replaceChildren(...nextType.children);
+          type.value = selectedType;
+        });
+        if (needsFocus) {
+          const fallback = !nextCount && nextResults.querySelector('h2');
+          if (fallback) fallback.tabIndex = -1;
+          focusNearby(nextCount || fallback);
+        }
+        if (historyEntry !== undefined) renderedEntry = historyEntry;
+        else if (url.href !== location.href) visitUrl(url, { savedEntry: ++renderedEntry });
+        renderedUrl = url.href;
+        status.textContent = `${nextCount?.textContent.trim() || 'Wszystkie zapisane: 0'}.`;
+      } catch {
+        if (request.signal.aborted) return;
+        if (historyEntry !== undefined && historyEntry !== renderedEntry) history.go(renderedEntry - historyEntry);
+        status.textContent = '';
+        showError(clearLink?.parentElement || finder, clearLink ? (clearLink.closest('.found') || clearLink) : searchForm,
+          clearLink ? 'Nie udało się wyczyścić' : 'Nie udało się wyszukać',
+          clearLink && results.contains(clearLink) ? 'Widok się nie zmienił. Spróbuj jeszcze raz.'
+            : 'Poniżej są nadal poprzednie wyniki. Spróbuj jeszcze raz.');
+      } finally {
+        setBusy(control, false);
+        if (searchRequest === request) searchRequest = null;
+      }
+    }
+
+    searchForm.addEventListener('submit', event => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      if (searchRequest) return;
+      const url = new URL(searchForm.action);
+      for (const [name, value] of new FormData(searchForm)) {
+        if (value) url.searchParams.set(name, value);
+      }
+      void showSaved(url, event.submitter || searchForm.querySelector('button'));
+    });
+
+    document.addEventListener('click', event => {
+      const link = event.target.closest('a[data-clear-saved]');
+      if (!plainLink(event, link)) return;
+      event.preventDefault();
+      if (!searchRequest) void showSaved(new URL(link.href), link, link);
+    });
+
+    window.addEventListener('popstate', event => {
+      if (searchRequest) {
+        searchRequest.abort();
+        searchRequest = null;
+        status.textContent = '';
+      }
+      const entry = event.state?.savedEntry ?? 0;
+      if (location.href !== renderedUrl || entry !== renderedEntry) void showSaved(new URL(location.href), null, null, entry);
+    });
+  }
 
   if (byId('month')) {
     window.addEventListener('popstate', () => {

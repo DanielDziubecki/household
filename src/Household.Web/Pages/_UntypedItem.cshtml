@@ -12,9 +12,9 @@
     var problem = suggestion is null ? null
         : catalog.NameProblem(suggestion.Name, "Przypisz go albo popraw nazwę.") ?? TypeCatalog.DescriptionProblem(suggestion.Description);
     var problemId = problem is null ? null : $"suggestion-{key}-wrong";
-    var sameName = catalog.FindSameName(refused?.Name ?? suggestion?.Name);
     var isEditRefused = refused is { NameProblem: not null } or { DescriptionProblem: not null };
     var isPickRefused = refused?.ChoiceProblem is not null;
+    var choice = isPickRefused ? refused?.Choice : catalog.FindSameName(refused?.Name ?? suggestion?.Name)?.Name;
     var isEditOpen = isEditRefused || (!isPickRefused && problem is not null && !isDuplicate);
     var isPickOpen = isPickRefused || (!isEditRefused && isDuplicate);
     var nameProblemId = refused?.NameProblem is null ? problemId : $"name-{key}-wrong";
@@ -24,7 +24,7 @@
     {
         <details name="type-@key" open="@isEditOpen">
           <summary>@(suggestion is null ? "Wpisz typ" : "Popraw")</summary>
-          <form class="fields" method="post" asp-page="/Index" asp-page-handler="Approve" asp-route-id="@item.SourceId">
+          <form class="fields" method="post" asp-page="/Index" asp-page-handler="Approve" asp-route-id="@item.SourceId" data-type-action="approve">
             @if (isEditRefused)
             {
                 <p class="vh" role="alert">Nie dodano typu. Popraw zaznaczone pola.</p>
@@ -45,7 +45,7 @@
                   <p class="wrong" id="@($"about-{key}-wrong")">@descriptionProblem</p>
               }
             </div>
-            <button class="button button-main" type="submit">Zapisz i przypisz typ</button>
+            <button class="button button-main" type="submit" data-busy="Zapisuję…"><span>Zapisz i przypisz typ</span></button>
           </form>
         </details>
     }
@@ -54,14 +54,18 @@
     {
         <details name="type-@key" open="@isPickOpen">
           <summary>Wybierz istniejący typ</summary>
-          <form class="fields" method="post" asp-page="/Index" asp-page-handler="Pick" asp-route-id="@item.SourceId">
+          <form class="fields" method="post" asp-page="/Index" asp-page-handler="Pick" asp-route-id="@item.SourceId" data-type-action="pick">
             <div class="field">
               <label for="pick-@key">Istniejący typ</label>
               <select id="pick-@key" name="type" aria-invalid="@(isPickRefused ? "true" : null)" aria-describedby="@choiceProblemId">
-                <option value="">Wybierz z listy</option>
+                <option value="" selected="@(isPickRefused && string.IsNullOrEmpty(choice))">Wybierz z listy</option>
+                @if (isPickRefused && !string.IsNullOrEmpty(choice) && !catalog.Types.Any(type => type.Name == choice))
+                {
+                    <option value="@choice" selected>@choice</option>
+                }
                 @foreach (var type in catalog.Types)
                 {
-                    <option value="@type.Name" selected="@(type == sameName)">@type.Name</option>
+                    <option value="@type.Name" selected="@(type.Name == choice)">@type.Name</option>
                 }
               </select>
               @if (refused?.ChoiceProblem is { } choiceProblem)
@@ -69,12 +73,12 @@
                   <p class="wrong" id="@($"pick-{key}-wrong")" role="alert">@choiceProblem</p>
               }
             </div>
-            <button class="button button-main" type="submit">Przypisz wybrany typ</button>
+            <button class="button button-main" type="submit" data-busy="Zapisuję…"><span>Przypisz wybrany typ</span></button>
           </form>
         </details>
     }
 }
-<article class="untyped-item" aria-labelledby="item-@key">
+<article class="untyped-item" aria-labelledby="item-@key" data-type-item="@item.SourceId" data-type-title="@item.Title">
   <div>
     <p class="marks"><span class="type-none">Bez typu</span>@if (item.SourceId == Model.List.NewId) { <text> </text><span class="new">Nowe</span> }</p>
     <h3 id="item-@key">@item.Title</h3>
@@ -100,7 +104,9 @@
     <div class="choices">
       @if (suggestion is not null && problem is null)
       {
-          <form class="accept" method="post" asp-page="/Index" asp-page-handler="Accept" asp-route-id="@item.SourceId"><button class="button button-main" type="submit">Zaakceptuj typ<span class="vh">: @suggestion.Name</span></button></form>
+          <form class="accept" method="post" asp-page="/Index" asp-page-handler="Accept" asp-route-id="@item.SourceId" data-type-action="accept">
+            <button class="button button-main" type="submit" data-busy="Zapisuję…"><span>Zaakceptuj typ<span class="vh">: @suggestion.Name</span></span></button>
+          </form>
       }
       @if (isDuplicate)
       {
@@ -111,6 +117,10 @@
       {
           await EditorAsync();
           await PickerAsync();
+      }
+      @if (problem is null && refused?.AcceptProblem is { } acceptProblem)
+      {
+          <p class="wrong" role="alert">@acceptProblem</p>
       }
     </div>
   </div>
