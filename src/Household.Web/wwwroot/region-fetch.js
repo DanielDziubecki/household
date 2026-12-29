@@ -44,12 +44,20 @@
     window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
   }
 
-  function replace(current, next, focus) {
-    preserveScroll(() => {
+  function replace(current, next, focus, anchorIntake) {
+    const update = () => {
       const hadFocus = current.contains(document.activeElement);
       current.replaceWith(next);
       if (hadFocus) focus?.()?.focus({ preventScroll: true });
-    });
+    };
+    const anchor = anchorIntake && byId('intake');
+    const formBox = anchor && anchor.querySelector('form')?.getBoundingClientRect();
+    if (!formBox || formBox.bottom <= 0 || formBox.top >= window.innerHeight) return preserveScroll(update);
+
+    const top = anchor.getBoundingClientRect().top;
+    update();
+    const delta = anchor.getBoundingClientRect().top - top;
+    if (delta) window.scrollBy({ top: delta, behavior: 'instant' });
   }
 
   function focusNearby(target) {
@@ -191,15 +199,15 @@
     }
   }
 
-  function refreshMarkup(current, next, heading) {
+  function refreshMarkup(current, next, heading, anchorIntake) {
     if (current.isEqualNode(next)) return;
     const active = document.activeElement;
     const key = active?.getAttribute('data-direction') || active?.getAttribute('href');
     replace(current, next, () => byId(active?.id) || (key && [...next.querySelectorAll('a')].find(link =>
-      key === link.dataset.direction || key === link.getAttribute('href'))) || byId(heading));
+      key === link.dataset.direction || key === link.getAttribute('href'))) || byId(heading), anchorIntake);
   }
 
-  async function refreshCalendar(sourceId) {
+  async function refreshCalendar(sourceId, { anchorIntake } = {}) {
     try {
       let next;
       let version;
@@ -215,7 +223,7 @@
       } while (version !== monthVersion);
       calendarSource = sourceId;
       for (const id of ['week', 'month']) {
-        refreshMarkup(byId(id), next.querySelector(`#${id}`), `${id}-label`);
+        refreshMarkup(byId(id), next.querySelector(`#${id}`), `${id}-label`, anchorIntake);
       }
       syncIntakeJump();
     } catch { /* The saved result is still available from its item link. */ }
@@ -226,7 +234,7 @@
 
   // Intake may refresh the unpaid list without touching the latest paid confirmation.
   // If a payment changed while the GET was running, read the list again rather than apply stale rows.
-  async function refresh(id, destination = location.href) {
+  async function refresh(id, { destination = location.href, anchorIntake } = {}) {
     const url = new URL(destination, location.href);
     if (id !== 'payments-list' || !byId(id) || url.origin !== location.origin) return false;
     try {
@@ -238,7 +246,7 @@
         next = await loadRegion(url, id);
         if (!next) return true;
       } while (version !== homePaymentVersion);
-      refreshMarkup(byId(id), next, 'payments-label');
+      refreshMarkup(byId(id), next, 'payments-label', anchorIntake);
       return true;
     } catch {
       return false;

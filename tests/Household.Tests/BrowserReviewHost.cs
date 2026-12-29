@@ -80,6 +80,8 @@ internal static class BrowserReviewHost
     {
         public const string FirstNote = "Zaplanuj przegląd komina";
         public const string OutsideNote = "Zaplanuj wiosenną wycieczkę";
+        public const string VisibleEventAndPaymentNote = "Zaplanuj przegląd roweru i zapisz opłatę za serwis";
+        public const string PaymentOnlyNote = "Zapisz opłatę za naprawę lampy";
         public const string UncertainNote = "Może w sobotę spotkanie";
         public const string UntypedNote = "Zapisz kurs ceramiki";
         public ReadingGate File { get; } = new();
@@ -103,6 +105,13 @@ internal static class BrowserReviewHost
                     return new(SourceStatus.Succeeded, new ExtractedItem("Podróże", null, "Wiosenna wycieczka", null,
                         [], [], [], [new("Wiosenna wycieczka", intakeDay.AddDays(90), null, null)],
                         [new("Opłata za wycieczkę", intakeDay.AddDays(90), null, 25, "PLN", null)]));
+                case VisibleEventAndPaymentNote:
+                    return new(SourceStatus.Succeeded, new ExtractedItem("Dom i naprawy", null, "Przegląd roweru", null,
+                        [], [], [], [new("Przegląd roweru", intakeDay.AddDays(1), new TimeOnly(10, 0), null)],
+                        [new("Opłata za serwis roweru", intakeDay.AddDays(2), null, 80, "PLN", null)]));
+                case PaymentOnlyNote:
+                    return new(SourceStatus.Succeeded, new ExtractedItem("Dom i naprawy", null, "Naprawa lampy", null,
+                        [], [], [], [], [new("Opłata za naprawę lampy", intakeDay.AddDays(3), null, 40, "PLN", null)]));
                 case UncertainNote:
                     await Uncertain.HoldAsync(cancellationToken);
                     return new(SourceStatus.Uncertain, new ExtractedItem("Dom i naprawy", null, "Spotkanie", null,
