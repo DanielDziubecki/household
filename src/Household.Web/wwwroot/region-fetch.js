@@ -145,6 +145,13 @@
     event.scrollIntoView();
   }
 
+  // The same arrow, "Dziś" or day in a new month card. "Dziś" and today's cell have one address, so href can't tell them apart.
+  function sameMonthControl(region, control) {
+    const { direction, day } = control?.dataset ?? {};
+    if (direction) return region.querySelector(`[data-direction="${direction}"]`);
+    return day ? region.querySelector(`[data-day="${day}"]`) : null;
+  }
+
   function navigateMonth(url, control, fromHistory = false) {
     const request = new AbortController();
     monthVersion++;
@@ -167,8 +174,8 @@
       return;
     }
 
-    const direction = control?.dataset.direction || document.activeElement?.dataset.direction;
-    const label = control?.dataset.monthLabel;
+    const dayLabel = control?.dataset.dayLabel;
+    const label = dayLabel || control?.dataset.monthLabel;
     current.querySelector('.action-problem')?.remove();
     setBusy(control, true);
     status.textContent = label ? `Wczytuję: ${label}…` : 'Wczytuję miesiąc…';
@@ -182,12 +189,13 @@
       const heading = next.querySelector('#month-label');
       if (!heading) throw new Error('Missing month heading');
       rememberScroll();
-      replace(current, next, () => next.querySelector(`[data-direction="${direction}"]`) || heading);
+      const active = document.activeElement;
+      replace(current, next, () => sameMonthControl(next, control) || sameMonthControl(next, active) || heading);
       syncIntakeJump();
       if (!fromHistory) visitUrl(url);
       monthSearch = url.search;
       if (event) jumpToEvent(event);
-      status.textContent = `Wyświetlono: ${heading.textContent.trim()}.`;
+      status.textContent = dayLabel ? `Wybrano: ${dayLabel}.` : `Wyświetlono: ${heading.textContent.trim()}.`;
     } catch {
       if (request.signal.aborted) return;
       status.textContent = '';
@@ -202,9 +210,9 @@
   function refreshMarkup(current, next, heading, anchorIntake) {
     if (current.isEqualNode(next)) return;
     const active = document.activeElement;
-    const key = active?.getAttribute('data-direction') || active?.getAttribute('href');
-    replace(current, next, () => byId(active?.id) || (key && [...next.querySelectorAll('a')].find(link =>
-      key === link.dataset.direction || key === link.getAttribute('href'))) || byId(heading), anchorIntake);
+    const href = active?.getAttribute('href');
+    replace(current, next, () => byId(active?.id) || sameMonthControl(next, active) ||
+      (href && [...next.querySelectorAll('a')].find(link => href === link.getAttribute('href'))) || byId(heading), anchorIntake);
   }
 
   async function refreshCalendar(sourceId, { anchorIntake } = {}) {
@@ -212,12 +220,13 @@
       let next;
       let version;
       do {
-        // The URL may have no month query; use the actual month, not the new event's month.
+        // The URL may have no month query; use the actual month and selected day, not the new event's.
         // A navigation that overlaps this read owns the month; reread for its chosen view.
         while (monthRequest) await monthRequest.done;
         version = monthVersion;
         const url = new URL(location.href);
-        url.search = new URLSearchParams({ month: byId('month').dataset.month, submitted: sourceId });
+        const { month, selectedDay } = byId('month').dataset;
+        url.search = new URLSearchParams({ month, submitted: sourceId, ...(selectedDay && { day: selectedDay }) });
         next = await loadRegion(url, 'calendar');
         if (!next) return;
       } while (version !== monthVersion);

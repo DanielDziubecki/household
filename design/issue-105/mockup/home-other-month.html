@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="days.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2026-12-29">wtorek, 29 grudnia 2026</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="#week">Zapisane</a>
+      <nav class="jumps" aria-label="Na tej stronie">
+        <a class="jump jump-payments" href="#payments">Płatności</a>
+        <a class="jump" href="#week">Dodaj</a>
+      </nav>
+      <form class="sign-out"><button type="submit">Wyloguj się</button></form>
+    </div>
+  </header>
+  <main>
+    <div class="home">
+      <div class="events">
+        <section class="card week" id="week" aria-labelledby="week-label">
+          <div class="week-head">
+            <h2 class="card-title" id="week-label">Najbliższe 7 dni</h2>
+            <p class="range">29 grudnia – 4 stycznia</p>
+          </div>
+          <div class="lead">
+            <h3>Dentysta Oli, kontrola</h3>
+            <p class="when"><time datetime="2026-12-29T17:30">wtorek, 29 grudnia <span>17:30</span></time></p>
+            <p class="source"><a href="#week">Szczegóły<span class="vh">: Dentysta Oli, kontrola</span></a> <a href="#week">Pokaż źródło<span class="vh">: Dentysta Oli, kontrola</span></a> Dodano 3 grudnia, 19:42</p>
+          </div>
+          <ul>
+            <li class="row">
+              <p class="day">31 grudnia</p>
+              <div>
+                <h3>Kolacja sylwestrowa u sąsiadów</h3>
+                <p class="time"><time datetime="2026-12-31T19:00">czwartek, 19:00</time></p>
+                <p class="source"><a href="#week">Szczegóły<span class="vh">: Kolacja sylwestrowa u sąsiadów</span></a> <a href="#week">Pokaż źródło<span class="vh">: Kolacja sylwestrowa u sąsiadów</span></a> Dodano 20 grudnia, 11:05</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">4 stycznia <span>2027</span></p>
+              <div>
+                <h3>Badania kontrolne Kuby</h3>
+                <p class="time"><time datetime="2027-01-04T08:15">poniedziałek, 08:15</time></p>
+                <p class="source"><a href="#week">Szczegóły<span class="vh">: Badania kontrolne Kuby</span></a> <a href="#week">Pokaż źródło<span class="vh">: Badania kontrolne Kuby</span></a> Dodano 19 grudnia, 12:48</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <section class="card month" id="month" aria-labelledby="month-label">
+          <div class="month-head">
+            <h2 id="month-label">styczeń <span>2027</span></h2>
+            <nav class="month-nav" aria-label="Zmiana miesiąca">
+              <a class="to-today" href="home-today.html#month"><span>Dziś</span></a>
+              <a href="home.html#month" aria-label="Poprzedni miesiąc: grudzień 2026"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></a>
+              <a href="#month" aria-label="Następny miesiąc: luty 2027"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></a>
+            </nav>
+          </div>
+          <table class="days">
+            <caption class="vh">Dni miesiąca. Wybierz dzień, aby zobaczyć wydarzenia od tego dnia do końca miesiąca.</caption>
+            <thead><tr><th scope="col" aria-label="poniedziałek">pn</th><th scope="col" aria-label="wtorek">wt</th><th scope="col" aria-label="środa">śr</th><th scope="col" aria-label="czwartek">cz</th><th scope="col" aria-label="piątek">pt</th><th scope="col" aria-label="sobota">sb</th><th scope="col" aria-label="niedziela">nd</th></tr></thead>
+            <tbody>
+              <tr><td></td><td></td><td></td><td></td><td class="soon"><a href="#month" aria-label="1 stycznia">1</a></td><td class="soon"><a href="#month" aria-label="2 stycznia">2</a></td><td class="soon"><a href="#month" aria-label="3 stycznia">3</a></td></tr>
+              <tr><td class="soon"><a class="has-events" href="#month" aria-label="4 stycznia, pokaż wydarzenia">4</a></td><td><a href="#month" aria-label="5 stycznia">5</a></td><td><a href="#month" aria-label="6 stycznia">6</a></td><td><a href="#month" aria-label="7 stycznia">7</a></td><td><a href="#month" aria-label="8 stycznia">8</a></td><td><a href="#month" aria-label="9 stycznia">9</a></td><td><a href="#month" aria-label="10 stycznia">10</a></td></tr>
+              <tr><td><a href="#month" aria-label="11 stycznia">11</a></td><td><a href="#month" aria-label="12 stycznia">12</a></td><td><a href="#month" aria-label="13 stycznia">13</a></td><td><a class="has-events" href="#month" aria-label="14 stycznia, pokaż wydarzenia">14</a></td><td><a href="#month" aria-label="15 stycznia">15</a></td><td><a href="#month" aria-label="16 stycznia">16</a></td><td><a href="#month" aria-label="17 stycznia">17</a></td></tr>
+              <tr><td><a href="#month" aria-label="18 stycznia">18</a></td><td><a href="#month" aria-label="19 stycznia">19</a></td><td><a href="home-nothing-after.html#month" aria-label="20 stycznia">20</a></td><td><a href="#month" aria-label="21 stycznia">21</a></td><td><a href="#month" aria-label="22 stycznia">22</a></td><td><a href="#month" aria-label="23 stycznia">23</a></td><td><a href="#month" aria-label="24 stycznia">24</a></td></tr>
+              <tr><td><a href="#month" aria-label="25 stycznia">25</a></td><td><a href="#month" aria-label="26 stycznia">26</a></td><td><a href="#month" aria-label="27 stycznia">27</a></td><td><a href="#month" aria-label="28 stycznia">28</a></td><td><a href="#month" aria-label="29 stycznia">29</a></td><td><a href="#month" aria-label="30 stycznia">30</a></td><td><a href="#month" aria-label="31 stycznia">31</a></td></tr>
+            </tbody>
+          </table>
+          <p class="key">Najbliższe 7 dni</p>
+          <ul>
+            <li class="row">
+              <p class="day">4 stycznia</p>
+              <div>
+                <h3>Badania kontrolne Kuby</h3>
+                <p class="time"><time datetime="2027-01-04T08:15">poniedziałek, 08:15</time></p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Badania kontrolne Kuby</span></a> <a href="#month">Pokaż źródło<span class="vh">: Badania kontrolne Kuby</span></a> Dodano 19 grudnia, 12:48</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">14 stycznia</p>
+              <div>
+                <h3>Zebranie rodziców w Szkole Podstawowej nr 12, sala gimnastyczna, wejście od ulicy Ogrodowej</h3>
+                <p class="time"><time datetime="2027-01-14T18:00">czwartek, 18:00</time></p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Zebranie rodziców</span></a> <a href="#month">Pokaż źródło<span class="vh">: Zebranie rodziców</span></a> Dodano 21 grudnia, 16:31</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+      </div>
+      <div class="side">
+        <section class="card payments" id="payments" aria-labelledby="payments-label">
+          <div class="payments-head">
+            <h2 class="card-title" id="payments-label">Do zapłaty</h2>
+            <p>Według terminu</p>
+          </div>
+          <div class="pay">
+            <p class="due"><time datetime="2026-12-31">31 grudnia</time> <span>czwartek</span></p>
+            <p class="sum">148,27&nbsp;zł</p>
+            <h3>Prąd, rozliczenie za listopad i grudzień</h3>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

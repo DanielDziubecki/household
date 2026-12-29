@@ -31,7 +31,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         "Zanim dodasz to jeszcze raz, sprawdź, czy nie ma tego już na liście.",
         "M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1", CheckSavedItems: true);
 
-    public HomeCalendar Calendar { get; private set; } = new(default, null, [], null);
+    public HomeCalendar Calendar { get; private set; } = new(default, null, null, [], null);
     public UpcomingPayments Payments { get; private set; } = new(default, []);
     public Problem? Notice { get; private set; }
     public string? NoteText { get; private set; }
@@ -45,7 +45,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
     /// <summary>Null when the proof isn't configured.</summary>
     public GmailProofCard? GmailProof { get; private set; }
 
-    public async Task OnGetAsync(Guid? submitted, bool tooLarge, string? month, Guid? assigned, bool added, CancellationToken cancellationToken)
+    public async Task OnGetAsync(Guid? submitted, bool tooLarge, string? month, string? day, Guid? assigned, bool added, CancellationToken cancellationToken)
     {
         if (assigned is { } id)
         {
@@ -54,10 +54,10 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         if (Request.Headers.ContainsKey(RegionHeader) || submitted is not null || tooLarge)
         {
             // Widget reads and intake receipts must not consume a native paid confirmation.
-            await LoadHomeAsync(cancellationToken, month, submitted, tooLarge);
+            await LoadHomeAsync(cancellationToken, month, day, submitted, tooLarge);
             return;
         }
-        await LoadHomeAsync(cancellationToken, month, submitted, tooLarge,
+        await LoadHomeAsync(cancellationToken, month, day, submitted, tooLarge,
             justPaid: TempData[JustPaidKey] is Guid justPaid ? justPaid : null);
     }
 
@@ -279,7 +279,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         return new(untyped, await types.LoadCatalogAsync(cancellationToken), submitted, refused, database.IsOwner);
     }
 
-    private async Task LoadHomeAsync(CancellationToken cancellationToken, string? month = null, Guid? submitted = null,
+    private async Task LoadHomeAsync(CancellationToken cancellationToken, string? month = null, string? day = null, Guid? submitted = null,
         bool tooLarge = false, RefusedType? refused = null, Guid? justPaid = null)
     {
         Untyped = await LoadUntypedAsync(cancellationToken, submitted, refused);
@@ -326,10 +326,10 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
                 var region = Request.Headers[RegionHeader];
                 if (region == "calendar" || region == "month")
                 {
-                    var view = new HomeCalendar(today, month, items, null);
+                    var view = new HomeCalendar(today, month, day, items, null);
                     month = HomeCalendar.MonthQuery(view.Month);
                     justAdded = view.WeekEvents.FirstOrDefault(item => item.SourceId == id)
-                        ?? view.MonthEvents.FirstOrDefault(item => item.SourceId == id);
+                        ?? view.ListedEvents.FirstOrDefault(item => item.SourceId == id);
                 }
                 else
                 {
@@ -338,7 +338,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
                 }
             }
         }
-        Calendar = new HomeCalendar(today, month, items, justAdded);
+        Calendar = new HomeCalendar(today, month, day, items, justAdded);
     }
 
     private async Task<SourceStatus?> LoadIntakeNoticeAsync(Guid id, CancellationToken cancellationToken)
