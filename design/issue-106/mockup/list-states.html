@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stany listy – arkusz</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="timeline.css">
+<link rel="stylesheet" href="sheet.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Stany listy</h1>
+      <p class="today">Arkusz do porównania, nie ekran aplikacji</p>
+    </div>
+  </header>
+  <main class="sheet">
+    <section class="card month" aria-labelledby="s-loading">
+      <h2 class="card-title state-name" id="s-loading">Wczytywanie</h2>
+      <p class="from label">Wydarzenia od dzisiaj</p>
+      <ul>
+        <li class="row">
+          <p class="day">9 marca <span>2027</span></p>
+          <div>
+            <h3>Szczepienie kota</h3>
+            <p class="time"><time datetime="2027-03-09T12:00">wtorek, 12:00</time></p>
+            <p class="source"><a href="#s-loading">Szczegóły<span class="vh">: Szczepienie kota</span></a> <a href="#s-loading">Pokaż źródło<span class="vh">: Szczepienie kota</span></a> Dodano 6 grudnia, 10:37</p>
+          </div>
+        </li>
+      </ul>
+      <a class="more" href="#s-loading" aria-busy="true"><span>Pokaż więcej<span class="vh"> wydarzeń</span></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg></a>
+    </section>
+
+    <section class="card month" aria-labelledby="s-failed">
+      <h2 class="card-title state-name" id="s-failed">Błąd wczytywania</h2>
+      <p class="from label">Wydarzenia od dzisiaj</p>
+      <ul>
+        <li class="row">
+          <p class="day">9 marca <span>2027</span></p>
+          <div>
+            <h3>Szczepienie kota</h3>
+            <p class="time"><time datetime="2027-03-09T12:00">wtorek, 12:00</time></p>
+            <p class="source"><a href="#s-failed">Szczegóły<span class="vh">: Szczepienie kota</span></a> <a href="#s-failed">Pokaż źródło<span class="vh">: Szczepienie kota</span></a> Dodano 6 grudnia, 10:37</p>
+          </div>
+        </li>
+      </ul>
+      <a class="more show-focus" href="#s-failed"><span>Pokaż więcej<span class="vh"> wydarzeń</span></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg></a>
+      <div class="action-problem" role="alert">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>
+        <div><strong>Nie udało się wczytać kolejnych wydarzeń</strong><p>Lista się nie zmieniła. Spróbuj jeszcze raz.</p></div>
+      </div>
+    </section>
+
+    <section class="card month" aria-labelledby="s-past">
+      <h2 class="card-title state-name" id="s-past">Dodane wydarzenie z przeszłości</h2>
+      <p class="from label">Wydarzenia od 15 grudnia</p>
+      <ul>
+        <li class="row lead gone show-focus" tabindex="-1">
+          <span class="new">Nowe</span>
+          <h3>Wywiadówka w klasie Oli, notatki od wychowawczyni i lista podręczników</h3>
+          <p class="when"><time datetime="2026-12-15">wtorek, 15 grudnia <span>bez podanej godziny</span></time></p>
+          <p class="source"><a href="#s-past">Szczegóły<span class="vh">: Wywiadówka w klasie Oli</span></a> <a href="#s-past">Pokaż źródło<span class="vh">: Wywiadówka w klasie Oli</span></a> Dodano 29 grudnia, 10:14</p>
+        </li>
+        <li class="row">
+          <p class="day">29 grudnia</p>
+          <div>
+            <h3>Dentysta Oli, kontrola</h3>
+            <p class="time"><time datetime="2026-12-29T17:30">wtorek, 17:30</time></p>
+            <p class="source"><a href="#s-past">Szczegóły<span class="vh">: Dentysta Oli, kontrola</span></a> <a href="#s-past">Pokaż źródło<span class="vh">: Dentysta Oli, kontrola</span></a> Dodano 3 grudnia, 19:42</p>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <section class="card month" aria-labelledby="s-inside">
+      <h2 class="card-title state-name" id="s-inside">Dodane wydarzenie w środku listy</h2>
+      <p class="from label">Wydarzenia od 18 lutego 2027</p>
+      <ul>
+        <li class="row lead">
+          <h3>Wizyta kominiarza</h3>
+          <p class="when"><time datetime="2027-02-18T09:00">czwartek, 18 lutego 2027 <span>09:00</span></time></p>
+          <p class="source"><a href="#s-inside">Szczegóły<span class="vh">: Wizyta kominiarza</span></a> <a href="#s-inside">Pokaż źródło<span class="vh">: Wizyta kominiarza</span></a> Dodano 11 grudnia, 8:15</p>
+        </li>
+        <li class="row show-focus" tabindex="-1">
+          <p class="day">18 lutego <span>2027</span></p>
+          <div>
+            <span class="new">Nowe</span>
+            <h3>Angielski Kuby, lekcja pokazowa</h3>
+            <p class="time"><time datetime="2027-02-18T16:30">czwartek, 16:30</time></p>
+            <p class="source"><a href="#s-inside">Szczegóły<span class="vh">: Angielski Kuby, lekcja pokazowa</span></a> <a href="#s-inside">Pokaż źródło<span class="vh">: Angielski Kuby, lekcja pokazowa</span></a> Dodano 29 grudnia, 10:14</p>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <section class="card month" aria-labelledby="s-empty">
+      <h2 class="card-title state-name" id="s-empty">Brak wydarzeń od wybranego dnia</h2>
+      <p class="from label">Wydarzenia od 20 lipca 2027</p>
+      <p class="none">Od wybranego dnia nie ma wydarzeń.</p>
+    </section>
+  </main>
+</div>
+</body>
+</html>
