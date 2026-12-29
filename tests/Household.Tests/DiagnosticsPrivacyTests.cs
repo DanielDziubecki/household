@@ -48,7 +48,11 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
             services.AddRazorPages(options => options.Conventions.ConfigureFilter(new HostingTests.ThrowOnItemsRequest()));
             services.AddSingleton<ILoggerProvider>(logs);
             services.AddOpenTelemetry().WithTracing(tracing => tracing.AddProcessor(errorSpan).AddProcessor(traces));
-        }, new Dictionary<string, string?> { ["Authentication:AllowedEmails"] = email }, realSignIn: true);
+        }, new Dictionary<string, string?>
+        {
+            ["Authentication:AllowedEmails"] = email,
+            ["Authentication:LegacyOwnerEmail"] = email,
+        }, realSignIn: true);
         using var browser = new AuthTests.Browser(app);
 
         using var failed = await browser.GetAsync($"/signin-google?code={callbackCode}&state={callbackState}&error={callbackError}");

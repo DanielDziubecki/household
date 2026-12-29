@@ -6,7 +6,8 @@ project=household
 environment=production
 service=app
 allowed_key=Authentication__AllowedEmails
-keys=(Authentication__Google__ClientId Authentication__Google__ClientSecret "$allowed_key" OpenRouter__ApiKey)
+owner_key=Authentication__LegacyOwnerEmail
+keys=(Authentication__Google__ClientId Authentication__Google__ClientSecret "$allowed_key" "$owner_key" OpenRouter__ApiKey)
 
 say() { printf '%s\n' "$*"; }
 die() { say "$*" >&2; exit 1; }
@@ -126,11 +127,12 @@ variable_status() {
         // Railway lists a sealed variable without its value: it is set, and nobody can read it back.
         if (value === null) process.exit(0);
         if (typeof value !== "string" || !value.trim()) process.exit(3);
-        if (key === process.argv[2]) {
-            const addresses = value.toLowerCase().split(",").map(address => address.trim());
-            if (addresses.length !== 2 || new Set(addresses).size !== 2 || addresses.some(address => !/^[^\s@]+@[^\s@]+$/.test(address))) process.exit(4);
-        }
-    ' "$1" "$allowed_key" 2>/dev/null
+        const [allowedKey, ownerKey] = process.argv.slice(2);
+        const validAddress = address => /^[^\s@,]+@[^\s@,]+$/.test(address);
+        const addresses = values[allowedKey]?.toLowerCase().split(",").map(address => address.trim());
+        if (key === allowedKey && (addresses.length > 2 || new Set(addresses).size !== addresses.length || addresses.some(address => !validAddress(address)))) process.exit(4);
+        if (key === ownerKey && (!validAddress(value.trim()) || (addresses && !addresses.includes(value.trim().toLowerCase())))) process.exit(5);
+    ' "$1" "$allowed_key" "$owner_key" 2>/dev/null
 }
 
 for key in "${keys[@]}"; do
@@ -139,7 +141,8 @@ for key in "${keys[@]}"; do
     else
         case $? in
             3) ;;
-            4) die 'The existing allowlist must contain exactly two distinct addresses; correct it in Railway.' ;;
+            4) die 'The existing allowlist must contain one or two distinct addresses; correct it in Railway.' ;;
+            5) die 'The legacy owner must be one address on the allowlist; correct it in Railway.' ;;
             *) die 'Could not check the required app variables.' ;;
         esac
     fi
@@ -149,7 +152,7 @@ for key in "${keys[@]}"; do
     printf '%s' "$value" | railway variable set "$key" --stdin --skip-deploys "${railway_app[@]}" >/dev/null 2>&1 ||
         die 'Could not save an app variable in Railway.'
     unset value
-    variable_status "$key" || die 'Railway must have all four settings and exactly two distinct allowed addresses before deployment.'
+    variable_status "$key" || die 'Railway requires all five settings, one or two allowed addresses, and a legacy owner on the allowlist before deployment.'
 done
 
 plan_config 0

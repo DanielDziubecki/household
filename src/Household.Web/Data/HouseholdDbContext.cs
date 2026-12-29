@@ -1,11 +1,17 @@
+using Household.Web.Auth;
 using Household.Web.Extraction;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Household.Web.Data;
 
-public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> options) : DbContext(options), IDataProtectionKeyContext
+public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> options, IHttpContextAccessor? request = null) : DbContext(options), IDataProtectionKeyContext
 {
+    internal const string LegacyOwnerKey = "legacy-owner";
+    private VerifiedAccount? Account => HouseholdAuth.RequestAccount(request?.HttpContext);
+    internal string? AccountKey => Account?.Key;
+    internal bool IsOwner => Account?.IsOwner == true;
+
     public DbSet<StoredSource> Sources => Set<StoredSource>();
     public DbSet<CalendarEvent> Events => Set<CalendarEvent>();
     public DbSet<ItemFacts> Items => Set<ItemFacts>();
@@ -37,6 +43,16 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
         modelBuilder.Entity<ApprovedType>().Property(type => type.Name).HasMaxLength(TypeCatalog.MaxNameLength);
         modelBuilder.Entity<ApprovedType>().Property(type => type.Description).HasMaxLength(TypeCatalog.MaxDescriptionLength);
         modelBuilder.Entity<DataProtectionKey>().ToTable("data_protection_keys");
+
+        modelBuilder.Entity<StoredSource>().Property(source => source.OwnerKey).HasDefaultValue(LegacyOwnerKey);
+        modelBuilder.Entity<StoredSource>().Property(source => source.IsShared).HasDefaultValue(false);
+        // EF parameterizes context members per query; never capture a request's identity in the cached model.
+        modelBuilder.Entity<StoredSource>().HasQueryFilter(source => AccountKey != null
+            && (source.OwnerKey == AccountKey || (IsOwner && source.OwnerKey == LegacyOwnerKey)));
+        modelBuilder.Entity<CalendarEvent>().HasQueryFilter(row => Sources.Any(source => source.Id == row.SourceId));
+        modelBuilder.Entity<Payment>().HasQueryFilter(row => Sources.Any(source => source.Id == row.SourceId));
+        modelBuilder.Entity<ItemFacts>().HasQueryFilter(row => Sources.Any(source => source.Id == row.SourceId));
+        modelBuilder.Entity<StoredTypeSuggestion>().HasQueryFilter(row => Sources.Any(source => source.Id == row.SourceId));
     }
 }
 
@@ -62,6 +78,8 @@ public sealed class StoredSource
     public string? MediaType { get; init; }
     public string? Note { get; init; }
     public DateTimeOffset IntakeAt { get; init; }
+    public string OwnerKey { get; init; } = HouseholdDbContext.LegacyOwnerKey;
+    public bool IsShared { get; init; }
     public SourceStatus Status { get; internal set; }
     public string Link => $"/sources/{Id:D}";
 }

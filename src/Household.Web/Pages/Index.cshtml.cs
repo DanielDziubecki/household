@@ -13,6 +13,7 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
 {
     private const string JustPaidKey = "JustPaidPayment";
     private const string RegionHeader = "X-Household-Region";
+    private const string OwnerOnlyTypeProblem = "Nie dodano typu. Wybierz jeden z listy.";
 
     private bool IsPaymentRegionRequest => Request.Headers[RegionHeader] == "payments";
     private bool IsTypeRegionRequest => Request.Headers[RegionHeader] == "types";
@@ -58,6 +59,10 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
 
     public async Task<IActionResult> OnPostAcceptAsync(Guid id, CancellationToken cancellationToken)
     {
+        if (!database.IsOwner)
+        {
+            return await RefuseTypeAsync(new(id, AcceptProblem: OwnerOnlyTypeProblem), cancellationToken);
+        }
         var suggestion = await database.TypeSuggestions.AsNoTracking().SingleOrDefaultAsync(item => item.SourceId == id, cancellationToken);
         var catalog = await types.LoadCatalogAsync(cancellationToken);
         return suggestion is not null && catalog.NameProblem(suggestion.Name, "") is null && TypeCatalog.DescriptionProblem(suggestion.Description) is null &&
@@ -68,6 +73,10 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
 
     public async Task<IActionResult> OnPostApproveAsync(Guid id, string? name, string? description, CancellationToken cancellationToken)
     {
+        if (!database.IsOwner)
+        {
+            return await RefuseTypeAsync(new(id, AcceptProblem: OwnerOnlyTypeProblem), cancellationToken);
+        }
         const string advice = "Zmień nazwę albo wybierz ten typ z listy.";
         var refused = new RefusedType(id, name ?? "", description ?? "",
             (await types.LoadCatalogAsync(cancellationToken)).NameProblem(name, advice), TypeCatalog.DescriptionProblem(description));
@@ -258,7 +267,7 @@ public sealed class IndexModel(HouseholdDbContext database, SourceStore sources,
                                  database.Payments.Count(p => p.SourceId == item.SourceId && p.Date != null && p.Amount != null),
                                  database.TypeSuggestions.Where(suggestion => suggestion.SourceId == item.SourceId)
                                      .Select(suggestion => new ItemType(suggestion.Name, suggestion.Description)).SingleOrDefault())).ToListAsync(cancellationToken);
-        return new(untyped, await types.LoadCatalogAsync(cancellationToken), submitted, refused);
+        return new(untyped, await types.LoadCatalogAsync(cancellationToken), submitted, refused, database.IsOwner);
     }
 
     private async Task LoadHomeAsync(CancellationToken cancellationToken, string? month = null, Guid? submitted = null,

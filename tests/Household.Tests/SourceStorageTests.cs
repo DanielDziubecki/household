@@ -17,7 +17,8 @@ public sealed class SourceStorageTests : IClassFixture<PostgresFixture>
         using var host = new IntakeHost(_postgres.ConnectionString);
         using var client = host.CreateClient();
         using var scope = host.Services.CreateScope();
-        var store = scope.ServiceProvider.GetRequiredService<SourceStore>();
+        await using var database = IntakeHost.OpenDatabaseAsInventedAccount(scope.ServiceProvider);
+        var store = new SourceStore(database);
         var ct = TestContext.Current.CancellationToken;
         var intake = new DateTimeOffset(2026, 12, 1, 21, 18, 30, TimeSpan.Zero);
         byte[] bytes = [0, 100, 222];

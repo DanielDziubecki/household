@@ -95,6 +95,13 @@ internal static partial class HomeClient
         Dictionary<string, string> changes, CancellationToken cancellationToken, string[]? omit = null,
         IEnumerable<KeyValuePair<string, string>>? repeat = null)
     {
+        using var request = CorrectionRequest(path, edit, changes, omit, repeat);
+        return await client.SendAsync(request, cancellationToken);
+    }
+
+    public static HttpRequestMessage CorrectionRequest(string path, string edit, Dictionary<string, string> changes,
+        string[]? omit = null, IEnumerable<KeyValuePair<string, string>>? repeat = null)
+    {
         edit = Assert.Single(EditForm().Matches(edit)).Value;
         var fields = EditInputs().Matches(edit).ToDictionary(match => match.Groups[1].Value, match => WebUtility.HtmlDecode(match.Groups[2].Value));
         foreach (Match textarea in EditTextareas().Matches(edit))
@@ -110,8 +117,10 @@ internal static partial class HomeClient
         {
             fields[key] = value;
         }
-        using var content = new FormUrlEncodedContent(fields.Where(field => omit?.Contains(field.Key) != true).Concat(repeat ?? []));
-        return await client.PostAsync(new Uri(path, UriKind.Relative), content, cancellationToken);
+        return new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative))
+        {
+            Content = new FormUrlEncodedContent(fields.Where(field => omit?.Contains(field.Key) != true).Concat(repeat ?? [])),
+        };
     }
 
     [GeneratedRegex("<form class=\"edit\".*?</form>", RegexOptions.Singleline)]

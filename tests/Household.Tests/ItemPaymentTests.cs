@@ -168,7 +168,7 @@ public sealed partial class ItemPaymentTests : IAsyncLifetime
     {
         await using var scope = app.Services.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
-        return await database.Payments.AsNoTracking().Where(payment => payment.SourceId == itemId)
+        return await database.Payments.IgnoreQueryFilters().AsNoTracking().Where(payment => payment.SourceId == itemId)
             .OrderBy(payment => payment.Id).ToArrayAsync(ct);
     }
 

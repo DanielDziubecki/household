@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="picker.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2026-12-29">wtorek, 29 grudnia 2026</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="#week">Zapisane</a>
+      <nav class="jumps" aria-label="Na tej stronie">
+        <a class="jump jump-payments" href="#payments">Płatności</a>
+        <a class="jump" href="#week">Dodaj</a>
+      </nav>
+      <form class="sign-out"><button type="submit">Wyloguj się</button></form>
+    </div>
+  </header>
+  <main>
+    <div id="types">
+      <section class="card untyped" id="untyped" aria-labelledby="untyped-label">
+        <h2 class="card-title" id="untyped-label">Wybierz typ</h2>
+
+        <!-- The model proposed a type that is not on the list -->
+        <article class="untyped-item" aria-labelledby="item-1">
+          <div>
+            <p class="marks"><span class="type-none">Bez typu</span> <span class="new">Nowe</span></p>
+            <h3 id="item-1">Kurs posłuszeństwa dla Figi, grupa sobotnia dla początkujących psów i ich opiekunów</h3>
+            <p class="counts">Wydarzenia: 1. Płatności: 1.</p>
+            <p class="source"><a href="#types">Szczegóły<span class="vh">: Kurs posłuszeństwa dla Figi</span></a> <a href="#types">Pokaż źródło<span class="vh">: Kurs posłuszeństwa dla Figi</span></a> Dodano 29 grudnia, 8:14</p>
+          </div>
+          <div class="suggestion picker">
+            <form class="fields">
+              <div class="field">
+                <label class="picker-label" for="pick-1">Który typ pasuje?</label>
+                <select id="pick-1" name="type" aria-describedby="note-1">
+                  <option value="" selected>Wybierz z listy</option>
+                  <option>Rachunki i płatności</option>
+                  <option>Umowy</option>
+                  <option>Ubezpieczenia</option>
+                  <option>Gwarancje i zakupy</option>
+                  <option>Zdrowie</option>
+                  <option>Szkoła i przedszkole</option>
+                  <option>Samochód</option>
+                  <option>Dom i naprawy</option>
+                  <option>Urzędy i podatki</option>
+                  <option>Podróże</option>
+                  <option>Zdjęcia i pamiątki</option>
+                </select>
+              </div>
+              <button class="button button-main" type="submit"><span>Przypisz wybrany typ</span></button>
+            </form>
+            <p class="picker-note" id="note-1">Propozycja spoza listy: <strong>Zwierzęta domowe</strong>. Nowe typy dodaje osoba, która prowadzi Household.</p>
+          </div>
+        </article>
+
+        <!-- No usable proposal: no note -->
+        <article class="untyped-item" aria-labelledby="item-2">
+          <div>
+            <p class="marks"><span class="type-none">Bez typu</span></p>
+            <h3 id="item-2">Próby chóru w styczniu</h3>
+            <p class="counts">Wydarzenia: 4. Płatności: 0.</p>
+            <p class="source"><a href="#types">Szczegóły<span class="vh">: Próby chóru w styczniu</span></a> <a href="#types">Pokaż źródło<span class="vh">: Próby chóru w styczniu</span></a> Dodano 27 grudnia, 19:05</p>
+          </div>
+          <div class="suggestion picker">
+            <form class="fields">
+              <div class="field">
+                <label class="picker-label" for="pick-2">Który typ pasuje?</label>
+                <select id="pick-2" name="type">
+                  <option value="" selected>Wybierz z listy</option>
+                  <option>Szkoła i przedszkole</option>
+                  <option>Podróże</option>
+                </select>
+              </div>
+              <button class="button button-main" type="submit"><span>Przypisz wybrany typ</span></button>
+            </form>
+          </div>
+        </article>
+
+        <details class="rest">
+          <summary>Pozostałe bez typu: 1</summary>
+          <p>Karta wypożyczenia książek</p>
+        </details>
+      </section>
+    </div>
+    <div class="home">
+      <section class="card week" id="week" aria-labelledby="week-label">
+        <div class="week-head">
+          <h2 class="card-title" id="week-label">Najbliższe 7 dni</h2>
+          <p class="range">29 grudnia – 4 stycznia</p>
+        </div>
+        <div class="lead">
+          <h3>Kurs posłuszeństwa dla Figi</h3>
+          <p class="when"><time datetime="2027-01-02T10:00">sobota, 2 stycznia <span>10:00</span></time></p>
+          <p class="source"><a href="#week">Pokaż źródło<span class="vh">: Kurs posłuszeństwa dla Figi</span></a> Dodano 29 grudnia, 8:14</p>
+        </div>
+      </section>
+      <section class="card payments" id="payments" aria-labelledby="payments-label">
+        <div class="payments-head">
+          <h2 class="card-title" id="payments-label">Do zapłaty</h2>
+          <p>Według terminu</p>
+        </div>
+        <div class="pay">
+          <p class="due"><time datetime="2027-01-02">2 stycznia 2027</time> <span>sobota</span></p>
+          <p class="sum">420,00&nbsp;zł</p>
+          <h3>Kurs posłuszeństwa, cała grupa zajęć</h3>
+          <div class="pay-foot">
+            <p class="source"><a href="#payments">Pokaż źródło<span class="vh">: Kurs posłuszeństwa</span></a></p>
+            <form><button class="pay-button" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4L18 8"/></svg><span>Oznacz jako zapłacone<span class="vh">: Kurs posłuszeństwa</span></span></button></form>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+</body>
+</html>
