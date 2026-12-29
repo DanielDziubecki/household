@@ -1,0 +1,10 @@
+/* Only for the reference sheet day-states.html. Not part of the app. */
+.home { gap: var(--space-l); }
+.sheet { padding: var(--space-l); }
+.sheet .intro { margin: var(--space-s) 0 var(--space-m); color: var(--color-ink-soft); }
+.sheet .month-head { margin-top: var(--space-l); }
+.states th:first-child { width: calc(var(--space-xxl) + var(--space-m)); }
+.states th:last-child, .states td:last-child { padding-left: var(--space-m); text-align: left; }
+.states tr + tr td { border-top: 1px solid var(--color-tint); }
+.states td { padding: var(--space-s) 0; }
+.show-focus { z-index: 1; outline: 3px solid var(--color-ink); outline-offset: 0; }
