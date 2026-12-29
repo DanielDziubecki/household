@@ -15,10 +15,9 @@
 <link rel="stylesheet" href="~/home.css">
 <link rel="stylesheet" href="~/item.css">
 <link rel="stylesheet" href="~/feedback.css">
-<script src="~/home.js" defer></script>
-<script src="~/region-fetch.js" defer></script>
+<partial name="_PageScripts" />
 </head>
-<body>
+<body data-household-page>
 <div class="@(ViewData["Narrow"] is true ? "page reading" : "page")">
   <header class="top">
     <div class="controls">

@@ -361,7 +361,8 @@ internal static class HomeBrowserCheck
         await CheckInPlaceActionsAfterSessionEndsAsync(page, database.ConnectionString, clock);
         Assert.Empty(pageErrors);
         await context.CloseAsync();
-        Console.WriteLine("Passed: in-place month history, payment updates, announcements and failures by keyboard in both themes at 375 px; delayed intake, event notice links and no-JavaScript fallback; responsive item layout, type decisions, keyboard corrections, saved item search and filters, original file and note readback, sign-out, sign-in and refusal pages at 375/1280 px, and sign-in after the session ends during in-place actions.");
+        await PageNavigationCheck.RunAsync(browser, clock);
+        Console.WriteLine("Passed: in-place month history, payment updates, announcements and failures by keyboard in both themes at 375 px; delayed intake, event notice links and no-JavaScript fallback; responsive item layout, type decisions, keyboard corrections, saved item search and filters, original file and note readback, sign-out, sign-in and refusal pages at 375/1280 px, sign-in after the session ends during in-place actions, and page navigation, history and return state without a document reload.");
         return 0;
     }
 
@@ -1232,6 +1233,7 @@ internal static class HomeBrowserCheck
         await page.Locator("#file").SetInputFilesAsync(HomeClient.FixturePath("image.png"));
         await page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" }).ClickAsync();
         await page.Locator("#intake-feedback").GetByRole(AriaRole.Link, new() { Name = "Zobacz odczytane dane" }).ClickAsync();
+        await Assertions.Expect(page.Locator("#item-title")).ToBeVisibleAsync();
         var detail = page.Url;
         var itemEvent = page.GetByRole(AriaRole.Region, new() { Name = "Wydarzenia" }).GetByRole(AriaRole.Listitem).Filter(new() { HasText = "Wymyślone zebranie w szkole" });
         var eventId = Assert.IsType<string>(await itemEvent.GetAttributeAsync("id"));
@@ -1306,8 +1308,9 @@ internal static class HomeBrowserCheck
         await page.GetByRole(AriaRole.Link, new() { Name = "Zapisane" }).PressAsync("Enter");
         await page.GetByRole(AriaRole.Listitem).Filter(new() { HasText = "Natywny odczyt PDF jest niedostępny" })
             .GetByRole(AriaRole.Link).PressAsync("Enter");
-        var unread = page.Url;
         var unreadHeading = page.GetByRole(AriaRole.Heading, new() { Name = "Natywny odczyt PDF jest niedostępny" });
+        await Assertions.Expect(unreadHeading).ToBeVisibleAsync();
+        var unread = page.Url;
         var edit = page.GetByRole(AriaRole.Link, new() { Name = "Popraw dane" });
         var draft = page.Locator("form.edit");
         var addEvent = draft.GetByRole(AriaRole.Button, new() { Name = "Dodaj wydarzenie" });

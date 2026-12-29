@@ -1,4 +1,4 @@
-for (const section of document.querySelectorAll('[data-draft]')) {
+function setUpDraft(section) {
   const kind = section.dataset.draft;
   const template = document.getElementById(`${kind}-template`);
   const add = section.querySelector('.add');
@@ -58,3 +58,11 @@ for (const section of document.querySelectorAll('[data-draft]')) {
     action.focus();
   });
 }
+
+function setUpDrafts() {
+  document.querySelectorAll('[data-draft]').forEach(setUpDraft);
+}
+
+setUpDrafts();
+// region-fetch.js replaced the page without loading a new document.
+document.addEventListener('household:page', setUpDrafts);
