@@ -45,6 +45,7 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
             };
         })
         .AddHttpClientInstrumentation(options => options.RecordException = false));
+    builder.Services.AddHttpContextAccessor();
     builder.Services.AddDbContext<HouseholdDbContext>((services, options) => options.UseNpgsql(
         services.GetRequiredService<IConfiguration>().GetConnectionString("Household")));
     builder.Services.AddScoped<SourceStore>();
@@ -58,6 +59,15 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
         .RemoveAllLoggers();
 
     var app = builder.Build();
+    // Migration needs no Google credentials, but must never assign existing items without a known owner.
+    var settingsProblem = (migrateOnly ? null : HouseholdAuth.MissingSettingsMessage(app.Configuration))
+        ?? HouseholdAuth.InvalidLegacyOwnerMessage(app.Configuration);
+    if (settingsProblem is not null)
+    {
+        Console.Error.WriteLine(settingsProblem);
+        await app.DisposeAsync();
+        return 1;
+    }
     if (migrateOnly)
     {
         await using (app)
@@ -67,12 +77,6 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
         return 0;
     }
 
-    if (HouseholdAuth.MissingSettingsMessage(app.Configuration) is { } message)
-    {
-        Console.Error.WriteLine(message);
-        await app.DisposeAsync();
-        return 1;
-    }
     if (app.Configuration.GetValue<bool>("Hosting:BehindHttpsProxy"))
     {
         // The Railway edge supplies the scheme; there is no fixed proxy IP. Do not trust forwarded hosts or clients.

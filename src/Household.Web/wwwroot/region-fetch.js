@@ -356,7 +356,7 @@
             const hadFocus = item.contains(document.activeElement);
             preserveScroll(() => item.replaceWith(updated));
             if (hadFocus) focusNearby(updated.querySelector('[aria-invalid="true"]') ||
-              updated.querySelector('.choices details[open] summary, .accept button') || updated.querySelector('.choices summary'));
+              updated.querySelector('.choices details[open] summary, .accept button') || updated.querySelector('.choices summary, .picker select'));
           } else if (problem) {
             preserveScroll(() => errorHost.append(problem));
           } else {

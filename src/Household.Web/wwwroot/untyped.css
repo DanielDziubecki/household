@@ -101,3 +101,38 @@
   .choices .accept { width: auto; }
   .choices .accept .button, .fields .button { width: auto; }
 }
+
+.picker .fields { padding: 0; }
+
+/* The question is the largest text in the panel, because the list is the only decision here */
+.fields .picker-label {
+  margin-bottom: var(--space-m);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+}
+
+/* Why there is no type yet: quiet, under the decision */
+.picker-note {
+  margin-top: var(--space-m);
+  color: var(--color-ink-soft);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+.picker-note strong { color: var(--color-ink); font-weight: var(--font-weight-semibold); }
+
+/* A refused attempt to add a type sits above the question */
+.picker > .wrong { margin: 0 0 var(--space-l); }
+
+@media (min-width: 60rem) {
+  /* List and button share one line; the label and any problem keep the full width */
+  .picker .fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-s);
+  }
+  .picker .field { display: contents; }
+  .picker .fields label, .picker .fields .wrong, .picker .fields .action-problem { grid-column: 1 / -1; }
+  .picker .fields select { grid-column: 1; grid-row: 2; }
+  .picker .fields .button { grid-column: 2; grid-row: 2; margin-top: 0; }
+}

@@ -1,3 +1,4 @@
+using System.Net.Mail;
 using System.Security.Claims;
 using System.Text.Json;
 using Household.Web.Data;
@@ -21,6 +22,17 @@ public static partial class HouseholdAuth
     private const string ClientIdKey = "Authentication:Google:ClientId";
     private const string ClientSecretKey = "Authentication:Google:ClientSecret";
     private const string AllowedEmailsKey = "Authentication:AllowedEmails";
+    private const string LegacyOwnerEmailKey = "Authentication:LegacyOwnerEmail";
+
+    public static string? InvalidLegacyOwnerMessage(IConfiguration configuration)
+    {
+        var owner = configuration[LegacyOwnerEmailKey]?.Trim();
+        return MailAddress.TryCreate(owner, out var address)
+            && string.Equals(address.Address, owner, StringComparison.Ordinal)
+            && AllowedEmails(configuration).Contains(address.Address, StringComparer.OrdinalIgnoreCase)
+            ? null
+            : $"Household requires {LegacyOwnerEmailKey} (HOUSEHOLD_AUTH_LEGACY_OWNER_EMAIL in .env) to be one email address on the sign-in allowlist.";
+    }
 
     public static void AddHouseholdAuth(this IServiceCollection services)
     {
@@ -105,8 +117,16 @@ public static partial class HouseholdAuth
     private static string[] AllowedEmails(IConfiguration configuration) =>
         [.. (configuration[AllowedEmailsKey] ?? "").Split(',', StringSplitOptions.TrimEntries).Where(email => email.Contains('@'))];
 
+    internal static VerifiedAccount? RequestAccount(HttpContext? context) =>
+        context?.User.Identity?.IsAuthenticated == true && IsAllowed(context, context.User)
+            && context.User.FindFirstValue(ClaimTypes.NameIdentifier) is { Length: > 0 } subject
+            ? new($"google:{subject}", string.Equals(context.User.FindFirstValue(ClaimTypes.Email),
+                context.RequestServices.GetRequiredService<IConfiguration>()[LegacyOwnerEmailKey]?.Trim(), StringComparison.OrdinalIgnoreCase))
+            : null;
+
     private static bool IsAllowed(HttpContext context, ClaimsPrincipal? principal) =>
-        principal?.FindFirstValue(ClaimTypes.Email) is { } email
+        principal?.FindFirstValue(ClaimTypes.NameIdentifier) is { Length: > 0 }
+        && principal.FindFirstValue(ClaimTypes.Email) is { } email
         && AllowedEmails(context.RequestServices.GetRequiredService<IConfiguration>()).Contains(email, StringComparer.OrdinalIgnoreCase);
 
     private static Task AddVerifiedIdentity(OAuthCreatingTicketContext context)
@@ -146,3 +166,5 @@ public static partial class HouseholdAuth
         return Task.CompletedTask;
     }
 }
+
+internal sealed record VerifiedAccount(string Key, bool IsOwner);

@@ -3,7 +3,7 @@ using Household.Web.Extraction;
 namespace Household.Web.Pages;
 
 /// <summary>Home's "Wybierz typ" card: every item that has no type yet, newest first.</summary>
-public sealed record UntypedItems(IReadOnlyList<UntypedItem> Items, TypeCatalog Catalog, Guid? NewId, RefusedType? Refused)
+public sealed record UntypedItems(IReadOnlyList<UntypedItem> Items, TypeCatalog Catalog, Guid? NewId, RefusedType? Refused, bool CanApprove)
 {
     public const int VisibleCount = 2;
 }

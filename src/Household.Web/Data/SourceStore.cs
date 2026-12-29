@@ -20,6 +20,8 @@ public sealed class SourceStore(HouseholdDbContext database)
             MediaType = mediaType,
             Note = note,
             IntakeAt = intakeAt.ToUniversalTime(),
+            OwnerKey = database.AccountKey ?? throw new InvalidOperationException("Saving a source requires a verified account."),
+            IsShared = false,
         };
         database.Sources.Add(source);
         await database.SaveChangesAsync(cancellationToken);
