@@ -49,6 +49,22 @@ public sealed class HtmlPageReaderTests
     }
 
     [Fact]
+    public void ASchemaOrgTermInJsonLdKeepsItsLastPartWhileOtherAddressesAreRemoved()
+    {
+        const string html = """
+            <html><head><script type="application/ld+json">
+            {"@context":"https://schema.org","@type":"Event","name":"Koncert","eventStatus":"https://schema.org/EventCancelled",
+             "eventAttendanceMode":"http://schema.org/OfflineEventAttendanceMode","about":"https://cel.example/EventPostponed",
+             "keywords":"https://schema.org.cel.example/EventMoved"}
+            </script></head><body></body></html>
+            """;
+
+        var text = HtmlPageReader.Read(html, "").PageText;
+
+        Assert.Equal("name: Koncert\neventStatus: EventCancelled\neventAttendanceMode: OfflineEventAttendanceMode", text);
+    }
+
+    [Fact]
     public void LinksResourcesFormsAndScriptsStayInert()
     {
         const string html = """

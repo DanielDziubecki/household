@@ -5,9 +5,11 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
+using Household.Web.Data;
 using Household.Web.Extraction;
 using static Household.Tests.PublicPageFetcherTests;
 using Microsoft.AspNetCore.Authentication.Google;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
@@ -428,6 +430,50 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
         var diagnostics = string.Join('\n', logs.Messages.Concat(traces.Spans));
         foreach (var marker in new[] { startHost, initialIp, finalIp, failedIp, initialPath, initialQuery, initialHeader, initialBody,
             finalPath, finalQuery, finalHeader, finalBody, rejectedHost, "rejected-path", failedHost, "failed-path", rawError,
+            "exception.message", "exception.stacktrace" })
+        {
+            Assert.DoesNotContain(marker, diagnostics, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task BackgroundLinkReadingKeepsTheAddressNotePageAndErrorOutOfDiagnostics()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string rawError = "link-raw-dial-error";
+        await using var page = new PageServer((_, _) => Reply(200, "<p>link-page-text</p>"u8.ToArray(), "Content-Type: text/html\r\n"));
+        var logs = new CaptureLogs();
+        var traces = new CaptureTraces();
+        using var app = new IntakeHost(postgres.NewDatabase(), services =>
+        {
+            services.AddSingleton(LocalNetwork(page, host => host == "link-failed.example" ? [IPAddress.Parse("8.8.8.8")] : [IPAddress.Loopback],
+                (endpoint, token) => endpoint.Address.Equals(IPAddress.Loopback) ? DialLocal(page, endpoint, token) : throw new IOException(rawError)));
+            services.AddSingleton<ILoggerProvider>(logs);
+            services.AddOpenTelemetry().WithTracing(tracing => tracing.AddProcessor(traces));
+        }, new Dictionary<string, string?> { ["LinkIntake:Enabled"] = "true" });
+        using var client = app.CreateClient();
+        foreach (var note in new[] { "link-note-prose http://link-page.example/link-path?link-query=1", "link-note-prose http://link-failed.example/link-path" })
+        {
+            await HomeClient.SubmitAsync(client, note, null, ct);
+        }
+
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(SpanTimeLimit);
+        await using var scope = app.Services.CreateAsyncScope();
+        var sources = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>().Sources.IgnoreQueryFilters().AsNoTracking();
+        // Without a model key, extraction ends with MissingKey.
+        while (await sources.CountAsync(source => source.Status == SourceStatus.MissingKey, limit.Token) < 2)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20), limit.Token);
+        }
+        // Each submission reads Home, posts, and follows the redirect.
+        await traces.WaitForServerSpansAsync(6, SpanTimeLimit);
+
+        Assert.StartsWith("GET /link-path?link-query=1 ", Assert.Single(page.Requests), StringComparison.Ordinal);
+        Assert.Equal(["link-page-text"], await sources.Where(source => source.PageOutcome == PageOutcome.Read).Select(source => source.PageText).ToListAsync(ct));
+        Assert.Contains(logs.Messages, message => message.Contains("Reading a linked page failed: NetworkError.", StringComparison.Ordinal));
+        var diagnostics = string.Join('\n', logs.Messages.Concat(traces.Spans));
+        foreach (var marker in new[] { "link-page.example", "link-failed.example", "link-path", "link-query", "link-note-prose", "link-page-text", rawError,
             "exception.message", "exception.stacktrace" })
         {
             Assert.DoesNotContain(marker, diagnostics, StringComparison.OrdinalIgnoreCase);
