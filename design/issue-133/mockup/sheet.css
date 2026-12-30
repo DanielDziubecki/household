@@ -1,0 +1,7 @@
+/* Only for the mockup: lays out range-states.html and shows focus in a still picture. Not part of the app. */
+.show-focus { border-radius: var(--space-xs); outline: 3px solid var(--color-ink); outline-offset: var(--space-s); }
+.sheet { display: grid; gap: var(--space-l); }
+@media (min-width: 60rem) {
+  .sheet { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .sheet .month { padding: var(--space-xl); }
+}
