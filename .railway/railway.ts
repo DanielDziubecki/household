@@ -63,7 +63,7 @@ export default defineRailway(() => {
     variables: {
       managed: true,
       ignore: [
-        "RAILWAY_*", "app/Authentication__*", "app/OpenRouter__*", "app/GmailProof__*", "app/Push__PublicKey", "app/Push__PrivateKey",
+        "RAILWAY_*", "app/Authentication__*", "app/OpenRouter__*", "app/GmailProof__*", "app/BackupStatus__*", "app/Push__PublicKey", "app/Push__PrivateKey",
         "postgres-backup/BACKUP_BUCKET", "postgres-backup/AWS_*",
       ],
     },
