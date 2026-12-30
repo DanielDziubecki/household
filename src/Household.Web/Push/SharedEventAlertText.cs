@@ -9,7 +9,6 @@ namespace Household.Web.Push;
 
 public static partial class SharedEventAlertText
 {
-    private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
     // Upper case only: in lower case many codes are ordinary words, such as "nad" (NAD) or "top" (TOP).
     private static readonly HashSet<string> CurrencyCodes = CultureInfo.GetCultures(CultureTypes.SpecificCultures)
         .Select(culture => new RegionInfo(culture.Name).ISOCurrencySymbol).ToHashSet(StringComparer.Ordinal);
@@ -27,7 +26,7 @@ public static partial class SharedEventAlertText
         return JsonSerializer.Serialize(new
         {
             title = IsSafeName(next.Title) ? next.Title : "Nowe wspólne wydarzenie",
-            body = date.ToString("d MMMM yyyy", Polish),
+            body = EventDateRange.Label(date, next.EndDate),
             itemUrl = $"/items/{itemId:D}",
         });
     }
