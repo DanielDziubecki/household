@@ -9,6 +9,26 @@ internal static partial class ItemOutput
     public const string MissingDate = "Nie odczytano daty.";
     public const string MissingAmount = "Nie odczytano kwoty lub waluty.";
 
+    private const string LastDayPrefix = "Ostatni dzień: ";
+    // Only the app writes a line break into an event's reasons, so no model wording can pass for this line.
+    private const string LastDayLine = "\n" + LastDayPrefix;
+
+    /// <summary>Stores the last day's reason as its own last line after the event's other reasons.</summary>
+    public static string? JoinReasons(string? others, string? lastDay)
+    {
+        others = Text(others?.ReplaceLineEndings(" "));
+        return lastDay is null ? others : others + LastDayLine + lastDay.ReplaceLineEndings(" ");
+    }
+
+    /// <summary>Reads back what <see cref="JoinReasons"/> stored; the last day's reason comes without its label.</summary>
+    public static (string? Others, string? LastDay) SplitReasons(string? stored)
+    {
+        var line = stored?.LastIndexOf(LastDayLine, StringComparison.Ordinal) ?? -1;
+        return stored is null || line < 0 ? (stored, null) : (Text(stored[..line]), stored[(line + LastDayLine.Length)..]);
+    }
+
+    public static string LastDayLabel(string reason) => LastDayPrefix + reason;
+
     public static bool CanBeKeepsake(bool isImage, int events, int payments) => isImage && events == 0 && payments == 0;
 
     public static bool TryDate(string value, string format, out DateOnly date) =>
@@ -32,8 +52,8 @@ internal static partial class ItemOutput
         }
         var people = item.People.Select(name => ReadLabel(name, "Nieustalona osoba", "Odczytano nieprawidłowe imię lub nazwisko.")).ToArray();
         return new(type, rejection, Text(item.Title), Text(item.Summary), people.Select(person => person.Value).ToArray(),
-            item.Dates.Select(fact => ToDate(fact, "Data bez nazwy")).ToArray(), item.Amounts.Select(ToAmount).ToArray(),
-            item.Events.Select(fact => ToDate(fact, "Wydarzenie bez nazwy")).ToArray(), item.Payments.Select(ToPayment).ToArray(),
+            item.Dates.Select(fact => ToDate(fact)).ToArray(), item.Amounts.Select(ToAmount).ToArray(),
+            item.Events.Select(ToEvent).ToArray(), item.Payments.Select(ToPayment).ToArray(),
             people.Select(person => person.Reason).ToArray(),
             type is null && rejection is null ? ReadSuggestion(item.TypeSuggestion) : null);
     }
@@ -70,16 +90,29 @@ internal static partial class ItemOutput
         };
     }
 
-    private static ExtractedDate ToDate(ModelDate? fact, string placeholder)
+    private static ExtractedDate ToDate(ModelDate? fact)
     {
         if (fact is null)
         {
             throw Invalid();
         }
-        var (label, labelReason) = ReadLabel(fact.Label, placeholder);
+        var (label, labelReason) = ReadLabel(fact.Label, "Data bez nazwy");
         var (date, dateReason) = ReadDate(fact.Date, fact.DateReason);
         var (time, timeReason) = date.HasValue ? ReadTime(fact.Time) : (null, null);
         return new(label, date, time, Join(labelReason, dateReason, timeReason));
+    }
+
+    private static ExtractedEvent ToEvent(ModelEvent? fact)
+    {
+        if (fact is null)
+        {
+            throw Invalid();
+        }
+        var (label, labelReason) = ReadLabel(fact.Label, "Wydarzenie bez nazwy");
+        var (date, dateReason) = ReadDate(fact.Date, fact.DateReason);
+        var (time, timeReason) = date.HasValue ? ReadTime(fact.Time) : (null, null);
+        var (lastDay, lastDayReason) = date is { } first ? ReadLastDay(first, fact.EndDate, fact.EndDateReason) : (null, null);
+        return new(label, date, time, JoinReasons(Join(labelReason, dateReason, timeReason), lastDayReason), lastDay);
     }
 
     private static ExtractedAmount ToAmount(ModelAmount? fact)
@@ -117,6 +150,25 @@ internal static partial class ItemOutput
         }
         return TryDate(value, "yyyy-MM-dd", out var date)
             ? (date, null) : (null, "Odczytano nieprawidłową datę.");
+    }
+
+    /// <summary>Accepts any JSON, so a bad last day never costs the event or the other facts.</summary>
+    private static (DateOnly? Value, string? Reason) ReadLastDay(DateOnly first, JsonElement value, JsonElement reason)
+    {
+        if (reason.ValueKind == JsonValueKind.String && Text(reason.GetString()) is { } uncertainty)
+        {
+            return (null, uncertainty);
+        }
+        var text = value.ValueKind == JsonValueKind.String ? Text(value.GetString()) : null;
+        if (value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null || (value.ValueKind == JsonValueKind.String && text is null))
+        {
+            return (null, null);
+        }
+        if (text is null || !TryDate(text, "yyyy-MM-dd", out var last))
+        {
+            return (null, "odczytano nieprawidłową datę.");
+        }
+        return last < first ? (null, "odczytana data jest wcześniejsza niż początek.") : (last > first ? last : null, null);
     }
 
     private static (TimeOnly? Value, string? Reason) ReadTime(string? value)
@@ -168,9 +220,11 @@ internal static partial class ItemOutput
     private static partial Regex JsonNumber();
 
     private sealed record ModelItem(string? Title, string? Summary, string[] People, ModelDate[] Dates, ModelAmount[] Amounts,
-        ModelDate[] Events, ModelPayment[] Payments, JsonElement TypeMatches = default, JsonElement IsKeepsakePhoto = default,
+        ModelEvent[] Events, ModelPayment[] Payments, JsonElement TypeMatches = default, JsonElement IsKeepsakePhoto = default,
         JsonElement TypeSuggestion = default);
     private sealed record ModelDate(string Label, string? Date, string? Time, string? DateReason);
+    private sealed record ModelEvent(string Label, string? Date, string? Time, string? DateReason,
+        JsonElement EndDate = default, JsonElement EndDateReason = default);
     private sealed record ModelAmount(string Label, JsonElement Amount, string? Currency, string? AmountReason);
     private sealed record ModelPayment(string Label, string? Date, string? DateReason, JsonElement Amount, string? Currency, string? AmountReason);
 }

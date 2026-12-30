@@ -376,6 +376,119 @@ public sealed class ItemExtractionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ARangeStatedInTheSourceIsSavedAsOneEventWithBothDates()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Reply("""
+            "events": [{ "label": "Ferie w górach", "date": "2027-01-07", "time": null, "dateReason": null, "endDate": "2027-01-10", "endDateReason": null }]
+            """));
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+
+        var home = WebUtility.HtmlDecode(HomeClient.WithoutIntakeTemplate(await HomeClient.SubmitAsync(client, "Ferie w górach 7–10 stycznia 2027", null, ct)));
+
+        Assert.DoesNotContain("Część danych jest niepewna", home, StringComparison.Ordinal);
+        var saved = await ReadEventAsync(app, ct);
+        Assert.Equal(new DateOnly(2027, 1, 7), saved.Date);
+        Assert.Equal(new DateOnly(2027, 1, 10), saved.EndDate);
+        Assert.Null(saved.DateReason);
+        Assert.Equal(SourceStatus.Succeeded, await ReadStatusAsync(app, ct));
+        var row = Row(await ReadPageAsync(client, DetailPath(home), ct), "Ferie w górach");
+        Assert.Contains("7–10 stycznia 2027", row, StringComparison.Ordinal);
+        Assert.DoesNotContain("class=\"reason\"", row, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(", \"endDate\": null, \"endDateReason\": null")]
+    [InlineData(", \"endDate\": \"  \", \"endDateReason\": \" \"")]
+    [InlineData(", \"endDate\": \"2027-01-07\", \"endDateReason\": null")]
+    public async Task AnEventWithoutALaterLastDayIsSavedWithoutOneAndWithoutAWarning(string end)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Reply($$"""
+            "events": [{ "label": "Zebranie", "date": "2027-01-07", "time": "18:00", "dateReason": null{{end}} }]
+            """));
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+
+        var home = WebUtility.HtmlDecode(await HomeClient.SubmitAsync(client, "Zebranie 7 stycznia 2027 o 18:00", null, ct));
+
+        var saved = await ReadEventAsync(app, ct);
+        Assert.Equal(new DateOnly(2027, 1, 7), saved.Date);
+        Assert.Null(saved.EndDate);
+        Assert.Null(saved.DateReason);
+        Assert.Equal(SourceStatus.Succeeded, await ReadStatusAsync(app, ct));
+        AssertContainsNone(await ReadPageAsync(client, DetailPath(home), ct), "Ostatni dzień", "Część danych jest niepewna");
+    }
+
+    [Theory]
+    [InlineData("\"2027-01-32\"", "null", "Ostatni dzień: odczytano nieprawidłową datę.")]
+    [InlineData("20270112", "null", "Ostatni dzień: odczytano nieprawidłową datę.")]
+    [InlineData("\"2027-01-07\"", "null", "Ostatni dzień: odczytana data jest wcześniejsza niż początek.")]
+    [InlineData("null", "\"Pieczątka zasłania dzień.\"", "Ostatni dzień: Pieczątka zasłania dzień.")]
+    [InlineData("\"2027-01-12\"", "\"Pieczątka\\nzasłania dzień.\"", "Ostatni dzień: Pieczątka zasłania dzień.")]
+    public async Task AnUnusableLastDayIsExplainedAndLeavesEveryOtherFact(string endDate, string endDateReason, string reason)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Reply($$"""
+            "people": ["Marta Testowa"],
+            "dates": [{ "label": "Koniec zapisów", "date": "2027-01-04", "time": null, "dateReason": null }],
+            "amounts": [{ "label": "Koszt całkowity", "amount": 840, "currency": "PLN", "amountReason": null }],
+            "events": [
+              { "label": "Zimowisko", "date": "2027-01-10", "time": "09:00", "dateReason": null, "endDate": {{endDate}}, "endDateReason": {{endDateReason}} },
+              { "label": "Zebranie", "date": "2027-01-05", "time": null, "dateReason": null, "endDate": null, "endDateReason": null }
+            ],
+            "payments": [{ "label": "Zaliczka", "date": "2027-01-03", "dateReason": null, "amount": 150, "currency": "PLN", "amountReason": null }]
+            """));
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+
+        var (_, detail) = await SubmitUncertainAsync(client, ct);
+
+        var saved = await ReadEventAsync(app, ct, "Zimowisko");
+        Assert.Equal(new DateOnly(2027, 1, 10), saved.Date);
+        Assert.Equal(new TimeOnly(9, 0), saved.Time);
+        Assert.Null(saved.EndDate);
+        Assert.Equal(SourceStatus.Uncertain, await ReadStatusAsync(app, ct));
+        AssertContainsAll(detail, "Część danych jest niepewna", "Marta Testowa", "Koniec zapisów", "840,00\u00a0zł");
+        var row = Row(detail, "Zimowisko");
+        AssertContainsAll(row, "datetime=\"2027-01-10T09:00\"", $"<p class=\"reason\">{reason}</p>");
+        AssertContainsNone(row, "Niepewna data", "Nie dodano do kalendarza");
+        Assert.DoesNotContain("class=\"reason\"", Row(detail, "Zebranie"), StringComparison.Ordinal);
+        Assert.Contains("150,00\u00a0zł", Row(detail, "Zaliczka"), StringComparison.Ordinal);
+        var calendar = Row(MonthSection(await ReadPageAsync(client, "/?month=2027-01", ct)), "Zimowisko");
+        Assert.Contains("datetime=\"2027-01-10T09:00\"", calendar, StringComparison.Ordinal);
+        Assert.DoesNotContain("Niepewna data", calendar, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("\"2027-01-10\"", "null")]
+    [InlineData("\"2027-01-32\"", "null")]
+    [InlineData("null", "\"Nie widać końca.\"")]
+    public async Task AnUnresolvedFirstDayExplainsTheEventWithoutALastDayOrItsWarning(string endDate, string endDateReason)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Reply($$"""
+            "events": [{ "label": "Zimowisko", "date": null, "time": null, "dateReason": "Ostatni dzień: widać tylko koniec.", "endDate": {{endDate}}, "endDateReason": {{endDateReason}} }]
+            """));
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+
+        var (_, detail) = await SubmitUncertainAsync(client, ct);
+
+        var saved = await ReadEventAsync(app, ct);
+        Assert.Null(saved.Date);
+        Assert.Null(saved.EndDate);
+        var row = Row(detail, "Zimowisko");
+        AssertContainsAll(row, "<p class=\"reason\">Ostatni dzień: widać tylko koniec.</p>", "Nie dodano do kalendarza.");
+        Assert.Single(Regex.Matches(row, "class=\"reason\"", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        // The model's own wording never turns a first-day reason into a last-day warning.
+        var edit = await ReadPageAsync(client, $"/items/{saved.SourceId:D}/edit", ct);
+        Assert.DoesNotContain("Niepewny ostatni dzień", edit, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task EventsWithInvalidLabelsStayInTheCalendarUnderAPlaceholderName()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -648,6 +761,20 @@ public sealed class ItemExtractionTests : IAsyncLifetime
     {
         using var scope = app.Services.CreateScope();
         return await scope.ServiceProvider.GetRequiredService<HouseholdDbContext>().Payments.IgnoreQueryFilters().SingleAsync(ct);
+    }
+
+    private static async Task<CalendarEvent> ReadEventAsync(IntakeHost app, CancellationToken ct, string? title = null)
+    {
+        using var scope = app.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<HouseholdDbContext>().Events.IgnoreQueryFilters()
+            .SingleAsync(row => title == null || row.Title == title, ct);
+    }
+
+    private static async Task<SourceStatus> ReadStatusAsync(IntakeHost app, CancellationToken ct)
+    {
+        using var scope = app.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<HouseholdDbContext>().Sources.IgnoreQueryFilters()
+            .Select(row => row.Status).SingleAsync(ct);
     }
 
     private static string[] Rows(string html, string title) =>

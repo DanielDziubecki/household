@@ -594,7 +594,7 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         {
             var events = _sources.Dequeue();
             return Task.FromResult(new ExtractionResult(SourceStatus.Succeeded, new ExtractedItem(null, null, events[0].Title, null,
-                [], [], [], [.. events.Select(item => new ExtractedDate(item.Title, item.Date, item.Time, null))], [])));
+                [], [], [], [.. events.Select(item => new ExtractedEvent(item.Title, item.Date, item.Time, null))], [])));
         }
     }
 }

@@ -11,7 +11,7 @@ public interface IEventExtractor
 public sealed record ExtractedItem(
     string? TypeName, string? TypeRejection, string? Title, string? Summary, IReadOnlyList<string> People,
     IReadOnlyList<ExtractedDate> Dates, IReadOnlyList<ExtractedAmount> Amounts,
-    IReadOnlyList<ExtractedDate> Events, IReadOnlyList<ExtractedPayment> Payments,
+    IReadOnlyList<ExtractedEvent> Events, IReadOnlyList<ExtractedPayment> Payments,
     IReadOnlyList<string?>? PeopleReasons = null, ItemType? TypeSuggestion = null)
 {
     internal SourceStatus Status => Events.Any(fact => fact.DateReason is not null) || Dates.Any(fact => fact.DateReason is not null) ||
@@ -20,6 +20,9 @@ public sealed record ExtractedItem(
 }
 
 public sealed record ExtractedDate(string Label, DateOnly? Date, TimeOnly? Time, string? DateReason);
+/// <param name="DateReason">Every reason for this event, with the last day's own reason apart: see <see cref="ItemOutput.SplitReasons"/>.</param>
+/// <param name="EndDate">The last day, only when it is stated and later than the first.</param>
+public sealed record ExtractedEvent(string Label, DateOnly? Date, TimeOnly? Time, string? DateReason, DateOnly? EndDate = null);
 public sealed record ExtractedAmount(string Label, decimal? Amount, string? Currency, string? AmountReason);
 public sealed record ExtractedPayment(string Label, DateOnly? Date, string? DateReason, decimal? Amount, string? Currency, string? AmountReason);
 

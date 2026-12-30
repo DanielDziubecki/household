@@ -26,8 +26,6 @@ public sealed partial class ItemEditModel(HouseholdDbContext database, ItemTypeS
     public Dictionary<string, EditError> Errors { get; } = [];
     public string? FormError { get; private set; }
     private readonly Dictionary<string, string> _values = [];
-    // The validated last days by row key. The extracted facts that carry the other values have no last day.
-    private readonly Dictionary<string, DateOnly?> _lastDays = [];
 
     public async Task<IActionResult> OnGetAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -76,7 +74,7 @@ public sealed partial class ItemEditModel(HouseholdDbContext database, ItemTypeS
             var row = draft.Existing;
             var updated = new CalendarEvent(row?.Id ?? Guid.NewGuid(), id, value.Label, value.Date, value.Time, value.DateReason)
             {
-                EndDate = _lastDays[draft.Key],
+                EndDate = value.EndDate,
             };
             if (row is null)
             {
