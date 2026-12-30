@@ -57,14 +57,17 @@ public sealed partial class ItemEditModel
         return new(type, rejection, title, summary, people, dates, amounts, events, payments, peopleReasons);
     }
 
-    private ExtractedDate ReadEvent(DraftRow<CalendarEvent> draft, int index)
+    private ExtractedEvent ReadEvent(DraftRow<CalendarEvent> draft, int index)
     {
         var (key, row, _) = draft;
         var label = FormattableString.Invariant($"Wydarzenie {index + 1}");
         var name = ReadName(key, label);
         var (date, time) = ReadDateAndTime(key + "-date", key + "-time", label);
-        _lastDays[key] = ReadLastDay(key, date, label + ": ostatni dzień");
-        return new(name, date, time, DateReason(date, row?.Date, row?.DateReason, time == row?.Time && name == row?.Title));
+        var lastDay = ReadLastDay(key, date, label + ": ostatni dzień");
+        var (reasons, lastDayReason) = ItemOutput.SplitReasons(row?.DateReason);
+        reasons = DateReason(date, row?.Date, reasons, time == row?.Time && name == row?.Title);
+        // An empty field can't be told from one nobody looked at, so only a given last day settles the doubt about it.
+        return new(name, date, time, ItemOutput.JoinReasons(reasons, lastDay is null ? lastDayReason : null), lastDay);
     }
 
     private ExtractedPayment ReadPayment(DraftRow<Payment> draft, int index)

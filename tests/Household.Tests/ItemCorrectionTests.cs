@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Household.Web.Data;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -731,6 +733,109 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TheLastDayReasonIsShownAtItsOwnFieldApartFromTheOtherReasons()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(UnusableLastDay(invalidTime: true));
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+        var path = await AddNoteAsync(client, ct);
+
+        AssertContains(await ReadPageAsync(client, path, ct), $"<p class=\"reason\">{TimeReason}</p>", $"<p class=\"reason\">{LastDayReason}</p>");
+        var edit = await ReadPageAsync(client, path + "/edit", ct);
+        AssertContains(edit, $"id=\"event-1-date-doubt\"><span class=\"uncertain\">Niepewna data</span> {TimeReason}</p>",
+            $"<span class=\"uncertain\">Niepewny ostatni dzień</span> {LastDayDoubt}</p>");
+        Assert.Single(Regex.Matches(edit, "id=\"event-1-end-date-doubt\"", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.Equal("events-hint event-1-date-doubt", DescribedBy(edit, "event-1-date"));
+        Assert.Equal("events-hint event-1-end-date-doubt", DescribedBy(edit, "event-1-end-date"));
+    }
+
+    [Theory]
+    [InlineData("18.01.2026", "16–18 stycznia 2026")]
+    [InlineData("16.01.2026", ">16 stycznia</p>")]
+    public async Task CorrectingOnlyTheLastDayClearsItsReasonAndKeepsTheOthers(string lastDay, string shown)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(UnusableLastDay(invalidTime: true));
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+        var path = await AddNoteAsync(client, ct);
+
+        await SaveAsync(client, path, new() { ["event-1-end-date"] = lastDay }, ct);
+
+        var detail = await ReadPageAsync(client, path, ct);
+        AssertContains(detail, shown, TimeReason, "Część danych jest niepewna");
+        Assert.DoesNotContain("Ostatni dzień:", detail, StringComparison.Ordinal);
+        var edit = await ReadPageAsync(client, path + "/edit", ct);
+        AssertContains(edit, $"name=\"event-1-end-date\" value=\"{lastDay}\"", TimeReason);
+        Assert.DoesNotContain("Niepewny ostatni dzień", edit, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("18.01.2026")]
+    [InlineData("16.01.2026")]
+    public async Task CorrectingTheLastDayAsTheOnlyDoubtMakesTheItemCertain(string lastDay)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(UnusableLastDay(invalidTime: false));
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+        var path = await AddNoteAsync(client, ct);
+        AssertContains(await ReadPageAsync(client, path, ct), "Część danych jest niepewna", LastDayReason);
+        Assert.DoesNotContain("Niepewna data", await ReadPageAsync(client, path + "/edit", ct), StringComparison.Ordinal);
+
+        await SaveAsync(client, path, new() { ["event-1-end-date"] = lastDay }, ct);
+
+        Assert.DoesNotContain("Część danych jest niepewna", await ReadPageAsync(client, path, ct), StringComparison.Ordinal);
+        using var scope = app.Services.CreateScope();
+        var database = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
+        Assert.Null((await database.Events.IgnoreQueryFilters().SingleAsync(ct)).DateReason);
+        Assert.Equal(SourceStatus.Succeeded, await database.Sources.IgnoreQueryFilters().Select(row => row.Status).SingleAsync(ct));
+    }
+
+    [Theory]
+    [InlineData("event-1-time", "11:15")]
+    [InlineData("event-1-name", "Oględziny auta")]
+    public async Task CorrectingTheNameOrTimeKeepsTheLastDayReason(string field, string value)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(UnusableLastDay(invalidTime: true));
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+        var path = await AddNoteAsync(client, ct);
+
+        await SaveAsync(client, path, new() { [field] = value }, ct);
+
+        var detail = await ReadPageAsync(client, path, ct);
+        AssertContains(detail, value, $"<p class=\"reason\">{LastDayReason}</p>", "Część danych jest niepewna");
+        Assert.DoesNotContain(TimeReason, detail, StringComparison.Ordinal);
+        var edit = await ReadPageAsync(client, path + "/edit", ct);
+        AssertContains(edit, "Niepewny ostatni dzień", LastDayDoubt);
+        Assert.DoesNotContain("Niepewna data", edit, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ARefusedLastDayKeepsItsReasonInTheFormAndOnTheItem()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(UnusableLastDay(invalidTime: true));
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+        var path = await AddNoteAsync(client, ct);
+        var before = await ReadPageAsync(client, path, ct);
+        var editPath = path + "/edit";
+        var edit = await client.GetStringAsync(new Uri(editPath, UriKind.Relative), ct);
+
+        using var response = await HomeClient.PostCorrectionAsync(client, editPath, edit, new() { ["event-1-end-date"] = "15.01.2026" }, ct);
+
+        var returned = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct));
+        AssertContains(returned, "Nie zapisano poprawek", "name=\"event-1-end-date\" value=\"15.01.2026\"", "Niepewny ostatni dzień", LastDayDoubt);
+        Assert.Equal("event-1-end-date-wrong events-hint event-1-end-date-doubt", DescribedBy(returned, "event-1-end-date"));
+        AssertContains(before, LastDayReason);
+        Assert.Equal(WithoutRequestToken(before), WithoutRequestToken(await ReadPageAsync(client, path, ct)));
+    }
+
+    [Fact]
     public async Task KeepsakeEligibilityUsesTheRowsThatWouldRemainAfterSave()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -963,6 +1068,17 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
 
         Assert.Empty(RowIds(await ReadPageAsync(client, path, ct), "event"));
     }
+
+    private const string TimeReason = "Odczytano nieprawidłową godzinę.";
+    private const string LastDayReason = "Ostatni dzień: odczytano nieprawidłową datę.";
+    private const string LastDayDoubt = "Odczytano nieprawidłową datę.";
+
+    /// <summary>The policy with an event whose last day, and optionally time, can't be used.</summary>
+    private static string UnusableLastDay(bool invalidTime) => Policy.Replace("\"time\": \"10:30\", \"dateReason\": null",
+        $"\"time\": \"{(invalidTime ? "25:00" : "10:30")}\", \"dateReason\": null, \"endDate\": \"2026-01-32\", \"endDateReason\": null", StringComparison.Ordinal);
+
+    private static string DescribedBy(string edit, string field) => Assert.Single(Regex.Matches(edit,
+        $"<input id=\"{field}\"[^>]* aria-describedby=\"([^\"]*)\"", RegexOptions.None, TimeSpan.FromSeconds(1))).Groups[1].Value;
 
     private static string WithoutRequestToken(string html) => Regex.Replace(html, "name=\"__RequestVerificationToken\"[^>]*", "", RegexOptions.None, TimeSpan.FromSeconds(1));
 

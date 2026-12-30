@@ -67,6 +67,12 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
             Assert.False(schema.GetProperty("additionalProperties").GetBoolean());
             Assert.Equal("typeMatches,isKeepsakePhoto,typeSuggestion,title,summary,people,dates,amounts,events,payments",
                 string.Join(',', schema.GetProperty("required").EnumerateArray().Select(property => property.GetString())));
+            Assert.Equal("label,date,time,dateReason,endDate,endDateReason", ItemProperties("events"));
+            Assert.Equal("label,date,time,dateReason", ItemProperties("dates"));
+            Assert.Equal("label,date,dateReason,amount,currency,amountReason", ItemProperties("payments"));
+            var eventProperties = ItemDefinition("events").GetProperty("properties");
+            Assert.Equal("""["string","null"]""", JsonSerializer.Serialize(eventProperties.GetProperty("endDate").GetProperty("type")));
+            Assert.Equal("""["string","null"]""", JsonSerializer.Serialize(eventProperties.GetProperty("endDateReason").GetProperty("type")));
             var messages = body.GetProperty("messages");
             Assert.Equal("system", messages[0].GetProperty("role").GetString());
             var instructions = messages[0].GetProperty("content").GetString();
@@ -88,6 +94,21 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
                 Assert.Equal("image_url", document.GetProperty("type").GetString());
                 Assert.Equal(encoded, document.GetProperty("image_url").GetProperty("url").GetString());
                 Assert.False(body.TryGetProperty("plugins", out _));
+            }
+
+            JsonElement ItemDefinition(string list)
+            {
+                var reference = schema.GetProperty("properties").GetProperty(list).GetProperty("items").GetProperty("$ref").GetString() ?? "";
+                return schema.GetProperty("$defs").GetProperty(reference["#/$defs/".Length..]);
+            }
+
+            // Strict schemas must require every property, so both lists have to match.
+            string ItemProperties(string list)
+            {
+                var definition = ItemDefinition(list);
+                var names = string.Join(',', definition.GetProperty("properties").EnumerateObject().Select(property => property.Name));
+                Assert.Equal(names, string.Join(',', definition.GetProperty("required").EnumerateArray().Select(property => property.GetString())));
+                return names;
             }
 
             // Stub resolves “in two days” against Dec 2; completion is Dec 3 in Warsaw.
@@ -116,6 +137,9 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         Assert.Contains("A weekday without a date means its next occurrence after today. \"Do końca\" a month means the last day of that month.", prompt, StringComparison.Ordinal);
         Assert.Contains("A gathering or departure time for an event on the same day is that event's time, not another event. " +
             "A payment deadline belongs only in payments, never in events. Use [] for empty lists.", prompt, StringComparison.Ordinal);
+        Assert.Contains("An event that lasts several days is one event: date is its first day and endDate is its last day. " +
+            "Give endDate only when the source explicitly states the last day; otherwise use null. Never derive it from a duration or an end time.", prompt, StringComparison.Ordinal);
+        Assert.Contains("If a stated last day is uncertain or unreadable, use null for endDate and give the reason in Polish only in endDateReason, never in dateReason.", prompt, StringComparison.Ordinal);
         Assert.Contains("- \"Zdrowie\": People's medical or dental visits, referrals, prescriptions and health records. Not animals.\n", prompt, StringComparison.Ordinal);
         await AssertOriginalAsync(client, id, bytes, mediaType, ct);
         Assert.Equal(SourceStatus.Succeeded, (await ReadSourceAsync(host, id, ct)).Status);
