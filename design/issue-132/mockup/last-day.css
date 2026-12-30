@@ -1,0 +1,15 @@
+/* NEW in #132: an event's last day. Add these rules to the end of item.css. */
+
+/* Popraw dane: the last day has its own line under Data, so Godzina clearly belongs to the first day.
+   On a phone it takes the full width: the label and an error stay readable. */
+.item-events .entry-fields > .last-day-field { grid-column: 1 / -1; }
+
+/* Item page: a range is too long for the date column, so it gets the line above the title.
+   The title stays in the same column as in every other row. */
+.row-range { row-gap: var(--space-xs); }
+.row-range .day { grid-column: 1 / -1; text-wrap: balance; }
+.row-range > div { grid-column: 2; }
+
+@media (min-width: 60rem) {
+  .item-events .entry-fields > .last-day-field { grid-column: 1 / 3; }
+}
