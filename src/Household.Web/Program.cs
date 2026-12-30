@@ -171,6 +171,7 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
         await MigrateAsync(app.Services);
     }
 
+    using var backupWarmUp = app.Lifetime.ApplicationStarted.Register(() => app.Services.GetRequiredService<BackupStatus>().WarmUp());
     await app.RunAsync();
     return 0;
 }
