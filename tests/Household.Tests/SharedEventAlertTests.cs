@@ -71,7 +71,7 @@ public sealed class SharedEventAlertTests(PostgresFixture postgres) : IClassFixt
         await RegisterAsync(owner, OwnerPhone);
         await RegisterAsync(recipient, RecipientPhone);
         var item = await SaveAsync(owner, "Notatka bez daty");
-        await ChangeEventAsync(owner, item, new() { ["event-1-id"] = "", ["event-1-name"] = "Kurs ceramiki", ["event-1-date"] = "", ["event-1-time"] = "" });
+        await ChangeEventAsync(owner, item, new() { ["event-1-id"] = "", ["event-1-name"] = "Kurs ceramiki", ["event-1-date"] = "", ["event-1-time"] = "", ["event-1-end-date"] = "" });
         await SetSharedAsync(owner, item, true);
         await ChangeEventAsync(owner, item, new() { ["event-1-name"] = "Kurs rysunku" });
         Assert.Empty(push.Requests);
@@ -151,7 +151,7 @@ public sealed class SharedEventAlertTests(PostgresFixture postgres) : IClassFixt
         await ChangeEventAsync(owner, item, new() { ["event-1-remove"] = eventId }, omit: ["event-1-id"]);
         await SetSharedAsync(owner, item, false);
         await SetSharedAsync(owner, item, true);
-        await ChangeEventAsync(recipient, item, new() { ["event-1-id"] = "", ["event-1-name"] = "Nowe zajęcia", ["event-1-date"] = "22.01.2027", ["event-1-time"] = "" });
+        await ChangeEventAsync(recipient, item, new() { ["event-1-id"] = "", ["event-1-name"] = "Nowe zajęcia", ["event-1-date"] = "22.01.2027", ["event-1-time"] = "", ["event-1-end-date"] = "" });
 
         Assert.Equal([RecipientPhone], push.Requests);
     }
@@ -185,6 +185,7 @@ public sealed class SharedEventAlertTests(PostgresFixture postgres) : IClassFixt
                     ["event-1-name"] = "Pierwsza data",
                     ["event-1-date"] = "19.01.2027",
                     ["event-1-time"] = "",
+                    ["event-1-end-date"] = "",
                 })
                 : new HttpRequestMessage(HttpMethod.Post, share)
                 {
