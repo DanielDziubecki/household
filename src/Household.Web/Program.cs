@@ -73,6 +73,8 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
     builder.Services.AddGmailProof();
     builder.Services.AddRazorPages();
     builder.Services.AddScoped<IEventExtractor, OpenRouterEventExtractor>();
+    builder.Services.AddSingleton(PageFetchNetwork.Production);
+    builder.Services.AddSingleton(services => new PublicPageFetcher(services.GetRequiredService<PageFetchNetwork>()));
     builder.Services.AddHttpClient(OpenRouterEventExtractor.ClientName, client => client.Timeout = TimeSpan.FromSeconds(90))
         .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
         .RemoveAllLoggers();
