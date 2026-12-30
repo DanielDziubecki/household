@@ -1,0 +1,9 @@
+/* Only for the mockup: shows focus in a still picture and lays out paste-states.html. Not part of the app. */
+.show-focus { outline: 3px solid var(--color-ink); outline-offset: 3px; }
+.sheet { display: grid; gap: var(--space-l); }
+.sheet .intake { margin-top: 0; }
+.sheet .state-note { margin-top: var(--space-xs); color: var(--color-ink-soft); font-size: var(--font-size-small); }
+.sheet .box:last-child { margin-bottom: 0; }
+@media (min-width: 60rem) {
+  .sheet { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+}

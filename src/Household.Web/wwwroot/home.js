@@ -14,7 +14,11 @@ function setUpTheme() {
   });
 }
 
+let disposeIntake = () => {};
+
 function setUpIntake() {
+  disposeIntake();
+  disposeIntake = () => {};
   const input = document.getElementById('file');
   if (!input) return;
   const fileName = document.getElementById('file-name');
@@ -23,38 +27,140 @@ function setUpIntake() {
   const button = form.querySelector('button[type="submit"]');
   const feedback = document.getElementById('intake-feedback');
   const status = document.getElementById('intake-status');
+  const tray = form.querySelector('.pasted');
+  const preview = tray.querySelector('img');
+  const noPreview = tray.querySelector('.pasted-none');
+  const hint = tray.querySelector('.pasted-hint');
+  const pasteButton = form.querySelector('.paste-button');
   const regions = window.householdRegions;
+  let pastedImage;
+  let previewUrl;
   let pending = false;
   let noteRevision = 0;
   let fileRevision = 0;
+  let clipboardRevision = 0;
 
   const template = id => document.getElementById(id).content.firstElementChild.cloneNode(true);
   const showFeedback = (...nodes) => regions.preserveScroll(() => feedback.replaceChildren(...nodes));
 
+  // The one pending file: a pasted image, or whatever the picker holds.
+  const pendingFile = () => pastedImage ?? input.files[0];
+
   function showFileName() {
-    const file = input.files[0];
-    fileName.textContent = file?.name ?? 'Nie wybrano pliku';
-    fileName.parentElement.classList.toggle('chosen', !!file);
+    const picked = !pastedImage && input.files[0];
+    fileName.textContent = pastedImage ? 'Nowy plik lub obraz zastąpi wklejony.' : picked?.name ?? 'Nie wybrano pliku';
+    fileName.parentElement.classList.toggle('chosen', !!picked);
+  }
+
+  function releasePreview() {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = undefined;
+  }
+
+  // Without an image, the picker's own file (or none) is pending.
+  function setPastedImage(image) {
+    pastedImage = image;
+    fileRevision++;
+    releasePreview();
+    preview.removeAttribute('src');
+    preview.hidden = true;
+    noPreview.hidden = true;
+    tray.hidden = !image;
+    hint.hidden = false;
+    if (image) {
+      const url = URL.createObjectURL(image);
+      previewUrl = url;
+      preview.src = url;
+      preview.decode().then(() => showPreview(true), () => showPreview(false));
+      function showPreview(decoded) {
+        if (previewUrl !== url || !form.isConnected) return;
+        preview.hidden = !decoded;
+        noPreview.hidden = decoded;
+        // Wait for the preview to take up space, but don't move focus.
+        const { top, bottom } = tray.getBoundingClientRect();
+        if (top < 0 || bottom > innerHeight) tray.scrollIntoView({ block: 'nearest' });
+      }
+    }
+    showFileName();
+  }
+
+  function stageImage(file) {
+    input.value = '';
+    setPastedImage(file);
+    status.textContent = 'Wklejono obraz. Możesz go wysłać albo usunąć.';
   }
 
   showFileName();
   note.addEventListener('input', () => noteRevision++);
   input.addEventListener('change', () => {
-    fileRevision++;
-    showFileName();
+    resetClipboard();
+    setPastedImage();
   });
+  tray.querySelector('.pasted-remove').addEventListener('click', () => {
+    resetClipboard();
+    clearFile();
+    status.textContent = 'Usunięto wklejony obraz.';
+    input.focus();
+  });
+
+  function resetClipboard() {
+    form.querySelector('.box > .action-problem')?.remove();
+    return ++clipboardRevision;
+  }
+
+  function showClipboardProblem(heading, detail) {
+    regions.showError(pasteButton.parentElement, pasteButton, heading, detail);
+  }
+
+  function onPaste(event) {
+    if (!form.isConnected || event.defaultPrevented) return;
+    resetClipboard();
+    const clipboard = event.clipboardData;
+    const image = Array.from(clipboard?.files ?? []).find(file => file.type.startsWith('image/'));
+    if (!image) return;
+    // Mixed clipboard data must still insert text at the note's caret or selection.
+    if (!clipboard.types.includes('text/plain')) event.preventDefault();
+    stageImage(image);
+  }
+
+  if (regions) document.addEventListener('paste', onPaste);
+  if (regions && typeof navigator.clipboard?.read === 'function') {
+    pasteButton.hidden = false;
+    pasteButton.addEventListener('click', async () => {
+      const attempt = resetClipboard();
+      const isCurrent = () => form.isConnected && attempt === clipboardRevision;
+      try {
+        const items = await navigator.clipboard.read();
+        if (!isCurrent()) return;
+        for (const item of items) {
+          const type = item.types.find(value => value.startsWith('image/'));
+          if (!type) continue;
+          const blob = await item.getType(type);
+          if (isCurrent()) stageImage(new File([blob], 'wklejony-obraz', { type }));
+          return;
+        }
+        showClipboardProblem('W schowku nie ma obrazu', 'Skopiuj zrzut ekranu i spróbuj ponownie albo wybierz plik.');
+      } catch {
+        if (isCurrent()) showClipboardProblem('Brak dostępu do schowka', 'Zezwól przeglądarce na wklejanie i spróbuj ponownie albo wybierz plik.');
+      }
+    });
+  }
+  disposeIntake = () => {
+    document.removeEventListener('paste', onPaste);
+    releasePreview();
+  };
 
   function clearFile() {
     input.value = '';
-    showFileName();
+    setPastedImage();
   }
 
-  function showProgress(file, text) {
+  function showProgress(file, text, label) {
     const progress = template('intake-progress-template');
     const title = file ? 'Odczytuję plik' : 'Odczytuję notatkę';
     const what = progress.querySelector('.what');
     progress.querySelector('strong').textContent = title;
-    what.textContent = file?.name ?? `„${text.trim()}”`;
+    what.textContent = label ?? `„${text.trim()}”`;
     what.classList.toggle('quote', !file);
     showFeedback(progress);
     status.textContent = `${title}: ${what.textContent}. Możesz dalej korzystać ze strony. Wynik pojawi się tutaj.`;
@@ -114,8 +220,9 @@ function setUpIntake() {
     if (!regions) return;
     event.preventDefault();
     if (pending) return;
+    resetClipboard();
     status.textContent = '';
-    const file = input.files[0];
+    const file = pendingFile();
     const text = note.value;
     const hasNote = !!text.trim();
     if (file?.size > Number(form.dataset.maxBytes)) {
@@ -128,20 +235,25 @@ function setUpIntake() {
     const submittedNote = noteRevision;
     const submittedFile = fileRevision;
     const data = new FormData(form);
+    if (file) data.set(input.name, file);
+    else data.delete(input.name);
     pending = true;
+    hint.hidden = true;
     regions.setBusy(button, true);
-    if (file ? !hasNote : hasNote) showProgress(file, text);
+    if (file ? !hasNote : hasNote) showProgress(file, text, pastedImage ? 'Wklejony obraz' : file?.name);
     else showFeedback();
     try {
       const next = await regions.loadRegion(form.action, feedback.id, { method: 'POST', body: data, timeout: 0 });
       if (!next) return;
-      status.textContent = '';
-      showFeedback(...next.children);
-      const heading = feedback.querySelector('.notice:not([role="alert"]) h2');
-      if (heading) status.textContent = heading.textContent;
       const outcome = next.dataset;
-      if (submittedFile === fileRevision) clearFile();
-      if (feedback.firstElementChild && outcome.keepNote !== 'true' && noteRevision === submittedNote && note.value === text) note.value = '';
+      if (form.isConnected) {
+        status.textContent = '';
+        showFeedback(...next.children);
+        const heading = feedback.querySelector('.notice:not([role="alert"]) h2');
+        if (heading) status.textContent = heading.textContent;
+        if (submittedFile === fileRevision) clearFile();
+        if (feedback.firstElementChild && outcome.keepNote !== 'true' && noteRevision === submittedNote && note.value === text) note.value = '';
+      }
       await Promise.all([
         outcome.calendar === 'true' && regions.refreshCalendar(outcome.source, { anchorIntake: true }),
         outcome.payments === 'true' && regions.refresh('payments-list', { anchorIntake: true }),
@@ -154,6 +266,7 @@ function setUpIntake() {
       showFeedback(template('unconfirmed-intake-problem'));
     } finally {
       pending = false;
+      hint.hidden = false;
       regions.setBusy(button, false);
     }
   });
