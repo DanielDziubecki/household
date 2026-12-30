@@ -38,7 +38,7 @@ internal sealed class OpenRouterEventExtractor(IHttpClientFactory clients, IConf
             "people": { "type": "array", "items": { "type": "string" } },
             "dates": { "type": "array", "items": { "$ref": "#/$defs/date" } },
             "amounts": { "type": "array", "items": { "$ref": "#/$defs/amount" } },
-            "events": { "type": "array", "items": { "$ref": "#/$defs/date" } },
+            "events": { "type": "array", "items": { "$ref": "#/$defs/event" } },
             "payments": { "type": "array", "items": { "$ref": "#/$defs/payment" } }
           },
           "required": ["typeMatches", "isKeepsakePhoto", "typeSuggestion", "title", "summary", "people", "dates", "amounts", "events", "payments"],
@@ -55,6 +55,15 @@ internal sealed class OpenRouterEventExtractor(IHttpClientFactory clients, IConf
                 "time": { "type": ["string", "null"] }, "dateReason": { "type": ["string", "null"] }
               },
               "required": ["label", "date", "time", "dateReason"]
+            },
+            "event": {
+              "type": "object", "additionalProperties": false,
+              "properties": {
+                "label": { "type": "string" }, "date": { "type": ["string", "null"] },
+                "time": { "type": ["string", "null"] }, "dateReason": { "type": ["string", "null"] },
+                "endDate": { "type": ["string", "null"] }, "endDateReason": { "type": ["string", "null"] }
+              },
+              "required": ["label", "date", "time", "dateReason", "endDate", "endDateReason"]
             },
             "amount": {
               "type": "object", "additionalProperties": false,
@@ -106,8 +115,10 @@ internal sealed class OpenRouterEventExtractor(IHttpClientFactory clients, IConf
             Only when typeMatches is [], propose one new type in typeSuggestion: a short, general Polish name that would also fit similar future items, and one Polish sentence saying what belongs to it. Do not repeat a catalog name, use a catch-all such as "Inne", "Other" or "Bez typu", or include people or other details from the source. Otherwise typeSuggestion is null.
             Return a short Polish title and summary (or null if unavailable), people, notable dates and amounts, and separate lists of calendar events and payments.
             Include each distinct event and each distinct payment separately, with a short Polish label of at most 300 characters. A gathering or departure time for an event on the same day is that event's time, not another event. A payment deadline belongs only in payments, never in events. Use [] for empty lists.
+            An event that lasts several days is one event: date is its first day and endDate is its last day. Give endDate only when the source explicitly states the last day; otherwise use null. Never derive it from a duration or an end time.
             Use YYYY-MM-DD for dates, HH:mm in Europe/Warsaw for known times (otherwise null), and ISO currency codes for amounts. Do not invent values.
             When a date or an amount (including its currency) is uncertain or missing in a fact, use null for that value and give its reason in Polish (dateReason or amountReason).
+            If a stated last day is uncertain or unreadable, use null for endDate and give the reason in Polish only in endDateReason, never in dateReason.
             If a date is unresolved, use null for its time too. Use null reasons for confirmed values and keep independent confirmed facts.
             """;
         object source;

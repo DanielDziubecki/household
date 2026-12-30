@@ -1,4 +1,5 @@
 @using Household.Web.Data
+@using Household.Web.Extraction
 @using Household.Web.Pages
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 @model (ItemEditModel Edit, string Kind, string Key, int Number, bool Removed, CalendarEvent? Event, Payment? Payment)
@@ -7,10 +8,12 @@
     var isEvent = kind == "event";
     var label = isEvent ? "Wydarzenie" : "Płatność";
     var id = entry?.Id ?? payment?.Id;
-    var dateReason = entry?.DateReason ?? payment?.DateReason;
+    var (eventReason, lastDayReason) = ItemOutput.SplitReasons(entry?.DateReason);
+    var dateReason = eventReason ?? payment?.DateReason;
     var amountReason = payment?.AmountReason;
     var paidHint = payment?.IsPaid == true ? $" {key}-paid" : "";
     var dateHint = (isEvent ? "events-hint" : paidHint) + (dateReason is null ? "" : $" {key}-date-doubt");
+    var lastDayHint = "events-hint" + (lastDayReason is null ? "" : $" {key}-end-date-doubt");
     var amountHint = "payments-hint" + paidHint + (amountReason is null ? "" : $" {key}-amount-doubt");
     var name = edit.Value(key + "-name");
 }
@@ -44,7 +47,14 @@
       {
           <partial name="_EditField" model='edit.Field(key + "-date", "Data", dateHint, "date-field")' />
           <partial name="_EditField" model='edit.Field(key + "-time", "Godzina", "events-hint")' />
-          <partial name="_EditField" model='edit.Field(key + "-end-date", "Ostatni dzień (opcjonalnie)", "events-hint", "last-day-field")' />
+          @if (lastDayReason is not null)
+          {
+              <div class="last-day-doubt" id="@(key)-end-date-doubt">
+                <p class="doubt"><span class="uncertain">Niepewny ostatni dzień</span> @(char.ToUpperInvariant(lastDayReason[0]) + lastDayReason[1..])</p>
+                <p class="hint">Jeśli wydarzenie trwa jeden dzień, wpisz tu tę samą datę co w polu Data.</p>
+              </div>
+          }
+          <partial name="_EditField" model='edit.Field(key + "-end-date", "Ostatni dzień (opcjonalnie)", lastDayHint, "last-day-field")' />
       }
       else
       {

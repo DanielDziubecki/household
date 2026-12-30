@@ -116,7 +116,7 @@ internal static class BrowserReviewHost
                         [new("Opłata za wycieczkę", intakeDay.AddDays(90), null, 25, "PLN", null)]));
                 case EarlierPastNote:
                     return new(SourceStatus.Succeeded, new ExtractedItem("Szkoła", null, "Warsztaty jesienne", null,
-                        [], [], [], [.. Enumerable.Range(6, 12).Select(hour => new ExtractedDate($"Warsztat {hour:00}", new DateOnly(2026, 11, 18), new TimeOnly(hour, 0), null))], []));
+                        [], [], [], [.. Enumerable.Range(6, 12).Select(hour => new ExtractedEvent($"Warsztat {hour:00}", new DateOnly(2026, 11, 18), new TimeOnly(hour, 0), null))], []));
                 case PastNote:
                     return new(SourceStatus.Succeeded, new ExtractedItem("Szkoła", null, "Zebranie jesienne", null,
                         [], [], [], [new("Zebranie jesienne", new DateOnly(2026, 11, 18), new TimeOnly(20, 0), null)], []));
