@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzień otwarty w szkole muzycznej – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="page-text.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div class="controls controls-wide">
+      <a class="back" href="home-unread.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Dzisiaj</a>
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+  <main>
+    <section class="notice problem" aria-labelledby="notice-title">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>
+      <div>
+        <h2 id="notice-title">Nie udało się odczytać strony. Wklej jej treść albo dodaj zrzut ekranu.</h2>
+        <p>Notatka jest zapisana. Poniżej jest tylko to, co odczytano z jej treści.</p>
+        <p><strong class="outcome">Część danych jest niepewna.</strong> Powód jest podany przy każdej takiej pozycji.</p>
+      </div>
+    </section>
+    <div class="home">
+      <div class="events">
+        <section class="card lead-card" aria-labelledby="item-title">
+          <p class="type"><span class="vh">Typ: </span>Szkoła</p>
+          <h1 id="item-title">Dzień otwarty w szkole muzycznej</h1>
+          <p class="summary">Dzień otwarty w sobotę o 10:00. Wpisowe do połowy stycznia.</p>
+          <p class="source"><a class="edit-link" href="#item-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3.5 3.5L8.500 19zM14.500 6l3.500 3.500"/></svg>Popraw dane</a> <a href="note-unread.html">Pokaż źródło</a> Dodano 30 grudnia, 18:12</p>
+        </section>
+
+        <section class="card under item-events" aria-labelledby="events-label">
+          <h2 class="label" id="events-label">Wydarzenia</h2>
+          <ul>
+            <li class="row">
+              <p class="day">9 stycznia</p>
+              <div>
+                <h3>Dzień otwarty w szkole muzycznej</h3>
+                <p class="time"><time datetime="2027-01-09T10:00">sobota, 10:00</time></p>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <section class="card under item-payments" aria-labelledby="payments-label">
+          <h2 class="label" id="payments-label">Płatności</h2>
+          <ul>
+            <li class="row">
+              <p class="day unknown">Nie ustalono</p>
+              <div>
+                <span class="uncertain">Niepewna data</span>
+                <h3>Wpisowe</h3>
+                <p>Notatka mówi tylko „do połowy stycznia”.</p>
+                <p class="effect">Płatność niepotwierdzona.</p>
+              </div>
+              <p class="amount">50,00&nbsp;zł</p>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <div class="side">
+        <section class="card facts" aria-labelledby="facts-label">
+          <h2 class="card-title" id="facts-label">Odczytane dane</h2>
+          <section aria-labelledby="people-label">
+            <h3 class="label" id="people-label">Osoby</h3>
+            <ul><li><span class="value">Ola</span></li></ul>
+          </section>
+          <section aria-labelledby="dates-label">
+            <h3 class="label" id="dates-label">Daty</h3>
+            <ul><li><span class="value">9 stycznia 2027, 10:00</span> <span class="what">Dzień otwarty</span></li></ul>
+          </section>
+          <section aria-labelledby="amounts-label">
+            <h3 class="label" id="amounts-label">Kwoty</h3>
+            <ul><li><span class="value">50,00&nbsp;zł</span> <span class="what">Wpisowe</span></li></ul>
+          </section>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>
