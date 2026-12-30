@@ -94,7 +94,8 @@ Before that move, wait for the [isolated restore rehearsal and replacement impor
 
 ### Show the copy's status on the owner's Home
 
-The app reads only the two status objects above, for the configured owner only, and is off until you enable it.
+When enabled, the app reads only the two status objects above and shows the result only to the configured owner.
+The first check starts in the background at app startup and does not delay readiness.
 Do this once the worker has its bucket variables.
 
 1. In `household` → `production` → `app` → **Variables**, add the values below, using the reference picker for the bucket's variables, without revealing or copying them.
@@ -110,11 +111,14 @@ Do this once the worker has its bucket variables.
 
 2. Apply the staged variables and deploy `app`; an app-only redeploy and a later bootstrap keep them.
    Confirm the active deployment lists all six names, without displaying their values.
-3. With invented data, after a scheduled success, open Home as the owner: the last line reads **Kopia zapasowa jest aktualna**, also at 375 px and after an app-only redeploy.
-   **Nie udało się sprawdzić kopii zapasowej** means a variable is missing or wrong, or the bucket did not answer within a second; the result is kept for a minute.
+3. With invented data, after a scheduled success and an app-only redeploy, open Home as the owner and check for **Kopia zapasowa jest aktualna**, also at 375 px.
+   Home waits about one second for backup status and shows no backup notice if the check is still running.
+   If the notice is absent, give the initial check up to about ten seconds to finish, then reload Home.
+   **Nie udało się sprawdzić kopii zapasowej** means a setting is missing or invalid, or the app could not read usable status records, including when the storage read reaches its ten-second deadline.
+   Completed checks, including failed reads, are cached for 60 seconds; after that, the next full Home load by the owner starts a fresh check.
 4. Sign in as the second account and check that Home says nothing about copies.
 5. Check **Ostatnia kopia zapasowa się nie udała** only in an isolated setup with invented data and a failure that the worker recorded there; do not break or reschedule the live worker.
-6. After the next planned bootstrap, check that the six variables and the owner's line are still there.
+6. After the next planned bootstrap, check that the six variables are still there and repeat the Home check in step 3.
 
 ## Cut over an existing deployment to private items
 

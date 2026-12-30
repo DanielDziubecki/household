@@ -29,7 +29,8 @@ public sealed partial class BackupStatus : IDisposable
     private const string FailureKey = "postgres-backup/last-failure.json";
     private static readonly TimeSpan CompletionWindow = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan CacheLifetime = TimeSpan.FromSeconds(60);
-    private static readonly TimeSpan ReadBudget = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan HomeWait = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan ReadDeadline = TimeSpan.FromSeconds(10);
 
     private readonly TimeProvider _clock;
     private readonly ILogger<BackupStatus> _logger;
@@ -65,14 +66,35 @@ public sealed partial class BackupStatus : IDisposable
         }
     }
 
-    /// <summary>Null when this deployment doesn't check its copies. Takes at most <see cref="ReadBudget"/> and doesn't throw for a storage problem.</summary>
+    internal void WarmUp()
+    {
+        if (_enabled && _storage is not null)
+        {
+            _ = ReadCachedAsync(_storage);
+        }
+    }
+
+    /// <summary>Null when checking is disabled or the shared read is still pending after the Home wait.</summary>
     public async Task<BackupState?> FindAsync(CancellationToken cancellationToken)
     {
         if (!_enabled)
         {
             return null;
         }
-        if (_storage is null || await ReadCachedAsync(_storage).WaitAsync(cancellationToken) is not { } outcomes)
+        if (_storage is null)
+        {
+            return BackupState.Unverified;
+        }
+        Outcomes? outcomes;
+        try
+        {
+            outcomes = await ReadCachedAsync(_storage).WaitAsync(HomeWait, _clock, cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            return null;
+        }
+        if (outcomes is null)
         {
             return BackupState.Unverified;
         }
@@ -105,12 +127,12 @@ public sealed partial class BackupStatus : IDisposable
     private async Task<Outcomes?> ReadAsync(Lazy<AmazonS3Client> storage)
     {
         Outcomes? outcomes = null;
-        using (var budget = new CancellationTokenSource(ReadBudget, _clock))
+        using (var budget = new CancellationTokenSource(ReadDeadline, _clock))
         {
             try
             {
                 var token = budget.Token;
-                // On its own thread and abandoned at the deadline, so neither the client's setup nor a stalled body can hold Home longer.
+                // Run setup off the caller's thread, and bound the read even if a stalled body ignores cancellation.
                 outcomes = await Task.Run(async () =>
                 {
                     var verified = FindAsync(storage.Value, SuccessKey, "succeeded", token);
