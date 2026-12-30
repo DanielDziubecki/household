@@ -166,6 +166,7 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
         const string host = "invented-storage-marker.example.test";
         const string archive = "invented-archive-marker";
         const string providerError = "invented-storage-error-marker";
+        var unreachable = true;
         var fails = false;
         await using var storage = new LoopbackGoogle((target, _) => target switch
         {
@@ -186,8 +187,14 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
             {
                 // Keeps the storage's host name in the request, where a trace would find it.
                 var transport = Assert.IsType<SocketsHttpHandler>(builder.PrimaryHandler);
+                // A proxy from the environment would stand in for the storage's host name in a connection error.
+                transport.UseProxy = false;
                 transport.ConnectCallback = async (_, token) =>
                 {
+                    if (unreachable)
+                    {
+                        throw new SocketException((int)SocketError.HostNotFound);
+                    }
                     var connection = new TcpClient();
                     await connection.ConnectAsync(IPAddress.Loopback, storage.Port, token);
                     return connection.GetStream();
@@ -201,6 +208,10 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
         using var owner = new AuthTests.Browser(app);
         await OwnerPrivacyTests.SignInAsync(google, owner, OwnerPrivacyTests.OwnerSubject, IntakeHost.AllowedEmail);
 
+        var unreached = await owner.ReadAsync("/");
+        Assert.Contains("Nie udało się sprawdzić kopii zapasowej", unreached, StringComparison.Ordinal);
+        unreachable = false;
+        clock.Now += TimeSpan.FromMinutes(1);
         var current = await owner.ReadAsync("/");
         Assert.Contains("Kopia zapasowa jest aktualna", current, StringComparison.Ordinal);
         fails = true;
@@ -209,13 +220,14 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
         Assert.Contains("Nie udało się sprawdzić kopii zapasowej", unverified, StringComparison.Ordinal);
 
         await traces.WaitForServerSpansAsync(owner.RequestsSent, SpanTimeLimit);
-        await traces.WaitForClientSpansAsync(4, SpanTimeLimit);
+        await traces.WaitForClientSpansAsync(6, SpanTimeLimit);
+        Assert.Contains(traces.Spans, span => span.Contains("error.type=NameResolutionError", StringComparison.Ordinal));
         foreach (var status in new[] { 200, 403, 404 })
         {
             Assert.Contains(traces.Spans, span => span.Contains($"http.response.status_code={status}", StringComparison.Ordinal));
         }
         Assert.Contains(logs.Messages, message => message.Contains("Backup status could not be read", StringComparison.Ordinal));
-        var everything = string.Join('\n', logs.Messages.Concat(traces.Spans).Append(current).Append(unverified));
+        var everything = string.Join('\n', logs.Messages.Concat(traces.Spans).Append(unreached).Append(current).Append(unverified));
         foreach (var marker in new[] { bucket, host, archive, providerError, "last-success.json", "last-failure.json", "AccessDenied",
             settings["BackupStatus:AccessKeyId"] ?? "", settings["BackupStatus:SecretAccessKey"] ?? "", "exception.message", "exception.stacktrace" })
         {
@@ -223,7 +235,7 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
         }
         foreach (var term in new[] { "bucket", "cron", "Railway" })
         {
-            Assert.DoesNotContain(term, current + unverified, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(term, unreached + current + unverified, StringComparison.OrdinalIgnoreCase);
         }
     }
 

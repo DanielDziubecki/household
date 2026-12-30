@@ -37,6 +37,7 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
     builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
     builder.Logging.AddFilter("Microsoft.Extensions.Hosting", LogLevel.None);
     builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing
+        .AddSource(BackupStatus.TraceSourceName)
         .AddAspNetCoreInstrumentation(options =>
         {
             options.RecordException = false;
@@ -57,12 +58,6 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
                     activity.SetTag("url.full", null);
                     activity.SetTag("url.path", null);
                     activity.SetTag("url.query", null);
-                }
-                else if (request.Options.TryGetValue(BackupStatus.RedactAddress, out var redactStorage) && redactStorage)
-                {
-                    // The bucket's name is part of its host name.
-                    activity.SetTag("url.full", null);
-                    activity.SetTag("server.address", null);
                 }
                 else if (request.Options.TryGetValue(GmailProofClient.TracedUrl, out var url))
                 {
@@ -98,7 +93,7 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
     builder.Services.AddSingleton<BackupStatus>();
     builder.Services.AddHttpClient(BackupStatus.ClientName)
         .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
-        .AddHttpMessageHandler(() => new BackupStatus.RedactAddressHandler())
+        .AddHttpMessageHandler(() => new BackupStatus.TraceWithoutAddressHandler())
         .RemoveAllLoggers();
 
     var app = builder.Build();
