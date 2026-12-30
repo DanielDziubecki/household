@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="ask.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2027-01-09">sobota, 9 stycznia 2027</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="#month">Zapisane</a>
+      <nav class="jumps" aria-label="Na tej stronie">
+        <a class="jump jump-payments" href="#payments">Płatności</a>
+        <a class="jump" href="#intake">Dodaj</a>
+        <a class="jump jump-bell" href="#month"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0"/></svg><span class="vh">Powiadomienia</span></a>
+      </nav>
+      <form class="sign-out"><button type="submit">Wyloguj się</button></form>
+    </div>
+  </header>
+  <main>
+    <div class="home">
+      <section class="card ask" id="ask" aria-labelledby="ask-label">
+        <h2 class="card-title" id="ask-label">Zapytaj</h2>
+        <p class="ask-hint" id="ask-hint">Odpowiedzi z notatek i zapisanych stron, które widzisz.</p>
+        <form>
+          <div class="ask-field">
+            <label class="vh" for="question">Twoje pytanie</label>
+            <input class="ask-input" id="question" type="text" autocomplete="off" enterkeyhint="send" placeholder="Do której jest przychodnia?" aria-describedby="ask-hint">
+            <button class="ask-send" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.500 11.500 12 5l6.500 6.500"/></svg><span class="vh">Zapytaj</span></button>
+          </div>
+        </form>
+        <p class="vh" role="status"></p>
+      </section>
+      <div class="events">
+        <section class="card month" id="month" aria-labelledby="month-label">
+          <div class="month-head">
+            <h2 id="month-label">styczeń <span>2027</span></h2>
+            <nav class="month-nav" aria-label="Zmiana miesiąca">
+              <a class="to-today" href="#month">Dziś</a>
+              <a href="#month" aria-label="Poprzedni miesiąc: grudzień 2026"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.500 6-6 6 6 6"/></svg></a>
+              <a href="#month" aria-label="Następny miesiąc: luty 2027"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg></a>
+            </nav>
+          </div>
+          <table class="days">
+            <caption class="vh">Dni miesiąca</caption>
+            <thead><tr><th scope="col">pn</th><th scope="col">wt</th><th scope="col">śr</th><th scope="col">cz</th><th scope="col">pt</th><th scope="col">sb</th><th scope="col">nd</th></tr></thead>
+            <tbody>
+              <tr><td></td><td></td><td></td><td></td><td><a href="#month">1</a></td><td><a href="#month">2</a></td><td><a href="#month">3</a></td></tr>
+              <tr><td><a href="#month">4</a></td><td><a href="#month">5</a></td><td><a href="#month">6</a></td><td><a href="#month">7</a></td><td><a href="#month">8</a></td><td><a class="has-events" href="#month" aria-current="date">9</a></td><td><a href="#month">10</a></td></tr>
+              <tr><td><a href="#month">11</a></td><td><a class="has-events" href="#month">12</a></td><td><a href="#month">13</a></td><td><a href="#month">14</a></td><td><a href="#month">15</a></td><td><a href="#month">16</a></td><td><a href="#month">17</a></td></tr>
+              <tr><td><a href="#month">18</a></td><td><a href="#month">19</a></td><td><a href="#month">20</a></td><td><a href="#month">21</a></td><td><a href="#month">22</a></td><td><a href="#month">23</a></td><td><a href="#month">24</a></td></tr>
+              <tr><td><a href="#month">25</a></td><td><a class="has-events" href="#month">26</a></td><td><a href="#month">27</a></td><td><a href="#month">28</a></td><td><a href="#month">29</a></td><td><a href="#month">30</a></td><td><a href="#month">31</a></td></tr>
+            </tbody>
+          </table>
+          <div class="list-head"><p class="label">Wydarzenia od dzisiaj</p></div>
+          <ul>
+            <li class="row lead">
+              <h3>Koncert kolęd w szkole muzycznej</h3>
+              <p class="when">dzisiaj, 17:00</p>
+              <p class="source"><a href="#month">Szczegóły</a> <a href="#month">Pokaż źródło</a> Dodano 3 stycznia, 11:05</p>
+            </li>
+            <li class="row">
+              <p class="day">12 stycznia</p>
+              <div>
+                <h3>Dentysta Oli, kontrola</h3>
+                <p class="time">wtorek, 17:30</p>
+                <p class="source"><a href="#month">Szczegóły</a> <a href="#month">Pokaż źródło</a> Dodano 14 grudnia, 18:20</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">26 stycznia</p>
+              <div>
+                <h3>Przegląd techniczny samochodu</h3>
+                <p class="time">wtorek, 08:15</p>
+                <p class="source"><a href="#month">Szczegóły</a> <a href="#month">Pokaż źródło</a> Dodano 20 grudnia, 12:31</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+      </div>
+      <div class="side">
+        <section class="card payments" id="payments" aria-labelledby="payments-label">
+          <div class="payments-head"><h2 class="card-title" id="payments-label">Do zapłaty</h2><p>Według terminu</p></div>
+          <div class="pay">
+            <p class="due">14 stycznia <span>czwartek</span></p>
+            <p class="sum">148,27&nbsp;zł</p>
+            <h3>Prąd, rozliczenie za listopad i grudzień</h3>
+          </div>
+        </section>
+        <section class="card intake" id="intake" aria-labelledby="intake-label">
+          <h2 class="card-title" id="intake-label">Dodaj notatkę lub dokument</h2>
+          <form>
+            <div class="box">
+              <label class="note-label" for="note">Wpisz notatkę</label>
+              <textarea class="note-input" id="note" rows="3" placeholder="Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie"></textarea>
+            </div>
+            <button class="button-main" type="submit">Dodaj do kalendarza</button>
+          </form>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>
