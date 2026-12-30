@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Household.Web.Data;
 using Household.Web.Push;
@@ -78,6 +79,31 @@ public sealed class SharedEventAlertTextTests
         Assert.Equal("Pierwsze spotkanie", payload.GetProperty("title").GetString());
         Assert.Equal("10 stycznia 2027", payload.GetProperty("body").GetString());
     }
+
+    [Theory]
+    [InlineData("2027-01-19", "2027-01-22", "19–22 stycznia 2027")]
+    [InlineData("2027-01-30", "2027-02-02", "30 stycznia – 2 lutego 2027")]
+    public void AnEventOfSeveralDaysShowsItsWholeRange(string first, string last, string expected)
+    {
+        var payload = Compose(Event("Wyjazd nad morze", 19) with { Date = Day(first), EndDate = Day(last) });
+
+        Assert.Equal(["body", "itemUrl", "title"], payload.EnumerateObject().Select(field => field.Name).Order(StringComparer.Ordinal));
+        Assert.Equal("Wyjazd nad morze", payload.GetProperty("title").GetString());
+        Assert.Equal(expected, payload.GetProperty("body").GetString());
+        Assert.Equal("/items/d3c5a90a-f667-4b25-8fb0-8cd2ce8f39bd", payload.GetProperty("itemUrl").GetString());
+    }
+
+    [Fact]
+    public void AnUnsafeNameOfAnEventOfSeveralDaysLeavesOnlyTheRange()
+    {
+        var payload = Compose(Event("Rata 642,50 zł za polisę", 19) with { EndDate = new DateOnly(2027, 1, 22) });
+
+        Assert.Equal("Nowe wspólne wydarzenie", payload.GetProperty("title").GetString());
+        Assert.Equal("19–22 stycznia 2027", payload.GetProperty("body").GetString());
+        Assert.DoesNotContain("642,50", payload.ToString(), StringComparison.Ordinal);
+    }
+
+    private static DateOnly Day(string value) => DateOnly.ParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static JsonElement Compose(params CalendarEvent[] events)
     {

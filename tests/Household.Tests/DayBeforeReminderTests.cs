@@ -177,6 +177,49 @@ public sealed class DayBeforeReminderTests(PostgresFixture postgres) : IClassFix
     }
 
     [Fact]
+    public async Task AnEventOfSeveralDaysIsRemindedOfWithItsRangeOnlyTheEveningBeforeItsFirstDay()
+    {
+        using var home = await StartAsync(SecondPhone, SecondLaptop);
+        var item = await AddAsync(home.Database, SecondKey, false, [("Wyjazd nad morze", Tomorrow)], lastDay: Tomorrow.AddDays(3));
+
+        await home.PollAtAsync(SixPm.AddMinutes(-1));
+        Assert.Empty(home.Push.Received);
+        await home.PollAtAsync(SixPm);
+        await home.PollAtAsync(SixPm.AddHours(1));
+        for (var day = 1; day <= 4; day++)
+        {
+            await home.PollAtAsync(SixPm.AddDays(day));
+        }
+
+        Assert.Equal([new(SecondPhone, "Wyjazd nad morze", "19–22 stycznia 2027", $"/items/{item:D}"),
+            new(SecondLaptop, "Wyjazd nad morze", "19–22 stycznia 2027", $"/items/{item:D}")], home.Push.Sorted);
+        Assert.Equal([new ReminderClaim(SecondKey, new DateOnly(2027, 1, 18))], await ClaimsAsync(home.Database));
+    }
+
+    [Fact]
+    public async Task AnOngoingEventIsNeitherNamedNorCountedInTheReminderOfAnotherEvent()
+    {
+        using var home = await StartAsync(SecondPhone);
+        await AddAsync(home.Database, SecondKey, false, [("Wyjazd nad morze", Tomorrow)], lastDay: Tomorrow.AddDays(3));
+        var concert = await AddAsync(home.Database, SecondKey, false, [("Koncert", new DateOnly(2027, 1, 21))]);
+
+        await home.PollAtAsync(SixPm.AddDays(2));
+
+        Assert.Equal([new(SecondPhone, "Koncert", "21 stycznia 2027", $"/items/{concert:D}")], home.Push.Received);
+    }
+
+    [Fact]
+    public async Task SharingAnEventOfSeveralDaysAlertsTheOtherMemberWithItsRange()
+    {
+        using var home = await StartAsync(OwnerPhone, SecondPhone);
+        var item = await AddAsync(home.Database, OwnerKey, false, [("Wyjazd nad morze", Tomorrow)], lastDay: Tomorrow.AddDays(3));
+
+        await SharedEventAlertTests.SetSharedAsync(home.Owner, item, true);
+
+        Assert.Equal([new(SecondPhone, "Wyjazd nad morze", "19–22 stycznia 2027", $"/items/{item:D}")], home.Push.Received);
+    }
+
+    [Fact]
     public async Task ABrowserWithRemindersOffIsSkippedButStillGetsSharedAlertsUntilNotificationsAreOff()
     {
         using var home = await StartAsync(OwnerPhone, SecondPhone, SecondLaptop);
@@ -329,7 +372,7 @@ public sealed class DayBeforeReminderTests(PostgresFixture postgres) : IClassFix
     }
 
     internal static async Task<Guid> AddAsync(string database, string owner, bool shared, (string Title, DateOnly Date)[] events,
-        (string Title, DateOnly Date)[]? payments = null, DateTimeOffset? intakeAt = null)
+        (string Title, DateOnly Date)[]? payments = null, DateTimeOffset? intakeAt = null, DateOnly? lastDay = null)
     {
         await using var store = Open(database);
         var item = new StoredSource
@@ -342,7 +385,7 @@ public sealed class DayBeforeReminderTests(PostgresFixture postgres) : IClassFix
             SharedEventAlertClaimedAt = shared ? Noon : null,
         };
         store.Sources.Add(item);
-        store.Events.AddRange(events.Select(row => new CalendarEvent(Guid.NewGuid(), item.Id, row.Title, row.Date, null, null)));
+        store.Events.AddRange(events.Select(row => new CalendarEvent(Guid.NewGuid(), item.Id, row.Title, row.Date, null, null) { EndDate = lastDay }));
         store.Payments.AddRange((payments ?? []).Select(row => new Payment(Guid.NewGuid(), item.Id, row.Title, row.Date, null, null, null, "Nie podano kwoty.")));
         await store.SaveChangesAsync(Ct);
         return item.Id;

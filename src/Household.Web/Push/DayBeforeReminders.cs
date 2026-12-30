@@ -72,11 +72,11 @@ public sealed partial class DayBeforeReminders(HouseholdDbContext database, Push
         var events = await (from row in database.Events.IgnoreQueryFilters()
                             join source in visible on row.SourceId equals source.Id
                             where row.Date == day
-                            select new ReminderEntry(row.Id, row.SourceId, row.Title, row.Time, false, source.IntakeAt)).ToArrayAsync(ct);
+                            select new ReminderEntry(row.Id, row.SourceId, row.Title, row.Time, false, source.IntakeAt, row.EndDate)).ToArrayAsync(ct);
         var payments = await (from row in database.Payments.IgnoreQueryFilters()
                               join source in visible on row.SourceId equals source.Id
                               where row.Date == day && !row.IsPaid
-                              select new ReminderEntry(row.Id, row.SourceId, row.Title, null, true, source.IntakeAt)).ToArrayAsync(ct);
+                              select new ReminderEntry(row.Id, row.SourceId, row.Title, null, true, source.IntakeAt, null)).ToArrayAsync(ct);
         return [.. events, .. payments];
     }
 
