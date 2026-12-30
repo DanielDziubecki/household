@@ -129,7 +129,8 @@ Check OpenRouter's current terms and routes before using real data.
 ## Keyless tests and browser review
 
 With the .NET 10 SDK and Docker, `make check` runs the PostgreSQL-backed intake and storage tests.
-It does not need a real key or a Google account.
+The Railway backup integration tests also need `python3` on the test host.
+The checks do not need a real key or a Google account.
 
 For browser review, run the test project (not the shipped app).
 It signs you in with an invented identity and uses a disposable database, without contacting Google; the shipped app has no such mode.
