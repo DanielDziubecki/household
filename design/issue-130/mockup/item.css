@@ -1,0 +1,86 @@
+/* What the item page already has: the used parts of item.css. Nothing new; don't copy it to wwwroot. */
+
+.under {
+  margin-top: calc(var(--space-peek) * -1);
+  padding-top: calc(var(--space-peek) + var(--space-l));
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+.top .controls { flex: 1; }
+.lead { order: 1; z-index: 3; }
+.item-events { order: 2; z-index: 2; background: var(--color-card-quiet); }
+.item-payments { order: 3; z-index: 1; background: var(--color-card-faint); }
+.facts { order: 4; margin-top: var(--space-l); }
+
+/* Lead card */
+.type { display: inline-block; padding: var(--space-xs) var(--space-m); border-radius: var(--radius-pill); background: var(--color-tint); font-weight: var(--font-weight-semibold); }
+.type-none { background: none; box-shadow: inset 0 0 0 1px var(--color-ink-soft); }
+.lead h1 {
+  margin: var(--space-l) 0 var(--space-m);
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+  overflow-wrap: break-word;
+}
+.summary { margin-bottom: var(--space-m); overflow-wrap: break-word; }
+.edit-link { gap: var(--space-s); padding: 0 var(--space-m); border-radius: var(--radius-pill); background: var(--color-tint); text-decoration: none; }
+.edit-link .icon, .remove .icon { width: var(--space-l); height: var(--space-l); }
+.remove { margin-top: var(--space-l); padding-top: var(--space-s); border-top: 1px solid var(--color-tint); }
+.remove a { display: inline-flex; align-items: center; gap: var(--space-s); min-height: var(--space-touch); font-size: var(--font-size-small); font-weight: var(--font-weight-medium); }
+.none { padding-top: var(--space-s); color: var(--color-ink-soft); }
+
+/* Who sees the item */
+.sharing {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-m);
+  margin-top: var(--space-l);
+  padding: var(--space-m);
+  border-radius: var(--radius-control);
+  background: var(--color-tint);
+}
+.sharing h2 { font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); line-height: var(--line-height-text); }
+.sharing-text p { color: var(--color-ink-soft); font-size: var(--font-size-small); }
+.pair { display: block; width: var(--space-xl); height: var(--space-l); overflow: visible; }
+.pair circle { fill: var(--color-ink); }
+.pair .away { fill: none; stroke: var(--color-ink-soft); stroke-width: 1.5; stroke-dasharray: 2.4 2.4; }
+.sharing form { grid-column: 1 / -1; }
+.undo {
+  width: 100%;
+  min-height: var(--space-touch);
+  padding: 0 var(--space-m);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-white);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+/* Nothing was read: the original is the main action */
+.unread .meta { color: var(--color-ink-soft); }
+.unread .button { display: flex; align-items: center; justify-content: center; margin-top: var(--space-l); text-decoration: none; }
+.unread .button-quiet { background: var(--color-tint); }
+.unread .button + .button { margin-top: var(--space-s); }
+
+/* Facts card */
+.facts section { margin-top: var(--space-l); }
+.facts section + section { padding-top: var(--space-l); border-top: 1px solid var(--color-tint); }
+.facts li { margin-top: var(--space-s); overflow-wrap: break-word; }
+.facts .value { display: block; font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; }
+.facts .what { display: block; color: var(--color-ink-soft); }
+
+@media (min-width: 60rem) {
+  .lead { padding-top: var(--space-xl); padding-bottom: var(--space-xl); }
+  .lead h1 { margin-top: var(--space-xl); font-size: var(--font-size-hero); }
+  .summary { font-size: var(--font-size-title); }
+  .reading .card { padding: var(--space-xl); }
+  .unread .button { display: inline-flex; width: auto; padding: 0 var(--space-xl); }
+  .unread .button + .button { margin-top: var(--space-l); margin-left: var(--space-s); }
+  .sharing { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding: var(--space-m) var(--space-l); }
+  .sharing form { grid-column: 3; }
+  .undo { width: auto; padding: 0 var(--space-l); }
+}
+.lead:has(.remove) { padding-bottom: var(--space-m); }

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zapisane – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="items.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Zapisane</h1>
+      <p class="today">Dokumenty, zdjęcia i notatki</p>
+    </div>
+    <div class="controls">
+      <a class="back" href="home-saved.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Dzisiaj</a>
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+  <main>
+    <section class="card finder" aria-label="Szukaj i filtruj">
+      <form role="search">
+        <div>
+          <label for="q">Szukaj <span>w tytułach, streszczeniach, osobach i notatkach</span></label>
+          <input type="search" id="q" name="q" autocomplete="off">
+        </div>
+        <div>
+          <label for="type">Typ</label>
+          <span class="pick"><select id="type" name="type"><option>Wszystkie typy</option><option>Szkoła</option><option>Zdrowie</option><option>Bez typu</option></select></span>
+        </div>
+        <button class="button button-main" type="submit"><span>Szukaj</span></button>
+      </form>
+      <div class="found"><p>Wszystkie zapisane: 5</p></div>
+    </section>
+
+    <div class="card saved">
+      <section class="period" aria-labelledby="m-2026-12">
+        <h2 id="m-2026-12">grudzień <span>2026</span></h2>
+        <ul>
+          <li class="entry">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM12.5 7.5l4 4"/></svg>
+            <div>
+              <h3><a class="untitled" href="item-pending.html" aria-describedby="meta-1 state-1">Bez tytułu</a></h3>
+              <p class="meta" id="meta-1">Notatka, dodano <time datetime="2026-12-30T18:31">30 grudnia, 18:31</time></p>
+            </div>
+            <p class="kind kind-none"><span class="vh">Typ: </span>Bez typu</p>
+            <p class="state" id="state-1"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM8 12h.1M12 12h.1M16 12h.1"/></svg>Odczyt nie został dokończony</p>
+          </li>
+          <li class="entry">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM12.5 7.5l4 4"/></svg>
+            <div>
+              <h3><a href="item-unread-facts.html" aria-describedby="meta-2 state-2">Dzień otwarty w szkole muzycznej</a></h3>
+              <p class="meta" id="meta-2">Notatka, dodano <time datetime="2026-12-30T18:12">30 grudnia, 18:12</time></p>
+            </div>
+            <p class="kind"><span class="vh">Typ: </span>Szkoła</p>
+            <p class="state" id="state-2"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>Nie udało się odczytać danych</p>
+          </li>
+          <li class="entry">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM12.5 7.5l4 4"/></svg>
+            <div>
+              <h3><a class="untitled" href="#m-2026-12" aria-describedby="meta-3 state-3">Bez tytułu</a></h3>
+              <p class="meta" id="meta-3">Notatka, dodano <time datetime="2026-12-30T17:54">30 grudnia, 17:54</time></p>
+            </div>
+            <p class="kind kind-none"><span class="vh">Typ: </span>Bez typu</p>
+            <p class="state" id="state-3"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>Nie udało się odczytać danych</p>
+          </li>
+          <li class="entry">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM12.5 7.5l4 4"/></svg>
+            <div>
+              <h3><a href="#m-2026-12" aria-describedby="meta-4">Zimowe warsztaty robotyki dla klas 1–3 w bibliotece na Zielonej, zapisy i opłata za materiały</a></h3>
+              <p class="meta" id="meta-4">Notatka, dodano <time datetime="2026-12-28T20:03">28 grudnia, 20:03</time></p>
+            </div>
+            <p class="kind"><span class="vh">Typ: </span>Szkoła</p>
+          </li>
+          <li class="entry">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>
+            <div>
+              <h3><a href="#m-2026-12" aria-describedby="meta-5">Badania kontrolne Kuby</a></h3>
+              <p class="meta" id="meta-5">Plik, dodano <time datetime="2026-12-19T12:48">19 grudnia, 12:48</time></p>
+            </div>
+            <p class="kind"><span class="vh">Typ: </span>Zdrowie</p>
+          </li>
+        </ul>
+      </section>
+    </div>
+  </main>
+</div>
+</body>
+</html>
