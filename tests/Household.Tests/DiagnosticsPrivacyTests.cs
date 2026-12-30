@@ -5,6 +5,8 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
+using Household.Web.Extraction;
+using static Household.Tests.PublicPageFetcherTests;
 using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
@@ -266,6 +268,90 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
         Assert.Contains(logs.Messages, message => message.Contains("Day-before reminder delivery did not complete", StringComparison.Ordinal));
         var diagnostics = string.Join('\n', logs.Messages.Concat(traces.Spans));
         Assert.All(markers, marker => Assert.DoesNotContain(marker, diagnostics, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task PublicPageFetchKeepsEveryHopAndFailureOutOfAppDiagnostics()
+    {
+        const string startHost = "fetch-initial-fixture.example";
+        const string initialIp = "127.0.0.2";
+        const string finalIp = "127.0.0.3";
+        const string failedIp = "127.0.0.4";
+        const string initialPath = "fetch-initial-path";
+        const string initialQuery = "fetch-initial-query";
+        const string initialHeader = "fetch-initial-header";
+        const string initialBody = "fetch-initial-body";
+        const string finalPath = "fetch-final-path";
+        const string finalQuery = "fetch-final-query";
+        const string finalHeader = "fetch-final-header";
+        const string finalBody = "fetch-final-body";
+        const string rejectedHost = "fetch-rejected.localhost";
+        const string failedHost = "fetch-failed-fixture.example";
+        const string rawError = "fetch-raw-dial-error";
+        const string controlUrl = "http://control.example/unrelated-control";
+        var startIp = IPAddress.Parse(initialIp);
+        var finishIp = IPAddress.Parse(finalIp);
+        var errorIp = IPAddress.Parse(failedIp);
+        var markerAddresses = new[] { startIp, finishIp, errorIp };
+        using var requestBudget = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        requestBudget.CancelAfter(SpanTimeLimit);
+        var cancellationToken = requestBudget.Token;
+        await using var start = new PageServer((_, _) => Reply(302, Encoding.UTF8.GetBytes(initialBody),
+            $"Location: http://{finalIp}/{finalPath}?{finalQuery}=1\r\nX-Fixture: {initialHeader}\r\n"), address: startIp);
+        await using var final = new PageServer((_, _) => Reply(200, Encoding.UTF8.GetBytes(finalBody),
+            $"Content-Type: text/html; fixture={finalHeader}\r\n"), address: finishIp);
+        await using var control = new PageServer((_, _) => Reply(200, []));
+        var dials = new ConcurrentQueue<IPAddress>();
+        var logs = new CaptureLogs();
+        var traces = new CaptureTraces();
+        using var app = new IntakeHost(postgres.ConnectionString, services =>
+        {
+            services.AddSingleton(new PageFetchNetwork((host, _) => host switch
+            {
+                startHost => Task.FromResult<IPAddress[]>([startIp]),
+                failedHost => Task.FromResult<IPAddress[]>([errorIp]),
+                _ => throw new InvalidOperationException("Unexpected DNS in fixture"),
+            }, (endpoint, token) =>
+            {
+                dials.Enqueue(endpoint.Address);
+                return endpoint.Address.Equals(startIp) ? DialLocal(start, endpoint, token)
+                    : endpoint.Address.Equals(finishIp) ? DialLocal(final, endpoint, token)
+                    : throw new IOException(rawError);
+            }, markerAddresses.Contains));
+            services.AddSingleton<ILoggerProvider>(logs);
+            services.AddOpenTelemetry().WithTracing(tracing => tracing.AddProcessor(traces));
+        });
+        var fetcher = app.Services.GetRequiredService<PublicPageFetcher>();
+
+        var completed = await fetcher.FetchAsync($"http://{startHost}/{initialPath}?{initialQuery}=1", cancellationToken);
+        var rejected = await fetcher.FetchAsync($"http://{rejectedHost}/rejected-path", cancellationToken);
+        var failed = await fetcher.FetchAsync($"http://{failedHost}/failed-path", cancellationToken);
+        using var ordinary = new HttpClient(new SocketsHttpHandler
+        {
+            UseProxy = false,
+            ConnectCallback = async (_, token) => new NetworkStream(await DialLocal(control, new(IPAddress.Loopback, 80), token), ownsSocket: true),
+        });
+        using var controlResponse = await ordinary.GetAsync(controlUrl, cancellationToken);
+
+        var page = Assert.IsType<PublicPage>(completed.Page);
+        Assert.Equal(finalBody, Encoding.UTF8.GetString(page.Bytes));
+        Assert.Contains(finalHeader, page.ContentType, StringComparison.Ordinal);
+        Assert.Equal(PageFetchFailure.RejectedUrl, rejected.Failure);
+        Assert.Equal(PageFetchFailure.NetworkError, failed.Failure);
+        Assert.Equal(markerAddresses, dials);
+        Assert.StartsWith($"GET /{initialPath}?{initialQuery}=1 ", Assert.Single(start.Requests), StringComparison.Ordinal);
+        Assert.StartsWith($"GET /{finalPath}?{finalQuery}=1 ", Assert.Single(final.Requests), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, controlResponse.StatusCode);
+        Assert.StartsWith("GET /unrelated-control ", Assert.Single(control.Requests), StringComparison.Ordinal);
+        await traces.WaitForClientSpansAsync(1, SpanTimeLimit);
+        Assert.Contains(traces.Spans, span => span.Contains($"url.full={controlUrl}", StringComparison.Ordinal));
+        var diagnostics = string.Join('\n', logs.Messages.Concat(traces.Spans));
+        foreach (var marker in new[] { startHost, initialIp, finalIp, failedIp, initialPath, initialQuery, initialHeader, initialBody,
+            finalPath, finalQuery, finalHeader, finalBody, rejectedHost, "rejected-path", failedHost, "failed-path", rawError,
+            "exception.message", "exception.stacktrace" })
+        {
+            Assert.DoesNotContain(marker, diagnostics, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     [Fact]
