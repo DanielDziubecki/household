@@ -1,4 +1,4 @@
-import { defineRailway, empty, github, image, project, service, volume } from "railway/iac";
+import { bucket, defineRailway, empty, github, image, project, service, volume } from "railway/iac";
 
 const region = "europe-west4-drams3a"; // EU West (Amsterdam)
 
@@ -9,12 +9,15 @@ export default defineRailway(() => {
   const postgres = service("postgres", {
     source: image("postgres:17-alpine"),
     regions: { [region]: 1 },
-    volumeMounts: { "/var/lib/postgresql/data": { ...data, backupSchedules: ["DAILY"] } },
+    volumeMounts: { "/var/lib/postgresql/data": data },
     env: {
       PGDATA: "/var/lib/postgresql/data/pgdata",
       POSTGRES_USER: "household",
       POSTGRES_DB: "household",
-      POSTGRES_PASSWORD: { generator: "secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\")" },
+      POSTGRES_PASSWORD: {
+        generator: "secret(32, \"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\")",
+        preserveExisting: true,
+      },
     },
   });
 
@@ -40,9 +43,30 @@ export default defineRailway(() => {
     },
   });
 
+  const backupBucket = bucket("household-backups", { region: "ams" });
+  const backup = service("postgres-backup", {
+    source: github("DanielDziubecki/household", { branch: "main", rootDirectory: "/.railway/backup" }),
+    build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
+    deploy: { cronSchedule: "0 2 * * *", restartPolicyType: "NEVER" },
+    regions: { [region]: 1 },
+    env: {
+      PGHOST: postgres.env.RAILWAY_PRIVATE_DOMAIN,
+      PGPORT: "5432",
+      PGDATABASE: postgres.env.POSTGRES_DB,
+      PGUSER: postgres.env.POSTGRES_USER,
+      PGPASSWORD: postgres.env.POSTGRES_PASSWORD,
+    },
+  });
+
   return project("household", {
     environments: ["production"],
-    variables: { managed: true, ignore: ["RAILWAY_*", "app/Authentication__*", "app/OpenRouter__*", "app/GmailProof__*", "app/Push__PublicKey", "app/Push__PrivateKey"] },
-    resources: [data, postgres, app],
+    variables: {
+      managed: true,
+      ignore: [
+        "RAILWAY_*", "app/Authentication__*", "app/OpenRouter__*", "app/GmailProof__*", "app/Push__PublicKey", "app/Push__PrivateKey",
+        "postgres-backup/BACKUP_BUCKET", "postgres-backup/AWS_*",
+      ],
+    },
+    resources: provisionOnly ? [data, postgres, app] : [data, postgres, app, backupBucket, backup],
   });
 });
