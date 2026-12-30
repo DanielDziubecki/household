@@ -1,13 +1,17 @@
+using System.Data.Common;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Channels;
 using Household.Web.Data;
 using Household.Web.Extraction;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using Xunit;
 using static Household.Tests.PublicPageFetcherTests;
 
@@ -350,11 +354,316 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
         Assert.Equal(0, page.Accepted);
     }
 
-    private IntakeHost LinkHost(PageServer page, IEventExtractor extractor, bool enabled = true) => new(_postgres.ConnectionString, services =>
+    [Fact]
+    public async Task StartupAndLaterScansFinishUnqueuedNotesForTheirSavedOwner()
+    {
+        var clock = new RecoveryClock();
+        var extraction = new NoteReading();
+        await using var page = new PageServer((_, _) => HtmlPage("<p>Nowy plan festynu</p>"));
+        await using var database = OpenDatabase();
+        await database.Database.MigrateAsync(Ct);
+        var startup = await SeedLinkAsync(database, "Start", "start");
+        await using var host = LinkHost(page, extraction, configure: services => services.AddSingleton<TimeProvider>(clock));
+        using var owner = host.CreateClient();
+
+        await WaitForItemAsync(owner, $"/items/{startup.Id}", ReadHeading);
+        await clock.WaitForScanAsync();
+        var later = await SeedLinkAsync(database, "Późniejszy festyn", "later");
+        var snapshot = await SeedLinkAsync(database, "Przygotować stoisko", "saved", "Zachowany plan festynu");
+        Assert.Contains(PendingNotice, await ReadAsync(owner, $"/items/{later.Id}"), StringComparison.Ordinal);
+        Assert.Contains(PendingNotice, await ReadAsync(owner, $"/items/{snapshot.Id}"), StringComparison.Ordinal);
+
+        await clock.TickAsync();
+
+        foreach (var source in new[] { startup, later, snapshot })
+        {
+            var detail = $"/items/{source.Id}";
+            Assert.Contains("Próbna wpłata", await WaitForItemAsync(owner, detail, ReadHeading), StringComparison.Ordinal);
+            Assert.Equal(source.OwnerKey, (await StoredAsync(host, detail)).OwnerKey);
+        }
+        Assert.Contains("Przygotować stoisko\n\nZachowany plan festynu", extraction.Texts);
+        Assert.DoesNotContain(page.Requests, request => request.StartsWith("GET /saved ", StringComparison.Ordinal));
+        Assert.Equal(2, page.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AFailedRecoveryQueryLeavesTheRunningHostReadyToRetry(bool atStartup)
+    {
+        const string prose = "Treść testowej notatki do odzyskania";
+        const string snapshot = "Treść testowej zapisanej strony";
+        const string path = "scan-fault";
+        var clock = new RecoveryClock();
+        var extraction = new NoteReading();
+        var fault = new OneShotDatabaseFault(sql => sql.StartsWith("SELECT s.\"Id\", s.\"OwnerKey\"", StringComparison.Ordinal) &&
+            sql.Contains("FROM sources", StringComparison.Ordinal));
+        using var logs = new CaptureLogs();
+        await using var page = new PageServer((_, _) => HtmlPage("<p>Niepotrzebna nowa strona</p>"));
+        await using var database = OpenDatabase();
+        await database.Database.MigrateAsync(Ct);
+        if (atStartup)
+        {
+            fault.Arm();
+        }
+        var savedBeforeStartup = atStartup ? await SeedLinkAsync(database, prose, path, snapshot) : null;
+        await using var host = LinkHost(page, extraction, configure: services => ConfigureRecovery(services, clock, fault, logs));
+        using var owner = host.CreateClient();
+        await clock.WaitForScanAsync();
+        var saved = savedBeforeStartup ?? await SeedLinkAsync(database, prose, path, snapshot);
+        var item = $"/items/{saved.Id}";
+        if (!atStartup)
+        {
+            fault.Arm();
+            await clock.TickAsync();
+        }
+
+        Assert.Equal("OK", await ReadAsync(owner, "/health"));
+        Assert.Contains(PendingNotice, await ReadAsync(owner, item), StringComparison.Ordinal);
+        Assert.Empty(extraction.Texts);
+        AssertDatabaseWarning(logs, "Link note recovery stopped: NpgsqlException.", prose, snapshot, saved.LinkAddress ?? "", saved.OwnerKey);
+
+        await clock.TickAsync();
+
+        await WaitForItemAsync(owner, item, ReadHeading);
+        Assert.Equal($"{prose}\n\n{snapshot}", Assert.Single(extraction.Texts));
+        Assert.Empty(page.Requests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AScanDoesNotDuplicateAQueuedOrActiveNoteEvenIfItsFactsWriteFails(bool queued)
+    {
+        const string prose = "Prywatny opis docelowej notatki";
+        const string snapshot = "Prywatna treść strony festynu";
+        const string address = "http://festyn.example/target";
+        var clock = new RecoveryClock();
+        var blocker = new ReadingGate();
+        var target = new ReadingGate();
+        var extraction = new NoteReading((text, cancellationToken) => text switch
+        {
+            var value when value.StartsWith(prose, StringComparison.Ordinal) => target.HoldAsync(cancellationToken),
+            var value when value.StartsWith("Pierwsza notatka", StringComparison.Ordinal) => blocker.HoldAsync(cancellationToken),
+            _ => Task.CompletedTask,
+        });
+        var fault = new OneShotDatabaseFault(sql => sql.Contains("INSERT INTO item_facts", StringComparison.Ordinal));
+        var saveFailure = new ObserveSaveFailure();
+        using var logs = new CaptureLogs();
+        await using var page = new PageServer((_, _) => HtmlPage($"<p>{snapshot}</p>"));
+        await using var host = LinkHost(page, extraction, configure: services =>
+        {
+            ConfigureRecovery(services, clock, fault, logs);
+            services.ConfigureDbContext<HouseholdDbContext>(options => options.AddInterceptors(saveFailure));
+        });
+        using var owner = host.CreateClient();
+        await clock.WaitForScanAsync();
+        if (queued)
+        {
+            await SubmitLinkAsync(owner, "Pierwsza notatka http://festyn.example/blocker");
+            await blocker.Started.Task.WaitAsync(Limit, Ct);
+        }
+        var item = await SubmitLinkAsync(owner, $"{prose} {address}");
+        if (!queued)
+        {
+            await target.Started.Task.WaitAsync(Limit, Ct);
+        }
+        await clock.TickAsync();
+        Assert.Equal(!queued, target.Started.Task.IsCompleted);
+        // A duplicate enqueued by the scan would run before this marker, even if it reused the saved page.
+        var marker = await SubmitLinkAsync(owner, "Ostatnia notatka http://festyn.example/marker");
+        blocker.Release.TrySetResult();
+        await target.Started.Task.WaitAsync(Limit, Ct);
+        fault.Arm();
+        target.Release.SetResult();
+        await WaitForItemAsync(owner, marker, ReadHeading);
+
+        var reported = await saveFailure.Failed.Task.WaitAsync(Limit, Ct);
+        var wrapped = Assert.IsType<DbUpdateException>(reported is InvalidOperationException ? reported.InnerException : reported);
+        Assert.IsType<NpgsqlException>(wrapped.InnerException);
+        Assert.Equal("OK", await ReadAsync(owner, "/health"));
+        var pending = await ReadAsync(owner, item);
+        Assert.Single(extraction.Texts, text => text.StartsWith(prose, StringComparison.Ordinal));
+        Assert.Contains(PendingNotice, pending, StringComparison.Ordinal);
+        Assert.DoesNotContain("Próbna wpłata", pending, StringComparison.Ordinal);
+        var saved = await StoredAsync(host, item);
+        Assert.Equal((SourceStatus.Pending, PageOutcome.Read, snapshot), (saved.Status, saved.PageOutcome, saved.PageText));
+        AssertDatabaseWarning(logs, "Reading a link note stopped: NpgsqlException.", prose, snapshot, address, saved.OwnerKey);
+
+        await clock.TickAsync();
+
+        await WaitForItemAsync(owner, item, ReadHeading);
+        Assert.Equal(2, extraction.Texts.Count(text => text == $"{prose}\n\n{snapshot}"));
+        Assert.Single(page.Requests, request => request.StartsWith("GET /target ", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnUnexpectedExtractionErrorOnlyRetriesIfRecordingTheFailureHitsAnOutage(bool statusWriteFails)
+    {
+        const string prose = "Treść notatki z niespodziewanym błędem";
+        const string snapshot = "Zachowany plan po błędzie odczytu";
+        const string address = "http://festyn.example/extractor-fault";
+        const string exceptionMessage = "Invented private detail from the extractor";
+        var clock = new RecoveryClock();
+        var gate = new ReadingGate();
+        var attempts = 0;
+        var extraction = new NoteReading(async (text, cancellationToken) =>
+        {
+            if (text.StartsWith(prose, StringComparison.Ordinal) && Interlocked.Increment(ref attempts) == 1)
+            {
+                await gate.HoldAsync(cancellationToken);
+                throw new InvalidOperationException(exceptionMessage);
+            }
+        });
+        var fault = new OneShotDatabaseFault(sql => sql.StartsWith("UPDATE sources", StringComparison.Ordinal) &&
+            sql.Contains("\"PageFailure\" = CASE", StringComparison.Ordinal));
+        using var logs = new CaptureLogs();
+        await using var page = new PageServer((_, _) => HtmlPage($"<p>{snapshot}</p>"));
+        await using var host = LinkHost(page, extraction, configure: services => ConfigureRecovery(services, clock, fault, logs));
+        using var owner = host.CreateClient();
+        await clock.WaitForScanAsync();
+        var item = await SubmitLinkAsync(owner, $"{prose} {address}");
+        await gate.Started.Task.WaitAsync(Limit, Ct);
+        if (statusWriteFails)
+        {
+            fault.Arm();
+        }
+        var marker = await SubmitLinkAsync(owner, "Notatka kontrolna http://festyn.example/marker");
+        gate.Release.SetResult();
+        await WaitForItemAsync(owner, marker, ReadHeading);
+
+        Assert.Equal("OK", await ReadAsync(owner, "/health"));
+        var detail = await ReadAsync(owner, item);
+        const string failureNotice = "Nie udało się odczytać danych";
+        Assert.Contains(statusWriteFails ? PendingNotice : failureNotice, detail, StringComparison.Ordinal);
+        Assert.Equal($"{prose} {address}", await ReadAsync(owner, Original(item)));
+        var saved = await StoredAsync(host, item);
+        Assert.Equal((PageOutcome.Read, snapshot), (saved.PageOutcome, saved.PageText));
+        AssertDatabaseWarning(logs, "Reading a link note stopped: InvalidOperationException.", prose, snapshot, address, saved.OwnerKey, exceptionMessage);
+        if (statusWriteFails)
+        {
+            AssertDatabaseWarning(logs, "Recording a link note failure stopped: NpgsqlException.");
+        }
+
+        await clock.TickAsync();
+        var afterTick = await SubmitLinkAsync(owner, "Następna notatka http://festyn.example/after-tick");
+        await WaitForItemAsync(owner, afterTick, ReadHeading);
+
+        Assert.Contains(statusWriteFails ? ReadHeading : failureNotice, await ReadAsync(owner, item), StringComparison.Ordinal);
+        Assert.Equal(statusWriteFails ? 2 : 1, extraction.Texts.Count(text => text == $"{prose}\n\n{snapshot}"));
+        Assert.Single(page.Requests, request => request.StartsWith("GET /extractor-fault ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ATitleRejectedByPostgresShowsAReadingFailureAndIsNotRetried()
+    {
+        const string prose = "Prywatna notatka z odrzuconym tytułem";
+        const string address = "http://festyn.example/rejected-title";
+        const string snapshot = "Zachowany plan po odrzuceniu tytułu";
+        const string failureNotice = "Nie udało się odczytać danych";
+        var clock = new RecoveryClock();
+        var extraction = new NoteReading(titleFor: text => text.StartsWith(prose, StringComparison.Ordinal) ? "Tytuł\0festynu" : "Próbny festyn");
+        using var logs = new CaptureLogs();
+        await using var page = new PageServer((_, _) => HtmlPage($"<p>{snapshot}</p>"));
+        await using var host = LinkHost(page, extraction, configure: services =>
+        {
+            services.AddSingleton<TimeProvider>(clock);
+            services.AddSingleton<ILoggerProvider>(logs);
+        });
+        using var owner = host.CreateClient();
+        var item = await SubmitLinkAsync(owner, $"{prose} {address}");
+        var marker = await SubmitLinkAsync(owner, "Notatka kontrolna http://festyn.example/marker");
+        await WaitForItemAsync(owner, marker, ReadHeading);
+
+        AssertDatabaseWarning(logs, "Reading a link note stopped: PostgresException.", prose, snapshot, address, HouseholdDbContext.LegacyOwnerKey, "Tytuł");
+        Assert.Contains(failureNotice, await ReadAsync(owner, item), StringComparison.Ordinal);
+        Assert.Equal($"{prose} {address}", await ReadAsync(owner, Original(item)));
+        Assert.Contains(snapshot, await ReadAsync(owner, item.Replace("/items/", "/notes/", StringComparison.Ordinal)), StringComparison.Ordinal);
+
+        await clock.TickAsync();
+        var afterTick = await SubmitLinkAsync(owner, "Następna notatka http://festyn.example/after-tick");
+        await WaitForItemAsync(owner, afterTick, ReadHeading);
+
+        Assert.Contains(failureNotice, await ReadAsync(owner, item), StringComparison.Ordinal);
+        Assert.Single(extraction.Texts, text => text == $"{prose}\n\n{snapshot}");
+    }
+
+    [Fact]
+    public async Task ShutdownDuringExtractionLeavesTheOriginalAndPagePendingWithoutLoggingAFailure()
+    {
+        const string note = "Notatka przy zatrzymaniu http://festyn.example/shutdown";
+        const string snapshot = "Plan zachowany podczas zatrzymania";
+        var gate = new ReadingGate();
+        using var logs = new CaptureLogs();
+        await using var page = new PageServer((_, _) => HtmlPage($"<p>{snapshot}</p>"));
+        await using var host = LinkHost(page, new NoteReading((_, token) => gate.HoldAsync(token)),
+            configure: services => services.AddSingleton<ILoggerProvider>(logs));
+        using var owner = host.CreateClient();
+        var item = await SubmitLinkAsync(owner, note);
+        await gate.Started.Task.WaitAsync(Limit, Ct);
+        Assert.Contains(PendingNotice, await ReadAsync(owner, item), StringComparison.Ordinal);
+
+        await host.DisposeAsync().AsTask().WaitAsync(Limit, Ct);
+
+        await using var database = OpenDatabase();
+        var id = Guid.Parse(item.Split('/')[^1]);
+        var saved = await database.Sources.IgnoreQueryFilters().SingleAsync(source => source.Id == id, Ct);
+        Assert.Equal((SourceStatus.Pending, note, PageOutcome.Read, snapshot), (saved.Status, saved.Note, saved.PageOutcome, saved.PageText));
+        Assert.DoesNotContain(logs.Messages, message => message.StartsWith("Reading a link note stopped:", StringComparison.Ordinal) ||
+            message.StartsWith("Recording a link note failure stopped:", StringComparison.Ordinal));
+    }
+
+    private static async Task<string> SubmitLinkAsync(HttpClient client, string note) =>
+        SavedItemLink(Feedback(WebUtility.HtmlDecode(await HomeClient.SubmitAsync(client, note, null, Ct))));
+
+    private static void ConfigureRecovery(IServiceCollection services, RecoveryClock clock, OneShotDatabaseFault fault, CaptureLogs logs)
+    {
+        services.AddSingleton<TimeProvider>(clock);
+        services.ConfigureDbContext<HouseholdDbContext>(options => options.AddInterceptors(fault));
+        services.AddSingleton<ILoggerProvider>(logs);
+    }
+
+    private static void AssertDatabaseWarning(CaptureLogs logs, string expected, params string[] privateValues)
+    {
+        Assert.Single(logs.Messages, message => string.Equals(message, expected, StringComparison.Ordinal));
+        foreach (var value in privateValues.Append(OneShotDatabaseFault.PrivateMessage))
+        {
+            Assert.NotEmpty(value);
+            Assert.DoesNotContain(logs.Messages, message => message.Contains(value, StringComparison.Ordinal));
+        }
+    }
+
+    private const string PendingNotice = "Odczyt jeszcze trwa";
+
+    private HouseholdDbContext OpenDatabase() => new(new DbContextOptionsBuilder<HouseholdDbContext>()
+        .UseNpgsql(_postgres.ConnectionString).Options, new Microsoft.AspNetCore.Http.HttpContextAccessor());
+
+    private static async Task<StoredSource> SeedLinkAsync(HouseholdDbContext database, string prose, string path, string? snapshot = null)
+    {
+        var address = $"http://festyn.example/{path}";
+        var source = new StoredSource
+        {
+            Id = Guid.NewGuid(),
+            OwnerKey = HouseholdDbContext.LegacyOwnerKey,
+            Note = $"{prose} {address}",
+            IntakeAt = DateTimeOffset.UtcNow,
+            LinkAddress = address,
+            PageText = snapshot,
+            PageOutcome = snapshot is null ? PageOutcome.Pending : PageOutcome.Read,
+        };
+        database.Sources.Add(source);
+        await database.SaveChangesAsync(Ct);
+        return source;
+    }
+
+    private IntakeHost LinkHost(PageServer page, IEventExtractor extractor, bool enabled = true, Action<IServiceCollection>? configure = null) => new(_postgres.ConnectionString, services =>
     {
         services.AddSingleton(extractor);
         // A held page must outlast a busy test machine.
         services.AddSingleton(new PublicPageFetcher(LocalNetwork(page), TimeSpan.FromMinutes(1)));
+        configure?.Invoke(services);
     }, new Dictionary<string, string?> { ["LinkIntake:Enabled"] = enabled ? "true" : "false" });
 
     private static byte[] HtmlPage(string body, int status = 200) => Reply(status, Encoding.UTF8.GetBytes(body), "Content-Type: text/html; charset=utf-8\r\n");
@@ -412,16 +721,101 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    private sealed class ReadingGate
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task HoldAsync(CancellationToken cancellationToken)
+        {
+            Started.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken);
+        }
+    }
+
+    private sealed class ObserveSaveFailure : SaveChangesInterceptor
+    {
+        public TaskCompletionSource<Exception> Failed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override Task SaveChangesFailedAsync(DbContextErrorEventData eventData, CancellationToken cancellationToken = default)
+        {
+            Failed.TrySetResult(eventData.Exception);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class OneShotDatabaseFault(Func<string, bool> matches) : DbCommandInterceptor
+    {
+        internal const string PrivateMessage = "Invented private detail from the database";
+        private int _armed;
+
+        public void Arm() => Volatile.Write(ref _armed, 1);
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            FailOnce(command);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            FailOnce(command);
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        private void FailOnce(DbCommand command)
+        {
+            if (Volatile.Read(ref _armed) == 1 && matches(command.CommandText) && Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                throw new NpgsqlException(PrivateMessage, new IOException("Invented provider disconnect"));
+            }
+        }
+    }
+
+    /// <summary>Advances the recovery delay by hand, without moving other hosted jobs' timers.</summary>
+    private sealed class RecoveryClock : TimeProvider
+    {
+        private readonly Channel<Action> _ticks = Channel.CreateUnbounded<Action>();
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (dueTime != TimeSpan.FromMinutes(3) || period != Timeout.InfiniteTimeSpan)
+            {
+                return base.CreateTimer(callback, state, dueTime, period);
+            }
+            var timer = base.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            _ticks.Writer.TryWrite(() => callback(state));
+            return timer;
+        }
+
+        // The next delay cannot be scheduled until the current scan has finished, including enqueueing its results.
+        public async Task WaitForScanAsync() => Assert.True(await _ticks.Reader.WaitToReadAsync(Ct).AsTask().WaitAsync(Limit, Ct));
+
+        public async Task TickAsync()
+        {
+            var tick = await _ticks.Reader.ReadAsync(Ct).AsTask().WaitAsync(Limit, Ct);
+            tick();
+            await WaitForScanAsync();
+        }
+    }
+
     /// <summary>Answers at once and keeps the texts it was given.</summary>
-    private sealed class NoteReading : IEventExtractor
+    private sealed class NoteReading(Func<string, CancellationToken, Task>? beforeAnswer = null, Func<string, string>? titleFor = null) : IEventExtractor
     {
         public System.Collections.Concurrent.ConcurrentQueue<string> Texts { get; } = [];
 
-        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, TypeCatalog catalog, CancellationToken cancellationToken)
+        public async Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, TypeCatalog catalog, CancellationToken cancellationToken)
         {
-            Texts.Enqueue(Encoding.UTF8.GetString(bytes));
-            return Task.FromResult(new ExtractionResult(SourceStatus.Succeeded, new ExtractedItem("Szkoła i przedszkole", null, "Próbny festyn", "Streszczenie festynu", [], [], [],
-                [new("Próbny festyn", intakeDay.AddDays(1), null, null)], [new("Próbna wpłata", intakeDay.AddDays(2), null, 45, "PLN", null)])));
+            var text = Encoding.UTF8.GetString(bytes);
+            Texts.Enqueue(text);
+            if (beforeAnswer is not null)
+            {
+                await beforeAnswer(text, cancellationToken);
+            }
+            return new(SourceStatus.Succeeded, new ExtractedItem("Szkoła i przedszkole", null, titleFor?.Invoke(text) ?? "Próbny festyn", "Streszczenie festynu", [], [], [],
+                [new("Próbny festyn", intakeDay.AddDays(1), null, null)], [new("Próbna wpłata", intakeDay.AddDays(2), null, 45, "PLN", null)]));
         }
     }
 
