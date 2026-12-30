@@ -502,6 +502,179 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         Assert.Equal(isShown, home.Contains("id=\"event-new\"", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task SavedRangeIsMarkedOnEachOfItsDaysAndNoOther()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var host = CreateHost(December29InWarsaw, new InventedEvent("Wyjazd na narty", new DateOnly(2027, 1, 7), new TimeOnly(16, 30)));
+        using var client = host.CreateClient();
+        await SaveLastDayAsync(client, await AddSourceAsync(client, ct), "10.01.2027", ct);
+
+        var january = Section(await OpenHomeAsync(client, "/?month=2027-01", ct), "month-label");
+
+        Assert.Equal([7, 8, 9, 10], MarkedDays(january));
+        Assert.Equal("7 stycznia, pokaż wydarzenia", DayCells(january)[6].Name);
+        Assert.Equal("6 stycznia", DayCells(january)[5].Name);
+        Assert.Equal("11 stycznia", DayCells(january)[10].Name);
+    }
+
+    [Fact]
+    public async Task RangeIsListedOnceWithItsFullLabelUntilItsLastDayAndLooksPastOnlyAfterIt()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string trip = "Wyjazd na narty";
+        using (var host = CreateHost(December29InWarsaw,
+            new("Badania kontrolne", new DateOnly(2027, 1, 7), new TimeOnly(8, 15)), new(trip, new DateOnly(2027, 1, 7), new TimeOnly(16, 30))))
+        {
+            using var client = host.CreateClient();
+            await AddSourceAsync(client, ct);
+            await SaveLastDayAsync(client, await AddSourceAsync(client, ct), "10.01.2027", ct);
+        }
+
+        foreach (var today in new[] { 7, 9, 10, 11 })
+        {
+            using var host = CreateHost(new DateTimeOffset(2027, 1, today, 11, 0, 0, TimeSpan.Zero));
+            using var client = host.CreateClient();
+            var home = await OpenHomeAsync(client, "/", ct);
+            if (today == 11)
+            {
+                Assert.Empty(Titles(home));
+            }
+            else
+            {
+                AssertTrip(home, isPast: false);
+            }
+
+            // The first day also lists the other event before the trip, so the trip isn't the leading row there.
+            var firstDay = await OpenHomeAsync(client, "/?day=2027-01-07", ct);
+            Assert.Equal(["Badania kontrolne", trip], Titles(firstDay));
+            Assert.Contains("class=\"day\"", EventRow(firstDay, "month-label", trip), StringComparison.Ordinal);
+            AssertTrip(firstDay, isPast: today == 11);
+            foreach (var day in new[] { 9, 10 })
+            {
+                var selected = await OpenHomeAsync(client, $"/?day=2027-01-{day:00}", ct);
+                Assert.Equal([trip], Titles(selected));
+                AssertTrip(selected, isPast: today == 11);
+            }
+            Assert.Empty(Titles(await OpenHomeAsync(client, "/?day=2027-01-11", ct)));
+        }
+
+        static void AssertTrip(string home, bool isPast)
+        {
+            var row = EventRow(home, "month-label", trip);
+            Assert.Contains(">7–10 stycznia 2027</p>", row, StringComparison.Ordinal);
+            Assert.Contains("Początek: <time datetime=\"2027-01-07T16:30\">czwartek, 16:30</time>", row, StringComparison.Ordinal);
+            Assert.Equal(isPast, Regex.IsMatch(row, "^<li class=\"[^\"]*\\bgone\\b", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        }
+    }
+
+    [Theory]
+    [InlineData("2027-01-30", "02.02.2027", "2027-02-01", "30 stycznia – 2 lutego 2027", "luty 2027")]
+    [InlineData("2026-12-30", "02.01.2027", "2027-01-01", "30 grudnia 2026 – 2 stycznia 2027", "styczeń 2027")]
+    public async Task RangeAcrossMonthsMarksItsDaysInBothAndKeepsBothDatesInTheList(string first, string last, string secondMonthDay, string label, string secondMonth)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var host = CreateHost(December29InWarsaw, new InventedEvent("Pobyt u dziadków", DateOnly.Parse(first, CultureInfo.InvariantCulture), null));
+        using var client = host.CreateClient();
+        await SaveLastDayAsync(client, await AddSourceAsync(client, ct), last, ct);
+
+        var firstMonth = await OpenHomeAsync(client, $"/?month={first[..7]}", ct);
+        Assert.Equal([30, 31], MarkedDays(Section(firstMonth, "month-label")));
+        var browsed = await OpenHomeAsync(client, MonthLink(firstMonth, $"Następny miesiąc: {secondMonth}"), ct);
+        Assert.Equal([1, 2], MarkedDays(Section(browsed, "month-label")));
+        Assert.Contains("Wydarzenia od dzisiaj", browsed, StringComparison.Ordinal);
+        Assert.Equal(Titles(firstMonth), Titles(browsed));
+
+        var link = Assert.Single(DayCells(Section(browsed, "month-label")), cell => cell.Href.Contains(secondMonthDay, StringComparison.Ordinal)).Href;
+        var selected = await OpenHomeAsync(client, link.Split('#')[0], ct);
+        Assert.Equal(["Pobyt u dziadków"], Titles(selected));
+        Assert.Contains($">{label}</p>", EventRow(selected, "month-label", "Pobyt u dziadków"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OngoingRangesAndLaterEventsArePagedTogetherInStartOrder()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var later = Enumerable.Range(1, 9).Select(day => $"Trening {day}").ToArray();
+        using var host = CreateHost(December29InWarsaw,
+            new("Jeden dzień", new DateOnly(2026, 12, 31), new TimeOnly(9, 0)),
+            new("Równy ostatni dzień", new DateOnly(2027, 1, 2), new TimeOnly(9, 0)),
+            new("Remont", new DateOnly(2026, 12, 20), null),
+            new("Zakończony kurs", new DateOnly(2026, 12, 20), null));
+        using var client = host.CreateClient();
+        await AddSourceAsync(client, ct);
+        await SaveLastDayAsync(client, await AddSourceAsync(client, ct), "02.01.2027", ct);
+        var ongoing = await AddSourceAsync(client, ct);
+        await SaveLastDayAsync(client, ongoing, "05.01.2027", ct);
+        await SaveLastDayAsync(client, await AddSourceAsync(client, ct), "29.12.2026", ct);
+        await SeedAsync(host, [.. later.Select((title, i) => new SeededEvent(title, new DateOnly(2027, 1, 3 + i), i == 0 ? new DateOnly(2027, 1, 20) : null))]);
+        string[] expected = ["Remont", "Jeden dzień", "Równy ostatni dzień", .. later];
+
+        var home = await OpenHomeAsync(client, "/?month=2026-12&day=2026-12-30&shared=hidden", ct);
+        Assert.Equal(expected.Take(10), Titles(home));
+        var more = Assert.Single(Regex.Matches(Section(home, "month-label"), "class=\"more\" href=\"([^\"]+)\"", RegexOptions.None, TimeSpan.FromSeconds(1))).Groups[1].Value;
+        Assert.Equal("/?month=2026-12&day=2026-12-30&shown=20&shared=hidden#month", more);
+        var all = await OpenHomeAsync(client, more, ct);
+        Assert.Equal(expected, Titles(all));
+        Assert.DoesNotContain("Pokaż więcej", Section(all, "month-label"), StringComparison.Ordinal);
+
+        var range = EventRow(all, "month-label", "Remont");
+        Assert.Contains($"href=\"/items/{Submitted(ongoing)}", range, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/sources/{Submitted(ongoing)}\"", range, StringComparison.Ordinal);
+        foreach (var (title, day, time) in new[] { ("Jeden dzień", "31 grudnia", "czwartek, 09:00"), ("Równy ostatni dzień", "2 stycznia", "sobota, 09:00") })
+        {
+            var row = EventRow(all, "month-label", title);
+            Assert.StartsWith("<li class=\"row\"", row, StringComparison.Ordinal);
+            Assert.Matches($"<p class=\"day\"[^>]*>{day}\\s", row);
+            Assert.Matches($"<p class=\"time\"><time [^>]*>{time}</time></p>", row);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReceiptLinkCountsEveryRangeThatStillCoversTheNewEventsDay(bool enhanced)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var day = new DateOnly(2027, 1, 15);
+        using var host = CreateHost(December29InWarsaw, new InventedEvent("Nowe szkolenie", day, new TimeOnly(12, 0)));
+        using var client = host.CreateClient();
+        await SeedAsync(host,
+        [
+            .. Enumerable.Range(1, 11).Select(i => new SeededEvent($"Zakres {i:00}", new DateOnly(2027, 1, i), day.AddDays(i - 1))),
+            new("Zakres drugiej osoby", new DateOnly(2027, 1, 12), day.AddDays(2), SharedByOther: true),
+            new("Zakres zakończony", new DateOnly(2027, 1, 12), day.AddDays(-1)),
+            new("Tego samego dnia rano", day, null, Time: new TimeOnly(8, 0)),
+            new("Później", day.AddDays(1), null),
+        ]);
+        string[] expected = [.. Enumerable.Range(1, 11).Select(i => $"Zakres {i:00}"), "Zakres drugiej osoby", "Tego samego dnia rano", "Nowe szkolenie"];
+
+        string receipt;
+        if (enhanced)
+        {
+            using var request = HomeClient.IntakeRequest(await client.GetStringAsync(new Uri("/", UriKind.Relative), ct), "Wymyślona notatka", null, enhanced: true);
+            using var response = await client.SendAsync(request, ct);
+            receipt = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct));
+        }
+        else
+        {
+            receipt = await AddSourceAsync(client, ct);
+            Assert.Equal(expected, Titles(receipt));
+            Assert.Contains("Nowe szkolenie", LinkedEvent(receipt, "month-label"), StringComparison.Ordinal);
+
+            var withoutShared = await OpenHomeAsync(client, $"/?submitted={Submitted(receipt)}&shared=hidden", ct);
+            Assert.Equal(expected.Where(title => title != "Zakres drugiej osoby"), Titles(withoutShared));
+            Assert.Equal(NoticeLink(receipt), NoticeLink(withoutShared));
+        }
+
+        var link = NoticeLink(receipt);
+        Assert.Contains("&shown=14&", link, StringComparison.Ordinal);
+        var opened = await OpenHomeAsync(client, link, ct);
+        Assert.Equal(["2027-01-15"], SelectedDays(opened));
+        Assert.Equal(expected, Titles(opened));
+        Assert.Contains("Nowe szkolenie", LinkedEvent(opened, "month-label"), StringComparison.Ordinal);
+    }
+
     /// <summary>Events before, on and after 29 December 2026 and in January, each from its own source.</summary>
     private async Task<IntakeHost> CreateBusyDecemberAsync(CancellationToken ct)
     {
@@ -521,6 +694,48 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         }
         return host;
     }
+
+    private static int[] MarkedDays(string month)
+    {
+        var cells = DayCells(month);
+        var marked = cells.Where(cell => cell.Classes.Contains("has-events", StringComparison.Ordinal)).Select(cell => cell.Day).ToArray();
+        Assert.Equal(marked, cells.Where(cell => cell.Name.EndsWith(", pokaż wydarzenia", StringComparison.Ordinal)).Select(cell => cell.Day));
+        return marked;
+    }
+
+    private static string Submitted(string receipt) => NoticeLink(receipt).Split("submitted=", StringSplitOptions.None)[1].Split('#')[0];
+
+    /// <summary>Saves the last day of the just added source's only event through "Popraw dane".</summary>
+    private static async Task SaveLastDayAsync(HttpClient client, string receipt, string lastDay, CancellationToken ct)
+    {
+        var path = $"/items/{Submitted(receipt)}/edit";
+        using var saved = await HomeClient.PostCorrectionAsync(client, path, await client.GetStringAsync(new Uri(path, UriKind.Relative), ct),
+            new() { ["event-1-end-date"] = lastDay }, ct);
+        saved.EnsureSuccessStatusCode();
+        Assert.DoesNotContain("Nie zapisano poprawek", WebUtility.HtmlDecode(await saved.Content.ReadAsStringAsync(ct)), StringComparison.Ordinal);
+    }
+
+    private static async Task SeedAsync(IntakeHost host, SeededEvent[] events)
+    {
+        using var scope = host.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
+        foreach (var item in events)
+        {
+            var source = new StoredSource
+            {
+                Id = Guid.NewGuid(),
+                Note = item.Title,
+                IntakeAt = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero),
+                OwnerKey = item.SharedByOther ? "invented-other-account" : new StoredSource().OwnerKey,
+                IsShared = item.SharedByOther,
+            };
+            store.Sources.Add(source);
+            store.Events.Add(new CalendarEvent(Guid.NewGuid(), source.Id, item.Title, item.Date, item.Time, null) { EndDate = item.LastDay });
+        }
+        await store.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    private sealed record SeededEvent(string Title, DateOnly Date, DateOnly? LastDay, TimeOnly? Time = null, bool SharedByOther = false);
 
     private static (int Day, string Href, string Name, string Classes)[] DayCells(string month) =>
         [.. Regex.Matches(month, "<td[^>]*>\\s*<a([^>]*)>(\\d+)</a>\\s*</td>", RegexOptions.None, TimeSpan.FromSeconds(1)).Select(cell =>
