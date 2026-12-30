@@ -1,0 +1,5 @@
+/* NEW in #134: the uncertain last day in Popraw dane. Add these rules to the end of item.css. */
+
+/* The doubt sits between Data and Ostatni dzień, closer to the field it explains. */
+.last-day-doubt { grid-column: 1 / -1; margin-bottom: calc(var(--space-s) * -1); }
+.last-day-doubt .doubt { padding-top: 0; }

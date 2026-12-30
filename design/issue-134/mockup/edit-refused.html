@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="pl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Popraw dane: Zgrupowanie w Szczyrku – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="end-doubt.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div class="controls">
+      <a class="back" href="item-reasons.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Szczegóły</a>
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light"><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark" checked><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+  <main>
+    <section class="notice problem" aria-labelledby="notice-title">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.1"/></svg>
+      <div>
+        <h2 id="notice-title">Nie zapisano poprawek</h2>
+        <p>Popraw wskazane pola i zapisz jeszcze raz. To, co wpisano, zostało w formularzu.</p>
+        <ul>
+          <li><a href="#event-1-end-date">Wydarzenie 1: ostatni dzień</a></li>
+        </ul>
+      </div>
+    </section>
+    <form class="edit" action="item-corrected.html" autocomplete="off">
+      <div class="home">
+        <div class="events">
+          <section class="card lead" aria-labelledby="edit-title">
+            <h1 id="edit-title">Popraw dane</h1>
+            <p class="source"><a href="#edit-title">Pokaż źródło w nowej karcie</a> Dodano 29 grudnia, 17:05</p>
+            <div class="field">
+              <label for="type">Typ</label>
+              <select id="type">
+                <option>Bez typu</option>
+                <option selected>Podróże</option>
+                <option>Szkoła</option>
+              </select>
+            </div>
+            <div class="field"><label for="title">Tytuł</label><textarea class="title-input" id="title" rows="2">Zgrupowanie w Szczyrku</textarea></div>
+            <div class="field"><label for="summary">Podsumowanie</label><textarea id="summary" rows="4">Zgrupowanie klubu narciarskiego. Zbiórka na parkingu przy hali sportowej.</textarea></div>
+          </section>
+
+          <section class="card under item-events" aria-labelledby="events-label">
+            <h2 class="label" id="events-label">Wydarzenia</h2>
+            <p class="hint" id="events-hint">Daty wpisz jak 19.01.2027, a godzinę jak 10:30. Godzina i ostatni dzień mogą zostać puste.</p>
+            <fieldset class="entry">
+              <legend>Wydarzenie 1</legend>
+              <button class="row-action" type="button">Usuń<span class="vh"> wydarzenie 1</span></button>
+              <div class="entry-fields">
+                <div class="field wide"><label for="event-1-name">Nazwa</label><input id="event-1-name" value="Zgrupowanie w Szczyrku"></div>
+                <div class="field date-field"><label for="event-1-date">Data</label><input id="event-1-date" value="12.02.2027" aria-describedby="events-hint"></div>
+                <div class="field"><label for="event-1-time">Godzina</label><input id="event-1-time" value="16:30" aria-describedby="events-hint"></div>
+                <div class="last-day-doubt" id="event-1-end-date-doubt">
+                  <p class="doubt"><span class="uncertain">Niepewny ostatni dzień</span> Pieczątka klubu zasłania dzień, widać tylko miesiąc i początek nazwy ośrodka.</p>
+                  <p class="hint">Jeśli wydarzenie trwa jeden dzień, wpisz tu tę samą datę co w polu Data.</p>
+                </div>
+                <div class="field last-day-field"><label for="event-1-end-date">Ostatni dzień (opcjonalnie)</label><input id="event-1-end-date" value="04.02.2027" aria-invalid="true" aria-describedby="event-1-end-date-wrong events-hint event-1-end-date-doubt"><p class="wrong" id="event-1-end-date-wrong">Ostatni dzień nie może być przed datą wydarzenia (12.02.2027). Wpisz późniejszy dzień albo zostaw to pole puste.</p></div>
+              </div>
+            </fieldset>
+            <button class="add" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Dodaj wydarzenie</button>
+          </section>
+
+          <section class="card under item-payments" aria-labelledby="payments-label">
+            <h2 class="label" id="payments-label">Płatności</h2>
+            <p class="none">Brak płatności.</p>
+            <button class="add" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Dodaj płatność</button>
+          </section>
+        </div>
+
+        <div class="side">
+          <section class="card facts" aria-labelledby="facts-label">
+            <h2 class="card-title" id="facts-label">Odczytane dane</h2>
+            <section>
+              <div class="field"><label for="people">Osoby</label><textarea id="people" rows="3" aria-describedby="people-hint">Ola Zielińska</textarea></div>
+              <p class="hint" id="people-hint">Każda osoba w osobnym wierszu.</p>
+            </section>
+            <section aria-labelledby="dates-label">
+              <h3 class="label" id="dates-label">Daty</h3>
+              <p class="none">Nie znaleziono dat.</p>
+            </section>
+            <section aria-labelledby="amounts-label">
+              <h3 class="label" id="amounts-label">Kwoty</h3>
+              <p class="none">Nie znaleziono kwot.</p>
+            </section>
+          </section>
+        </div>
+      </div>
+
+      <div class="card save">
+        <div class="save-text">
+          <p class="save-title">Wszystko się zgadza?</p>
+          <p>Kalendarz i płatności zmienią się razem z danymi. Oryginał zostaje bez zmian.</p>
+        </div>
+        <div class="save-actions">
+          <button class="button button-main" type="submit">Zapisz poprawki</button>
+          <a class="cancel" href="item-reasons.html">Anuluj</a>
+        </div>
+      </div>
+    </form>
+  </main>
+</div>
+</body>
+</html>
