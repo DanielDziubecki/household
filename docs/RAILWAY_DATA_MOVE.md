@@ -179,6 +179,8 @@ If you don't move the real data right away, [start the hosted app again](#start-
 
 ## Move the real data
 
+**Do not start a real move:** the old #63 rehearsal is withdrawn, and the [isolated restore rehearsal](RAILWAY_RESTORE.md) that replaces it is not available yet.
+
 Do this only after all three gates have passed:
 
 1. the [outsider and log checks](SIGN_IN_AND_RAILWAY.md#mandatory-gate-before-real-import) of #62;

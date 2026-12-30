@@ -21,8 +21,8 @@ public sealed class RailwayBootstrapTests : IDisposable
         case "$*" in
             --version) echo 'railway 5.71.0' ;;
             whoami | 'tcp-proxy delete '* | 'redeploy '*) ;;
-            'status --json') echo '{"name":"household","environments":[{"name":"production"}],"services":[]}' ;;
-            'config plan '*) echo 'stub plan output' ;;
+            'status --json') cat "$here/status.json" ;;
+            'config plan '*) echo 'stub plan output'; echo 'invented plan diagnostic' >&2 ;;
             'config apply '*)
                 echo 'stub apply stderr line' >&2
                 cat "$here/apply.out"
@@ -58,7 +58,7 @@ public sealed class RailwayBootstrapTests : IDisposable
     public void Dispose() => Directory.Delete(_stubs, recursive: true);
 
     [Fact]
-    public async Task FailedApplyPrintsEachDiagnosticMessageAndNothingElseFromTheJson()
+    public async Task FailedApplyHidesDiagnosticMessagesAndSubprocessOutput()
     {
         const string json = """
             {
@@ -76,10 +76,8 @@ public sealed class RailwayBootstrapTests : IDisposable
         var result = await RunBootstrapAsync(applyExit: 1, applyOutput: json);
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Equal(
-            [ApplyStderr, "The volume is too large for this plan.", "The region is not available.", ApplyError],
-            Lines(result.Stderr));
-        Assert.Equal(["Provisioning PostgreSQL and an app shell without a deploy source.", PlanOutput], Lines(result.Stdout));
+        Assert.Equal([ApplyError], Lines(result.Stderr));
+        AssertNotShown([ApplyStderr, PlanOutput, "invented plan diagnostic", "The volume is too large for this plan.", "The region is not available.", "invented-variable-value"], result);
         AssertStoppedAtApply();
     }
 
@@ -94,24 +92,29 @@ public sealed class RailwayBootstrapTests : IDisposable
         var result = await RunBootstrapAsync(applyExit: 1, applyOutput: applyOutput);
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Equal([ApplyStderr, ApplyError], Lines(result.Stderr));
+        Assert.Equal([ApplyError], Lines(result.Stderr));
         Assert.DoesNotContain("raw-marker", result.Stdout, StringComparison.Ordinal);
         AssertStoppedAtApply();
     }
 
-    [Fact]
-    public async Task SuccessfulAppliesShowThePlansHideTheJsonAndRedeployTheApp()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SetupAndLinkedRerunGivePrivateBackupGuidanceWithoutReplacingVariables(bool linked)
     {
-        var result = await RunBootstrapAsync(applyExit: 0, applyOutput: ApplySucceeded);
+        var result = await RunBootstrapAsync(applyExit: 0, applyOutput: ApplySucceeded, linked: linked);
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal(2, Lines(result.Stdout).Count(line => line == PlanOutput));
+        AssertNotShown([PlanOutput, "invented plan diagnostic", ApplyStderr, "invented-variable-value"], result);
+        Assert.Contains("private bucket", result.Stdout, StringComparison.Ordinal);
+        Assert.Contains("postgres-backup", result.Stdout, StringComparison.Ordinal);
+        Assert.DoesNotContain(Calls(), call => call.StartsWith("variable set ", StringComparison.Ordinal));
         Assert.DoesNotContain("applyResult", result.Stdout + result.Stderr, StringComparison.Ordinal);
         Assert.DoesNotContain("applied-marker", result.Stdout + result.Stderr, StringComparison.Ordinal);
         Assert.DoesNotContain("invented-variable-value", result.Stdout + result.Stderr, StringComparison.Ordinal);
 
         var applies = Calls().Where(call => call.StartsWith("config apply ", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(2, applies.Length);
+        Assert.Equal(linked ? 1 : 2, applies.Length);
         Assert.All(applies, apply =>
         {
             var arguments = apply.Split(' ');
@@ -121,7 +124,8 @@ public sealed class RailwayBootstrapTests : IDisposable
         });
         // The proxy check lists the proxies before and after it removes any.
         Assert.Equal(
-            ["config plan", "config apply", "tcp-proxy list", "tcp-proxy list", "config plan", "config apply", "tcp-proxy list", "tcp-proxy list", "redeploy --service"],
+            linked ? ["config plan", "config apply", "tcp-proxy list", "tcp-proxy list", "redeploy --service"]
+                : ["config plan", "config apply", "tcp-proxy list", "tcp-proxy list", "config plan", "config apply", "tcp-proxy list", "tcp-proxy list", "redeploy --service"],
             Calls().Select(call => string.Join(' ', call.Split(' ').Take(2)))
                 .Where(call => call.StartsWith("config ", StringComparison.Ordinal)
                     || call.StartsWith("tcp-proxy ", StringComparison.Ordinal)
@@ -266,7 +270,7 @@ public sealed class RailwayBootstrapTests : IDisposable
 
     private async Task<(int ExitCode, string Stdout, string Stderr)> RunBootstrapAsync(int applyExit, string applyOutput, string proxies = """{"proxies":[]}""",
         string? variables = null, string[]? input = null, string? arguments = null, bool keepVariables = false, string proofVariables = "",
-        string pushVariables = "\"Push__PublicKey\":null,\"Push__PrivateKey\":null")
+        string pushVariables = "\"Push__PublicKey\":null,\"Push__PrivateKey\":null", bool linked = false)
     {
         AddCommand("railway", RailwayStub);
         AddCommand("node", NodeStub);
@@ -275,6 +279,9 @@ public sealed class RailwayBootstrapTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(_stubs, "apply.exit"), $"{applyExit}", Ct);
         await File.WriteAllTextAsync(Path.Combine(_stubs, "apply.out"), applyOutput, Ct);
         await File.WriteAllTextAsync(Path.Combine(_stubs, "proxies.json"), proxies, Ct);
+        var services = linked ? """[{"name":"app"},{"name":"postgres"},{"name":"postgres-backup"}]""" : "[]";
+        await File.WriteAllTextAsync(Path.Combine(_stubs, "status.json"),
+            $$"""{"name":"household","environments":[{"name":"production"}],"services":{{services}}}""", Ct);
         if (!keepVariables)
         {
             await File.WriteAllTextAsync(
