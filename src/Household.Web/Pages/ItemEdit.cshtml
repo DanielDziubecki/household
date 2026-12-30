@@ -105,7 +105,7 @@
           <section class="card under item-events" aria-labelledby="events-label" data-draft="event">
             <h2 class="label" id="events-label">Wydarzenia</h2>
             <p class="none" hidden="@(Model.Events.Count > 0)">Brak wydarzeń.</p>
-            <p class="hint" id="events-hint" hidden="@(!Model.Events.Any(row => !row.Removed))">Datę wpisz jak 19.01.2027, a godzinę jak 10:30. Godzina może zostać pusta.</p>
+            <p class="hint" id="events-hint" hidden="@(!Model.Events.Any(row => !row.Removed))">Daty wpisz jak 19.01.2027, a godzinę jak 10:30. Godzina i ostatni dzień mogą zostać puste.</p>
             @foreach (var (index, row) in Model.Events.Index())
             {
                 <partial name="_EditRow" model='(Model, "event", row.Key, index + 1, row.Removed, row.Existing, (Payment?)null)' />
