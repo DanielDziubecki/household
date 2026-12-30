@@ -24,23 +24,23 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 for command in railway node npm git; do
     command -v "$command" >/dev/null || die "Missing command: $command"
 done
-node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 22 ? 1 : 0)' || die 'Use Node 22 or newer.'
+node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 22 ? 1 : 0)' >/dev/null 2>&1 || die 'Use Node 22 or newer.'
 # Older CLIs can't deploy one chosen commit, which is the last step below.
 version=$(railway --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1) || die 'Could not read the Railway CLI version.'
 node -e '
     const [major, minor] = process.argv[1].split(".").map(Number);
     process.exit(major > 5 || (major === 5 && minor >= 71) ? 0 : 1);
-' "$version" || die 'Use Railway CLI 5.71.0 or newer.'
-commit=$(git rev-parse --verify 'origin/main^{commit}') || die 'Fetch main before setting up Railway.'
+' "$version" >/dev/null 2>&1 || die 'Use Railway CLI 5.71.0 or newer.'
+commit=$(git rev-parse --verify 'origin/main^{commit}' 2>/dev/null) || die 'Fetch main before setting up Railway.'
 railway whoami >/dev/null 2>&1 || die 'Log in with railway login before running bootstrap.'
-npm ci --prefix .railway --ignore-scripts --no-audit --no-fund --loglevel=error || die 'Could not install the pinned Railway SDK.'
+npm ci --prefix .railway --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null 2>&1 || die 'Could not install the pinned Railway SDK.'
 
 if ! status=$(railway status --json 2>/dev/null); then
     case $(railway status --json 2>&1 || true) in
         *'No linked project'*|*'no linked project'*)
             [[ $create == yes ]] || die 'Link the existing household project, or use --create for a new project.'
-            # Its output stays visible: it may ask for the workspace, and the project holds no variables yet.
-            railway init --name "$project" || die 'Project creation failed; check Railway before retrying or link the project manually.'
+            railway init --name "$project" </dev/null >/dev/null 2>&1 ||
+                die 'Project creation failed; choose the workspace in Railway and link the project manually.'
             status=$(railway status --json 2>/dev/null) || die 'Could not read the new project link.'
             ;;
         *) die 'Could not check the Railway project link; no project was created.' ;;
@@ -57,25 +57,15 @@ app_exists=$(node -e '
 unset status
 
 railway_app=(--service "$service" --environment "$environment")
-# Railway redacts variable values in its plan, so the plan stays visible.
+# Even diagnostic messages can contain values. Report only fixed setup information.
 plan_config() {
-    HOUSEHOLD_RAILWAY_PROVISION_ONLY=$1 railway config plan --environment "$environment" ||
+    HOUSEHOLD_RAILWAY_PROVISION_ONLY=$1 railway config plan --environment "$environment" >/dev/null 2>&1 ||
         die 'Railway could not plan the household infrastructure.'
 }
 apply_config() {
-    local output
     # Without --confirm-destructive, --yes cannot remove a resource or a variable.
-    if ! output=$(HOUSEHOLD_RAILWAY_PROVISION_ONLY=$1 railway config apply --environment "$environment" --yes --json); then
-        # The JSON may hold variable values, so print only Railway's reasons from it. The CLI's own stderr stays visible.
-        node -e '
-            const { applyResult } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-            for (const diagnostic of applyResult.diagnostics) {
-                const message = diagnostic?.message;
-                if (typeof message === "string" && message.trim()) console.log(message);
-            }
-        ' <<< "$output" >&2 2>/dev/null || true
+    HOUSEHOLD_RAILWAY_PROVISION_ONLY=$1 railway config apply --environment "$environment" --yes --json >/dev/null 2>&1 ||
         die 'Railway could not apply the household infrastructure.'
-    fi
 }
 
 postgres_proxies() {
@@ -91,7 +81,7 @@ close_postgres() {
     ids=$(postgres_proxies) || die 'Could not check that PostgreSQL has no public proxy.'
     for id in $ids; do
         say 'Removing the public proxy from PostgreSQL.'
-        railway tcp-proxy delete "$id" --service postgres --environment "$environment" --yes >/dev/null ||
+        railway tcp-proxy delete "$id" --service postgres --environment "$environment" --yes >/dev/null 2>&1 ||
             die 'Could not remove the public proxy from PostgreSQL; remove it in Railway.'
     done
     ids=$(postgres_proxies) || die 'Could not check that PostgreSQL has no public proxy.'
@@ -118,7 +108,7 @@ public_domain() {
 
 domain=$(public_domain) || die 'Could not verify the app’s Railway domain.'
 if [[ -z $domain ]]; then
-    railway domain "${railway_app[@]}" --port 8080 >/dev/null || die 'Could not generate the app domain.'
+    railway domain "${railway_app[@]}" --port 8080 >/dev/null 2>&1 || die 'Could not generate the app domain.'
     domain=$(public_domain) || die 'Could not verify the generated app domain.'
     [[ -n $domain ]] || die 'No app domain is available yet; run bootstrap again once it appears.'
 fi
@@ -205,7 +195,7 @@ if [[ $gmail_proof == yes ]]; then
     done
     # Only when missing: a new key would make the saved grant unreadable.
     if is_missing GmailProof__EncryptionKey; then
-        generated=$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))') ||
+        generated=$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))' 2>/dev/null) ||
             die 'Could not generate the encryption key.'
         save_variable GmailProof__EncryptionKey "$generated"
         unset generated
@@ -214,10 +204,11 @@ if [[ $gmail_proof == yes ]]; then
 fi
 
 plan_config 0
-say 'The app will be connected to the repository and deployed from origin/main.'
+say 'Planned setup: app from origin/main, existing PostgreSQL volume retained, and postgres-backup with a private bucket and daily UTC cron.'
+say 'After applying, link the private bucket to postgres-backup using Railway variable references; see docs/SIGN_IN_AND_RAILWAY.md.'
 read -r -p 'Continue? [y/N] ' answer
 [[ $answer == y || $answer == Y ]] || die 'No deployment requested.'
 apply_config 0
 close_postgres
-railway redeploy "${railway_app[@]}" --commit "$commit" --yes >/dev/null || die 'Could not request the app deployment; check its status in Railway.'
+railway redeploy "${railway_app[@]}" --commit "$commit" --yes >/dev/null 2>&1 || die 'Could not request the app deployment; check its status in Railway.'
 say 'Check the deployment, switch off GitHub automatic deploys on app, and create the production project token for the factory.'
