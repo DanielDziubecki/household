@@ -83,8 +83,9 @@
               <ul>
                 @foreach (var entry in Model.Events)
                 {
-                    <li class="row" id="event-@entry.Id" data-source="@Model.SourceLink">
-                      <p class="@(entry.Date.HasValue ? "day" : "day unknown")">@(entry.Date is { } day ? Model.Day(day) : "Nie ustalono")</p>
+                    var isRange = entry.Date is { } first && EventDateRange.IsRange(first, entry.EndDate);
+                    <li class="@(isRange ? "row row-range" : "row")" id="event-@entry.Id" data-source="@Model.SourceLink">
+                      <p class="@(entry.Date.HasValue ? "day" : "day unknown")">@(entry.Date is { } day ? isRange ? EventDateRange.Label(day, entry.EndDate) : Model.Day(day) : "Nie ustalono")</p>
                       <div>
                         @if (entry.Date is null)
                         {
@@ -93,7 +94,7 @@
                         <h3>@entry.Title</h3>
                         @if (entry.Date is { } date)
                         {
-                            <p class="time"><time datetime="@ItemModel.DateTimeAttribute(date, entry.Time)">@ItemModel.Weekday(date), @(entry.Time is { } time ? ItemModel.TimeLabel(time) : "bez podanej godziny")</time></p>
+                            <p class="time">@(isRange ? "Początek: " : null)<time datetime="@ItemModel.DateTimeAttribute(date, entry.Time)">@ItemModel.Weekday(date), @(entry.Time is { } time ? ItemModel.TimeLabel(time) : "bez podanej godziny")</time></p>
                         }
                         @if (entry.DateReason is { } reason)
                         {

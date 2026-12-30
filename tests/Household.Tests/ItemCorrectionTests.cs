@@ -161,6 +161,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
             ["event-2-name"] = "Odbiór roweru",
             ["event-2-date"] = "18.01.2026",
             ["event-2-time"] = "",
+            ["event-2-end-date"] = "",
             ["payment-1-name"] = "Zaliczka",
             ["payment-2-remove"] = oldPayments[1],
             ["payment-3-id"] = "",
@@ -233,14 +234,17 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
             ["event-1-name"] = "Odbiór kluczy",
             ["event-1-date"] = "15.01.2026",
             ["event-1-time"] = "09:30",
+            ["event-1-end-date"] = "",
             ["event-2-id"] = "",
             ["event-2-name"] = "Odbiór tablic",
             ["event-2-date"] = "27.01.2026",
             ["event-2-time"] = "",
+            ["event-2-end-date"] = "",
             ["event-3-id"] = "",
             ["event-3-name"] = "Przegląd nadwozia",
             ["event-3-date"] = "",
             ["event-3-time"] = "",
+            ["event-3-end-date"] = "",
             ["payment-1-id"] = "",
             ["payment-1-name"] = "Opłata warsztatu",
             ["payment-1-date"] = "22.01.2026",
@@ -581,7 +585,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
             case "unknown": changes["event-1-id"] = Guid.NewGuid().ToString("D"); break;
             case "repeat": repeat = [new("event-1-id", id)]; break;
             case "retain-and-remove": changes["event-2-remove"] = id; break;
-            case "omitted": omit = ["event-1-id", "event-1-name", "event-1-date", "event-1-time"]; break;
+            case "omitted": omit = ["event-1-id", "event-1-name", "event-1-date", "event-1-time", "event-1-end-date"]; break;
         }
 
         using var response = await HomeClient.PostCorrectionAsync(client, editPath, edit, changes, ct, omit, repeat);
@@ -615,6 +619,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
             ["event-2-name"] = "Nowe oględziny",
             ["event-2-date"] = "",
             ["event-2-time"] = "",
+            ["event-2-end-date"] = "",
             ["payment-3-id"] = "",
             ["payment-3-name"] = "Nowa opłata",
             ["payment-3-date"] = "18.01.2026",
@@ -757,6 +762,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
             ["event-1-name"] = "Przegląd zdjęć",
             ["event-1-date"] = "19.01.2026",
             ["event-1-time"] = "",
+            ["event-1-end-date"] = "",
         }, ct);
         AssertContains(WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct)), "Nie zapisano poprawek", "tylko dla zdjęć bez wydarzeń i płatności");
         Assert.Equal(WithoutRequestToken(detail), WithoutRequestToken(await ReadPageAsync(client, path, ct)));
@@ -793,6 +799,169 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         Assert.DoesNotContain("Rozmazana data przeglądu.", detail, StringComparison.Ordinal);
         Assert.Equal(anotherReason, detail.Contains("Część danych jest niepewna", StringComparison.Ordinal));
         Assert.Equal(anotherReason, detail.Contains("Nie widać drugiej raty.", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ANewEventWithALastDayIsOneRowWithBothDatesAndPrefillsBothDays(bool hasFacts)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Policy);
+        using var app = CreateHost(hasFacts ? provider : null);
+        using var client = app.CreateClient();
+        var path = hasFacts
+            ? await AddNoteAsync(client, ct)
+            : $"/items/{HomeClient.SourceId(await HomeClient.UploadAsync(client, await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct), "obóz.png", ct)):D}";
+        var saved = RowIds(await ReadPageAsync(client, path, ct), "event");
+
+        await SaveAsync(client, path, new()
+        {
+            ["event-2-id"] = "",
+            ["event-2-name"] = "Zimowisko",
+            ["event-2-date"] = "30.12.2026",
+            ["event-2-time"] = "07:45",
+            ["event-2-end-date"] = "02.01.2027",
+        }, ct);
+
+        var detail = await ReadPageAsync(client, path, ct);
+        var id = Assert.Single(RowIds(detail, "event").Except(saved));
+        AssertContains(Row(detail, "event", id), "Zimowisko", "30 grudnia 2026 – 2 stycznia 2027", "Początek:", "2026-12-30T07:45", "środa, 07:45");
+        var edit = await ReadPageAsync(client, path + "/edit", ct);
+        var slot = hasFacts ? "event-2" : "event-1";
+        AssertContains(edit, $"name=\"{slot}-date\" value=\"30.12.2026\"", $"name=\"{slot}-end-date\" value=\"02.01.2027\"");
+    }
+
+    [Fact]
+    public async Task AddingChangingAndClearingOnlyTheLastDayKeepsTheSameEvent()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Policy);
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+        var path = await AddNoteAsync(client, ct);
+        var before = await ReadPageAsync(client, path, ct);
+        var id = Assert.Single(RowIds(before, "event"));
+
+        foreach (var (typed, range) in new[] { ("18.01.2026", "16–18 stycznia 2026"), ("03.02.2026", "16 stycznia – 3 lutego 2026") })
+        {
+            await SaveAsync(client, path, new() { ["event-1-end-date"] = typed }, ct);
+
+            var detail = await ReadPageAsync(client, path, ct);
+            Assert.Equal(id, Assert.Single(RowIds(detail, "event")));
+            AssertContains(Row(detail, "event", id), range, "<h3>Oględziny</h3>", "2026-01-16T10:30");
+            AssertContains(await ReadPageAsync(client, path + "/edit", ct), $"name=\"event-1-end-date\" value=\"{typed}\"");
+        }
+
+        await SaveAsync(client, path, new() { ["event-1-end-date"] = "" }, ct);
+
+        Assert.Equal(Row(before, "event", id), Row(await ReadPageAsync(client, path, ct), "event", id));
+        AssertContains(await ReadPageAsync(client, path + "/edit", ct), "name=\"event-1-end-date\" value=\"\"");
+    }
+
+    [Fact]
+    public async Task ALastDayEqualToTheFirstDayIsKeptInTheFormButShownAsOneDay()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Policy);
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+        var path = await AddNoteAsync(client, ct);
+        var before = await ReadPageAsync(client, path, ct);
+        var id = Assert.Single(RowIds(before, "event"));
+
+        await SaveAsync(client, path, new() { ["event-1-end-date"] = "16.01.2026" }, ct);
+
+        Assert.Equal(Row(before, "event", id), Row(await ReadPageAsync(client, path, ct), "event", id));
+        AssertContains(await ReadPageAsync(client, path + "/edit", ct), "name=\"event-1-end-date\" value=\"16.01.2026\"");
+    }
+
+    [Theory]
+    [InlineData("event-1", "16.01.2026", "31.06.2026", "Data „31.06.2026” nie istnieje.")]
+    [InlineData("event-1", "16.01.2026", "15.01.2026", "Ostatni dzień nie może być przed datą wydarzenia (16.01.2026).")]
+    [InlineData("event-1", "", "18.01.2026", "Wpisz datę wydarzenia albo usuń ostatni dzień.")]
+    [InlineData("event-2", "16.01.2026", "31.06.2026", "Data „31.06.2026” nie istnieje.")]
+    [InlineData("event-2", "16.01.2026", "15.01.2026", "Ostatni dzień nie może być przed datą wydarzenia (16.01.2026).")]
+    [InlineData("event-2", "", "18.01.2026", "Wpisz datę wydarzenia albo usuń ostatni dzień.")]
+    public async Task AWrongLastDayIsExplainedAtItsFieldAndNothingIsSaved(string slot, string date, string lastDay, string error)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Policy);
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+        var path = await AddNoteAsync(client, ct);
+        await SaveAsync(client, path, new() { ["event-1-end-date"] = "17.01.2026" }, ct);
+        var before = await ReadPageAsync(client, path, ct);
+        var editPath = path + "/edit";
+        var edit = await client.GetStringAsync(new Uri(editPath, UriKind.Relative), ct);
+        var changes = new Dictionary<string, string>
+        {
+            [slot + "-name"] = "Zimowisko",
+            [slot + "-date"] = date,
+            [slot + "-time"] = "",
+            [slot + "-end-date"] = lastDay,
+            ["title"] = "Nie zapisuj tytułu",
+        };
+        if (slot == "event-2")
+        {
+            changes["event-2-id"] = "";
+        }
+
+        using var response = await HomeClient.PostCorrectionAsync(client, editPath, edit, changes, ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var returned = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct));
+        AssertContains(returned, "Nie zapisano poprawek", $"<a href=\"#{slot}-end-date\">Wydarzenie {slot[^1]}: ostatni dzień</a>",
+            $"id=\"{slot}-end-date-wrong\">{error}", $"name=\"{slot}-date\" value=\"{date}\"", $"name=\"{slot}-end-date\" value=\"{lastDay}\"",
+            "Zimowisko", "Nie zapisuj tytułu");
+        Assert.Equal(WithoutRequestToken(before), WithoutRequestToken(await ReadPageAsync(client, path, ct)));
+    }
+
+    [Theory]
+    [InlineData("event-1", false)]
+    [InlineData("event-1", true)]
+    [InlineData("event-2", false)]
+    [InlineData("event-2", true)]
+    public async Task AMissingOrRepeatedLastDayFieldRefusesTheWholeCorrection(string slot, bool repeated)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Policy);
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+        var path = await AddNoteAsync(client, ct);
+        var before = await ReadPageAsync(client, path, ct);
+        var editPath = path + "/edit";
+        var edit = await client.GetStringAsync(new Uri(editPath, UriKind.Relative), ct);
+        var field = slot + "-end-date";
+
+        using var response = await HomeClient.PostCorrectionAsync(client, editPath, edit, new()
+        {
+            ["event-2-id"] = "",
+            ["event-2-name"] = "Zimowisko",
+            ["event-2-date"] = "18.01.2026",
+            ["event-2-time"] = "",
+            ["event-2-end-date"] = "",
+            ["title"] = "Nie zapisuj tytułu",
+        }, ct, repeated ? null : [field], repeated ? [new(field, "19.01.2026")] : null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        AssertContains(WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct)), "Formularz zawiera wpis z innej pozycji.");
+        Assert.Equal(WithoutRequestToken(before), WithoutRequestToken(await ReadPageAsync(client, path, ct)));
+    }
+
+    [Fact]
+    public async Task ARemovedEventIsDeletedWithoutCheckingItsLastDay()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var provider = new InventedProvider(Policy);
+        using var app = CreateHost(provider);
+        using var client = app.CreateClient();
+        var path = await AddNoteAsync(client, ct);
+        var id = Assert.Single(RowIds(await ReadPageAsync(client, path, ct), "event"));
+
+        await SaveAsync(client, path, new() { ["event-1-remove"] = id, ["event-1-end-date"] = "31.06.2026" }, ct, ["event-1-id"]);
+
+        Assert.Empty(RowIds(await ReadPageAsync(client, path, ct), "event"));
     }
 
     private static string WithoutRequestToken(string html) => Regex.Replace(html, "name=\"__RequestVerificationToken\"[^>]*", "", RegexOptions.None, TimeSpan.FromSeconds(1));
