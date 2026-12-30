@@ -92,11 +92,19 @@ public sealed partial class LinkNoteWorker(LinkNoteJobs jobs, IServiceScopeFacto
                 LogPageFailed(logger, failure);
             }
             // Kept before the model is asked, so a failed extraction doesn't lose the page.
-            if (!await sources.SavePageAsync(job, readText, failure, finalAddress, cancellationToken))
+            if (await sources.SavePageAsync(job, readText, failure, finalAddress, cancellationToken))
             {
-                return;
+                pageText = readText;
             }
-            pageText = readText;
+            else
+            {
+                if (await sources.FindUnfinishedLinkNoteAsync(job, cancellationToken) is not
+                    { Status: SourceStatus.Pending, PageOutcome: PageOutcome.Read or PageOutcome.Failed } saved)
+                {
+                    return;
+                }
+                pageText = saved.PageText;
+            }
         }
 
         var text = ExtractionText(prose, pageText);

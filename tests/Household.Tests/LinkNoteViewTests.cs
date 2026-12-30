@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Household.Web.Data;
 using Household.Web.Extraction;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Household.Tests.PublicPageFetcherTests;
@@ -165,8 +166,12 @@ public sealed class LinkNoteViewTests : IAsyncLifetime
     [InlineData(true)]
     public async Task RestartFinishesAnUnfinishedNoteWithoutRefetchingASavedPageOrDuplicatingFacts(bool pageSaved)
     {
+        const string prose = "Proszę zapisać";
+        const string note = prose + " " + Address;
+        var firstFortyThousand = "Zachowany plan festynu ".PadRight(40_000, 'a');
+        var pageText = firstFortyThousand + " zapisany koniec";
         var gate = new BrowserReviewHost.ReadingGate();
-        await using var page = new PageServer((_, _) => Html("<p>Zachowany plan festynu</p>"));
+        await using var page = new PageServer((_, _) => Html($"<p>{pageText}</p>"));
         var network = LocalNetwork(page);
         if (!pageSaved)
         {
@@ -180,25 +185,32 @@ public sealed class LinkNoteViewTests : IAsyncLifetime
             };
         }
         string item;
-        await using (var first = LinkHost(page, new Reading(gate: pageSaved ? gate : null), network: network))
+        var intake = new DateTimeOffset(2027, 5, 1, 23, 30, 0, TimeSpan.Zero);
+        await using (var first = LinkHost(page, new Reading(gate: pageSaved ? gate : null), network: network, clock: new FixedClock(intake)))
         {
             using var client = first.CreateClient();
-            (item, _) = await SubmitAsync(client, "Proszę zapisać " + Address, enhanced: true);
+            (item, _) = await SubmitAsync(client, note, enhanced: true);
             await gate.Started.Task.WaitAsync(Limit, Ct);
             if (pageSaved)
             {
                 await AssertPendingAsync(client, item);
-                Assert.Contains("Zachowany plan festynu", await ReadAsync(client, Notes(item)), StringComparison.Ordinal);
+                var saved = WebUtility.HtmlDecode(await ReadAsync(client, Notes(item)));
+                Assert.Contains(note, saved, StringComparison.Ordinal);
+                Assert.Contains(pageText, saved, StringComparison.Ordinal);
             }
         }
         Assert.Equal(pageSaved ? 1 : 0, page.Accepted);
 
-        await using (var restarted = LinkHost(page, new Reading()))
+        var resumedReading = new Reading();
+        await using (var restarted = LinkHost(page, resumedReading, clock: new FixedClock(intake.AddDays(7))))
         {
             using var client = restarted.CreateClient();
             var finished = await WaitForAsync(client, item, ReadTitle);
             Assert.Single(Regex.Matches(finished, "<h3>Próbne wydarzenie</h3>", RegexOptions.None, TimeSpan.FromSeconds(1)));
-            Assert.Contains("Zachowany plan festynu", await ReadAsync(client, Notes(item)), StringComparison.Ordinal);
+            Assert.Equal(($"{prose}\n\n{firstFortyThousand}", new DateOnly(2027, 5, 2), true), await resumedReading.Input.Task.WaitAsync(Limit, Ct));
+            var saved = WebUtility.HtmlDecode(await ReadAsync(client, Notes(item)));
+            Assert.Contains(note, saved, StringComparison.Ordinal);
+            Assert.Contains(pageText, saved, StringComparison.Ordinal);
             Assert.Equal(1, page.Accepted);
         }
         // A further launch must skip completed work as it drains the queue for a later note.
@@ -209,6 +221,229 @@ public sealed class LinkNoteViewTests : IAsyncLifetime
         Assert.Equal(2, page.Accepted);
         var original = WebUtility.HtmlDecode(await ReadAsync(later, item));
         Assert.Single(Regex.Matches(original, "<h3>Próbne wydarzenie</h3>", RegexOptions.None, TimeSpan.FromSeconds(1)));
+    }
+
+    [Theory]
+    [InlineData(false, "facts")]
+    [InlineData(true, "facts")]
+    [InlineData(false, "empty")]
+    [InlineData(false, "throw")]
+    public async Task CompetingReadingsUseTheWinningPageAndKeepOnlyTheFirstFinalResult(bool failedPage, string lateResult)
+    {
+        const string prose = "Festyn przy szkole";
+        const string note = prose + " " + Address;
+        const string final = "http://festyn.example/zapisany-plan";
+        const string pageText = "Wybrany plan festynu";
+        var firstFetch = new BrowserReviewHost.ReadingGate();
+        var secondFetch = new BrowserReviewHost.ReadingGate();
+        var firstReading = new BrowserReviewHost.ReadingGate();
+        var secondReading = new BrowserReviewHost.ReadingGate();
+        var firstResult = FestivalResult("A", SourceStatus.Succeeded, new DateOnly(2027, 5, 1), 18m);
+        var secondResult = FestivalResult("B", SourceStatus.Uncertain, new DateOnly(2027, 5, 2), 25m);
+        var first = new Reading(gate: firstReading, result: () => firstResult);
+        var second = new Reading(gate: secondReading, result: () => lateResult switch
+        {
+            "empty" => new(SourceStatus.InvalidOutput),
+            "throw" => throw new InvalidOperationException("Invented late model failure"),
+            _ => secondResult,
+        });
+        await using var winnerPage = new PageServer(async (request, stream, token) =>
+        {
+            await firstFetch.HoldAsync(token);
+            var response = failedPage ? Html("", 404) : request.StartsWith("GET /a ", StringComparison.Ordinal)
+                ? Reply(302, [], $"Location: {final}\r\n") : Html($"<p>{pageText}</p>");
+            await stream.WriteAsync(response, token);
+        });
+        await using var loserPage = new PageServer(async (_, stream, token) =>
+        {
+            await secondFetch.HoldAsync(token);
+            await stream.WriteAsync(Html("<p>Inny plan festynu</p>"), token);
+        });
+        await using var winner = LinkHost(winnerPage, first);
+        await using var loser = LinkHost(loserPage, second);
+        using var client = winner.CreateClient();
+        await DrainQueueAsync(winner);
+        await DrainQueueAsync(loser);
+
+        var (item, _) = await SubmitAsync(client, note, enhanced: true);
+        var id = Guid.Parse(item.Split('/')[^1]);
+        await using var scope = winner.Services.CreateAsyncScope();
+        await using var database = IntakeHost.OpenDatabaseAsInventedAccount(scope.ServiceProvider);
+        var original = await ReadSourceAsync(database, id);
+        loser.Services.GetRequiredService<LinkNoteJobs>().Add(new(id, original.OwnerKey));
+        await firstFetch.Started.Task.WaitAsync(Limit, Ct);
+        await secondFetch.Started.Task.WaitAsync(Limit, Ct);
+
+        firstFetch.Release.SetResult();
+        await firstReading.Started.Task.WaitAsync(Limit, Ct);
+        secondFetch.Release.SetResult();
+        var expected = failedPage ? prose : $"{prose}\n\n{pageText}";
+        var firstInput = await first.Input.Task.WaitAsync(Limit, Ct);
+        var secondInput = await second.Input.Task.WaitAsync(Limit, Ct);
+        Assert.Equal((expected, !failedPage), (firstInput.Text, firstInput.FromPage));
+        Assert.Equal((expected, !failedPage), (secondInput.Text, secondInput.FromPage));
+        var stored = await ReadSourceAsync(database, id);
+        Assert.Equal(SourceStatus.Pending, stored.Status);
+        Assert.Equal(note, stored.Note);
+        Assert.Equal(failedPage ? PageOutcome.Failed : PageOutcome.Read, stored.PageOutcome);
+        Assert.Equal(failedPage ? Address : final, stored.LinkAddress);
+        Assert.Equal(failedPage ? null : pageText, stored.PageText);
+        Assert.Equal(failedPage ? nameof(PageFetchFailure.HttpError) : null, stored.PageFailure);
+        Assert.Equal(failedPage ? 1 : 2, winnerPage.Accepted);
+        Assert.Equal(1, loserPage.Accepted);
+
+        // Losing the page save does not prevent this worker from committing the reading first.
+        var loserFinishesFirst = !failedPage && lateResult == "facts";
+        var (early, late, expectedResult) = loserFinishesFirst
+            ? ((Host: loser, Gate: secondReading), (Host: winner, Gate: firstReading), secondResult)
+            : ((Host: winner, Gate: firstReading), (Host: loser, Gate: secondReading), firstResult);
+        early.Gate.Release.SetResult();
+        await DrainQueueAsync(early.Host);
+        Assert.Equal(expectedResult.Status, (await ReadSourceAsync(database, id)).Status);
+        await AssertFactsAsync(database, id, expectedResult);
+
+        // The late empty result has no rows to insert, so a duplicate-key error cannot hide a status overwrite.
+        late.Gate.Release.SetResult();
+        await DrainQueueAsync(late.Host);
+        var finished = await ReadSourceAsync(database, id);
+        Assert.Equal(expectedResult.Status, finished.Status);
+        await AssertFactsAsync(database, id, expectedResult);
+        Assert.Equal((stored.Note, stored.PageOutcome, stored.PageText, stored.PageFailure, stored.LinkAddress),
+            (finished.Note, finished.PageOutcome, finished.PageText, finished.PageFailure, finished.LinkAddress));
+        Assert.Equal(failedPage ? 1 : 2, winnerPage.Accepted);
+        Assert.Equal(1, loserPage.Accepted);
+    }
+
+    private static ExtractionResult FestivalResult(string name, SourceStatus status, DateOnly date, decimal amount) => new(status,
+        new ExtractedItem("Szkoła i przedszkole", null, $"Festyn {name}", $"Plan {name}", [$"Ola {name}"], [], [],
+            [new($"Wydarzenie {name}", date, new TimeOnly(15, 0), null, date.AddDays(1))],
+            [new($"Opłata {name}", date, null, amount, "PLN", null)]));
+
+    private static async Task AssertFactsAsync(HouseholdDbContext database, Guid id, ExtractionResult result)
+    {
+        var expected = Assert.IsType<ExtractedItem>(result.Item);
+        var item = Assert.Single(await database.Items.AsNoTracking().Where(row => row.SourceId == id).ToListAsync(Ct));
+        Assert.Equal((expected.TypeName, expected.TypeRejection, expected.Title, expected.Summary),
+            (item.TypeName, item.TypeRejection, item.Title, item.Summary));
+        var other = item.ReadOtherFacts();
+        Assert.Equal(expected.People, other.People);
+        Assert.Equal(expected.Dates, other.Dates);
+        Assert.Equal(expected.Amounts, other.Amounts);
+        Assert.Equal(expected.PeopleReasons, other.PeopleReasons);
+        var calendar = Assert.Single(await database.Events.AsNoTracking().Where(row => row.SourceId == id).ToListAsync(Ct));
+        Assert.Equal(Assert.Single(expected.Events), new ExtractedEvent(calendar.Title, calendar.Date, calendar.Time, calendar.DateReason, calendar.EndDate));
+        var payment = Assert.Single(await database.Payments.AsNoTracking().Where(row => row.SourceId == id).ToListAsync(Ct));
+        Assert.Equal(Assert.Single(expected.Payments), new ExtractedPayment(payment.Title, payment.Date, payment.DateReason, payment.Amount, payment.Currency, payment.AmountReason));
+        Assert.False(payment.IsPaid);
+    }
+
+    private static Task<StoredSource> ReadSourceAsync(HouseholdDbContext database, Guid id) =>
+        database.Sources.AsNoTracking().SingleAsync(source => source.Id == id, Ct);
+
+    // A later bare link with a saved failure goes through this worker's queue without using the page or model.
+    private static async Task DrainQueueAsync(IntakeHost host)
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        await using var database = IntakeHost.OpenDatabaseAsInventedAccount(scope.ServiceProvider);
+        var barrier = await SaveBareLinkWithPageFailureAsync(database);
+        host.Services.GetRequiredService<LinkNoteJobs>().Add(new(barrier.Id, barrier.OwnerKey));
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        limit.CancelAfter(Limit);
+        while ((await ReadSourceAsync(database, barrier.Id)).Status != SourceStatus.InvalidOutput)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20), limit.Token);
+        }
+    }
+
+    private static async Task<StoredSource> SaveBareLinkWithPageFailureAsync(HouseholdDbContext database, PageFetchFailure reason = PageFetchFailure.HttpError)
+    {
+        var note = new StoredSource
+        {
+            Id = Guid.NewGuid(),
+            Note = Address,
+            LinkAddress = Address,
+            PageOutcome = PageOutcome.Failed,
+            PageFailure = reason.ToString(),
+            IntakeAt = DateTimeOffset.UtcNow,
+        };
+        database.Sources.Add(note);
+        await database.SaveChangesAsync(Ct);
+        return note;
+    }
+
+    [Fact]
+    public async Task ARequeuedFailedBareLinkFinishesWithoutFetchingOrExtractingAndReplayDoesNothing()
+    {
+        var reading = new Reading();
+        await using var page = new PageServer((_, _) => Html("<p>Nowy plan festynu</p>"));
+        await using var host = LinkHost(page, reading);
+        using var client = host.CreateClient();
+        await DrainQueueAsync(host);
+        await using var scope = host.Services.CreateAsyncScope();
+        await using var database = IntakeHost.OpenDatabaseAsInventedAccount(scope.ServiceProvider);
+        var saved = await SaveBareLinkWithPageFailureAsync(database, PageFetchFailure.TimedOut);
+        var item = $"/items/{saved.Id}";
+        Assert.Contains(Pending, WebUtility.HtmlDecode(await ReadAsync(client, item)), StringComparison.Ordinal);
+        var jobs = host.Services.GetRequiredService<LinkNoteJobs>();
+        var job = new LinkNoteJob(saved.Id, saved.OwnerKey);
+
+        for (var run = 0; run < 2; run++)
+        {
+            jobs.Add(job);
+            await DrainQueueAsync(host);
+            var detail = WebUtility.HtmlDecode(await ReadAsync(client, item));
+            Assert.Contains(Failure, detail, StringComparison.Ordinal);
+            Assert.DoesNotContain(Pending, detail, StringComparison.Ordinal);
+            var finished = await ReadSourceAsync(database, saved.Id);
+            Assert.Equal(SourceStatus.InvalidOutput, finished.Status);
+            Assert.Equal((Address, Address, PageOutcome.Failed, nameof(PageFetchFailure.TimedOut), (string?)null),
+                (finished.Note, finished.LinkAddress, finished.PageOutcome, finished.PageFailure, finished.PageText));
+            Assert.Equal(0, page.Accepted);
+            Assert.False(reading.Input.Task.IsCompleted);
+            await AssertNoFactsAsync(database, saved.Id);
+        }
+    }
+
+    [Fact]
+    public async Task AQueuedJobCannotReadOrChangeASharedLinkForADifferentOwner()
+    {
+        var reading = new Reading();
+        await using var page = new PageServer((_, _) => Html("<p>Prywatny plan festynu</p>"));
+        await using var host = LinkHost(page, reading);
+        await DrainQueueAsync(host);
+        await using var scope = host.Services.CreateAsyncScope();
+        await using var database = IntakeHost.OpenDatabaseAsInventedAccount(scope.ServiceProvider);
+        var saved = new StoredSource
+        {
+            Id = Guid.NewGuid(),
+            Note = "Festyn przy szkole " + Address,
+            LinkAddress = Address,
+            PageOutcome = PageOutcome.Pending,
+            IntakeAt = DateTimeOffset.UtcNow,
+            IsShared = true,
+            OwnerKey = "fixture-source-owner",
+        };
+        database.Sources.Add(saved);
+        await database.SaveChangesAsync(Ct);
+
+        host.Services.GetRequiredService<LinkNoteJobs>().Add(new(saved.Id, "fixture-other-owner"));
+        await DrainQueueAsync(host);
+
+        var pending = await ReadSourceAsync(database, saved.Id);
+        Assert.Equal((saved.Note, saved.LinkAddress, saved.OwnerKey, true, PageOutcome.Pending, SourceStatus.Pending),
+            (pending.Note, pending.LinkAddress, pending.OwnerKey, pending.IsShared, pending.PageOutcome, pending.Status));
+        Assert.Null(pending.PageText);
+        Assert.Null(pending.PageFailure);
+        Assert.Equal(0, page.Accepted);
+        Assert.False(reading.Input.Task.IsCompleted);
+        await AssertNoFactsAsync(database, saved.Id);
+    }
+
+    private static async Task AssertNoFactsAsync(HouseholdDbContext database, Guid id)
+    {
+        Assert.False(await database.Items.AnyAsync(row => row.SourceId == id, Ct));
+        Assert.False(await database.Events.AnyAsync(row => row.SourceId == id, Ct));
+        Assert.False(await database.Payments.AnyAsync(row => row.SourceId == id, Ct));
     }
 
     [Fact]
@@ -224,6 +459,14 @@ public sealed class LinkNoteViewTests : IAsyncLifetime
         Assert.Contains("Nie udało się odczytać danych", detail, StringComparison.Ordinal);
         Assert.DoesNotContain(Pending, detail, StringComparison.Ordinal);
         Assert.Contains("Zachowany plan festynu", await ReadAsync(client, Notes(broken)), StringComparison.Ordinal);
+        await using var scope = host.Services.CreateAsyncScope();
+        await using var database = IntakeHost.OpenDatabaseAsInventedAccount(scope.ServiceProvider);
+        var id = Guid.Parse(broken.Split('/')[^1]);
+        var saved = await ReadSourceAsync(database, id);
+        Assert.Equal(SourceStatus.InvalidOutput, saved.Status);
+        Assert.Equal((PageOutcome.Read, "Zachowany plan festynu", (string?)null, Address),
+            (saved.PageOutcome, saved.PageText, saved.PageFailure, saved.LinkAddress));
+        await AssertNoFactsAsync(database, id);
     }
 
     [Fact]
@@ -238,7 +481,7 @@ public sealed class LinkNoteViewTests : IAsyncLifetime
         var (item, _) = await SubmitAsync(client, prose + " " + Address, enhanced: true);
         await WaitForAsync(client, item, ReadTitle);
 
-        Assert.Equal(prose + "\n\n" + new string('a', 39_999) + "b", await reading.Input.Task.WaitAsync(Limit, Ct));
+        Assert.Equal(prose + "\n\n" + new string('a', 39_999) + "b", (await reading.Input.Task.WaitAsync(Limit, Ct)).Text);
         Assert.Contains(pageText, await ReadAsync(client, Notes(item)), StringComparison.Ordinal);
     }
 
@@ -311,11 +554,21 @@ public sealed class LinkNoteViewTests : IAsyncLifetime
     private static async Task<string> ReadHomeReceiptAsync(HttpClient client, string item) =>
         WebUtility.HtmlDecode(HomeClient.WithoutIntakeTemplate(await ReadAsync(client, "/?submitted=" + item.Split('/')[^1])));
 
-    private IntakeHost LinkHost(PageServer page, IEventExtractor extractor, TimeSpan? timeout = null, PageFetchNetwork? network = null) => new(_postgres.ConnectionString, services =>
+    private IntakeHost LinkHost(PageServer page, IEventExtractor extractor, TimeSpan? timeout = null, PageFetchNetwork? network = null,
+        TimeProvider? clock = null) => new(_postgres.ConnectionString, services =>
     {
         services.AddSingleton(extractor);
         services.AddSingleton(new PublicPageFetcher(network ?? LocalNetwork(page), timeout ?? TimeSpan.FromMinutes(1)));
+        if (clock is not null)
+        {
+            services.AddSingleton(clock);
+        }
     });
+
+    private sealed class FixedClock(DateTimeOffset intake) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => intake;
+    }
 
     private static byte[] Html(string body, int status = 200) => Reply(status, Encoding.UTF8.GetBytes(body), "Content-Type: text/html; charset=utf-8\r\n");
 
@@ -363,23 +616,29 @@ public sealed class LinkNoteViewTests : IAsyncLifetime
         }
     }
 
-    private sealed class Reading(bool uncertain = false, BrowserReviewHost.ReadingGate? gate = null) : IEventExtractor
+    private sealed class Reading(bool uncertain = false, BrowserReviewHost.ReadingGate? gate = null, Func<ExtractionResult>? result = null) : IEventExtractor
     {
-        public TaskCompletionSource<string> Input { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<(string Text, DateOnly Day, bool FromPage)> Input { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public async Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, TypeCatalog catalog, CancellationToken cancellationToken)
+        public Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, TypeCatalog catalog, CancellationToken cancellationToken) =>
+            ReadAsync(bytes, intakeDay, false, cancellationToken);
+
+        public Task<ExtractionResult> ExtractPageAsync(byte[] text, DateOnly intakeDay, TypeCatalog catalog, CancellationToken cancellationToken) =>
+            ReadAsync(text, intakeDay, true, cancellationToken);
+
+        private async Task<ExtractionResult> ReadAsync(byte[] bytes, DateOnly intakeDay, bool fromPage, CancellationToken cancellationToken)
         {
             var text = Encoding.UTF8.GetString(bytes);
             if (text.StartsWith("Próbny błąd", StringComparison.Ordinal))
             {
                 throw new InvalidOperationException("Invented model failure");
             }
-            Input.TrySetResult(text);
+            Input.TrySetResult((text, intakeDay, fromPage));
             if (gate is not null)
             {
                 await gate.HoldAsync(cancellationToken);
             }
-            return new ExtractionResult(uncertain ? SourceStatus.Uncertain : SourceStatus.Succeeded,
+            return result?.Invoke() ?? new ExtractionResult(uncertain ? SourceStatus.Uncertain : SourceStatus.Succeeded,
                 new ExtractedItem("Szkoła i przedszkole", null, "Próbny festyn", null, [], [], [],
                     [new("Próbne wydarzenie", uncertain ? null : intakeDay.AddDays(1), null, uncertain ? "Nie podano daty." : null)], []));
         }
