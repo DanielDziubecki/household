@@ -1,5 +1,9 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
+using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Configurations;
+using DotNet.Testcontainers.Containers;
 using Npgsql;
 using Testcontainers.PostgreSql;
 using Xunit;
@@ -264,7 +268,7 @@ public sealed class RailwayBackupTests : IAsyncLifetime
 
     private async Task<(int ExitCode, string Output)> RunBackupAsync(string fault = "")
     {
-        var start = PgTool("bash", Path.Combine(RepositoryRoot(), ".railway", "backup", "backup.sh"));
+        var start = PgTool("bash", Path.Combine(RailwayImages.RepositoryRoot(), ".railway", "backup", "backup.sh"));
         start.Environment["PATH"] = $"{_sandbox}:{Environment.GetEnvironmentVariable("PATH")}";
         start.Environment["TEST_BUCKET_ROOT"] = Bucket;
         start.Environment["TEST_BACKUP_FAULT"] = fault;
@@ -410,6 +414,110 @@ public sealed class RailwayBackupTests : IAsyncLifetime
             sys.exit(64)
         """;
 
+    public sealed class VectorArchive
+    {
+        [Fact]
+        public async Task NightlyWorkerPublishesVectorBackupThatRestoresInIsolation()
+        {
+            var postgresImage = await RailwayImages.PostgresAsync();
+            await using var workerImage = RailwayImages.BackupWorker();
+            await workerImage.CreateAsync(Ct);
+
+            await using var network = new NetworkBuilder().Build();
+            await network.CreateAsync(Ct);
+            var password = Guid.NewGuid().ToString("N");
+            await using var source = Database(postgresImage, password)
+                .WithNetwork(network)
+                .WithNetworkAliases("source")
+                .Build();
+            await source.StartAsync(Ct);
+            Assert.Equal("/var/lib/postgresql/data", await QueryAsync(source, "SHOW data_directory"));
+            await QueryAsync(source, """
+                CREATE EXTENSION vector;
+                CREATE TABLE sources (id int PRIMARY KEY, original bytea);
+                INSERT INTO sources VALUES (1, decode('0064deff', 'hex'));
+                CREATE TABLE embeddings (source_id int REFERENCES sources, embedding vector(3));
+                INSERT INTO embeddings VALUES (1, '[1,2.5,-3]');
+                CREATE SCHEMA fixtures;
+                CREATE TABLE fixtures.empty (id int);
+                """);
+
+            const string bucketRoot = "/tmp/invented-bucket";
+            await using var worker = new ContainerBuilder(workerImage.FullName)
+                .WithNetwork(network)
+                .WithResourceMapping(Encoding.UTF8.GetBytes(BucketStub), FilePath.Of("/test-bin/aws"),
+                    fileMode: UnixFileModes.UserRead | UnixFileModes.UserWrite | UnixFileModes.UserExecute |
+                        UnixFileModes.GroupRead | UnixFileModes.GroupExecute | UnixFileModes.OtherRead | UnixFileModes.OtherExecute)
+                .WithEnvironment("PATH", "/test-bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+                .WithEnvironment("TEST_BUCKET_ROOT", bucketRoot)
+                .WithEnvironment("TEST_BACKUP_FAULT", "")
+                .WithEnvironment("BACKUP_BUCKET", "invented-bucket")
+                .WithEnvironment("AWS_ENDPOINT_URL_S3", "https://bucket.invalid")
+                .WithEnvironment("AWS_DEFAULT_REGION", "auto")
+                .WithEnvironment("AWS_ACCESS_KEY_ID", string.Join('-', "invented", "bucket", "client"))
+                .WithEnvironment("AWS_SECRET_ACCESS_KEY", BucketDiagnostic)
+                .WithEnvironment("PGHOST", "source")
+                .WithEnvironment("PGPORT", "5432")
+                .WithEnvironment("PGDATABASE", "household")
+                .WithEnvironment("PGUSER", "household")
+                .WithEnvironment("PGPASSWORD", password)
+                .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Backup verified.",
+                    wait => wait.WithMode(WaitStrategyMode.OneShot).WithTimeout(TimeSpan.FromSeconds(45))))
+                .Build();
+            await worker.StartAsync(Ct);
+            Assert.Equal(0, await worker.GetExitCodeAsync(Ct));
+
+            using var success = JsonDocument.Parse(await worker.ReadFileAsync($"{bucketRoot}/{PreviousSuccess}", Ct));
+            Assert.Equal("succeeded", RequiredString(success.RootElement, "status"));
+            var archiveKey = RequiredString(success.RootElement, "archive_key");
+            var manifestKey = RequiredString(success.RootElement, "manifest_key");
+            using var manifest = JsonDocument.Parse(await worker.ReadFileAsync($"{bucketRoot}/{manifestKey}", Ct));
+            var run = RequiredString(manifest.RootElement, "run_id");
+            Assert.Equal($"postgres-backup/runs/{run}/household.dump", archiveKey);
+            Assert.Equal($"postgres-backup/runs/{run}/counts.json", manifestKey);
+            Assert.Equal(archiveKey, RequiredString(manifest.RootElement, "archive_key"));
+            var expected = manifest.RootElement.GetProperty("tables").EnumerateArray().Select(table =>
+                $"{RequiredString(table, "schema")}|{RequiredString(table, "table")}|{table.GetProperty("rows").GetInt64()}").ToArray();
+            Assert.Equal(["fixtures|empty|0", "public|embeddings|1", "public|sources|1"], expected);
+
+            var archive = await worker.ReadFileAsync($"{bucketRoot}/{archiveKey}", Ct);
+            await using var restored = Database(postgresImage, Guid.NewGuid().ToString("N"))
+                .WithNetwork("none")
+                .WithResourceMapping(archive, FilePath.Of("/tmp/household.dump"), fileMode: UnixFileModes.UserRead)
+                .Build();
+            await restored.StartAsync(Ct);
+            var restore = await restored.ExecAsync([
+                "pg_restore", "-U", "household", "--dbname=household", "--single-transaction", "--exit-on-error", "/tmp/household.dump",
+            ], Ct);
+            Assert.True(restore.ExitCode == 0, restore.Stderr);
+            Assert.Equal("[1,2.5,-3]", await QueryAsync(restored, "SELECT embedding::text FROM embeddings WHERE source_id = 1"));
+            Assert.Equal("0064deff", await QueryAsync(restored, "SELECT encode(original, 'hex') FROM sources WHERE id = 1"));
+            var countQueries = await QueryAsync(restored, """
+                SELECT format('SELECT %L, %L, count(*) FROM ONLY %I.%I', n.nspname, c.relname, n.nspname, c.relname)
+                FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE c.relkind = 'r' AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+                ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C"
+                """);
+            var counts = await QueryAsync(restored, countQueries.Split('\n'));
+            Assert.Equal(expected, counts.Split('\n'));
+        }
+
+        private static ContainerBuilder Database(string image, string password) => new ContainerBuilder(image)
+            .WithEnvironment("POSTGRES_USER", "household")
+            .WithEnvironment("POSTGRES_PASSWORD", password)
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("pg_isready", "-h", "127.0.0.1", "-U", "household"));
+
+        private static async Task<string> QueryAsync(IContainer database, params string[] commands)
+        {
+            var result = await database.ExecAsync([
+                "psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-U", "household", "-d", "household",
+                .. commands.SelectMany(command => new[] { "-c", command }),
+            ], Ct);
+            Assert.True(result.ExitCode == 0, result.Stderr);
+            return result.Stdout.Trim();
+        }
+    }
+
     private ProcessStartInfo PgTool(string command, params string[] arguments)
     {
         var database = new NpgsqlConnectionStringBuilder(Source);
@@ -479,13 +587,4 @@ public sealed class RailwayBackupTests : IAsyncLifetime
         File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
-    private static string RepositoryRoot()
-    {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Household.slnx")))
-        {
-            root = root.Parent;
-        }
-        return root?.FullName ?? throw new DirectoryNotFoundException("Run the backup tests from a Household checkout.");
-    }
 }
