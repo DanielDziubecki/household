@@ -63,6 +63,7 @@ public sealed partial class ItemEditModel
         var label = FormattableString.Invariant($"Wydarzenie {index + 1}");
         var name = ReadName(key, label);
         var (date, time) = ReadDateAndTime(key + "-date", key + "-time", label);
+        _lastDays[key] = ReadLastDay(key, date, label + ": ostatni dzień");
         return new(name, date, time, DateReason(date, row?.Date, row?.DateReason, time == row?.Time && name == row?.Title));
     }
 
@@ -107,6 +108,25 @@ public sealed partial class ItemEditModel
         }
         Error(key, label, $"Data „{value}” nie istnieje. Wpisz dzień, miesiąc i rok, na przykład 19.01.2027.");
         return null;
+    }
+
+    private DateOnly? ReadLastDay(string key, DateOnly? firstDay, string label)
+    {
+        var lastDay = ReadDate(key + "-end-date", label);
+        // A wrong first day has its own error, and there is nothing to compare with until it is fixed.
+        if (lastDay is null || Errors.ContainsKey(key + "-date"))
+        {
+            return lastDay;
+        }
+        if (firstDay is null)
+        {
+            Error(key + "-end-date", label, "Wpisz datę wydarzenia albo usuń ostatni dzień.");
+        }
+        else if (lastDay < firstDay)
+        {
+            Error(key + "-end-date", label, $"Ostatni dzień nie może być przed datą wydarzenia ({DateText(firstDay)}). Wpisz późniejszy dzień albo zostaw to pole puste.");
+        }
+        return lastDay;
     }
 
     private (DateOnly? Date, TimeOnly? Time) ReadDateAndTime(string dateKey, string timeKey, string label)
