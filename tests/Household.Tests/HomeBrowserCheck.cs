@@ -569,6 +569,8 @@ internal static class HomeBrowserCheck
             } });
             """);
         var page = await context.NewPageAsync();
+        // Intercept the chooser from the start: turning it on only for the wait can lose the race with the key press.
+        page.FileChooser += (_, _) => { };
         var posts = 0;
         page.Request += (_, request) =>
         {
