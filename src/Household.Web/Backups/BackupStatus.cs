@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Amazon.Runtime;
 using Amazon.S3;
+using OpenTelemetry;
 
 namespace Household.Web.Backups;
 
@@ -21,7 +23,8 @@ public enum BackupState
 public sealed partial class BackupStatus : IDisposable
 {
     internal const string ClientName = "BackupStatus";
-    internal static readonly HttpRequestOptionsKey<bool> RedactAddress = new("Household.BackupStatus.RedactAddress");
+    internal const string TraceSourceName = "Household.BackupStatus";
+    private static readonly ActivitySource Traces = new(TraceSourceName);
     private const string SuccessKey = "postgres-backup/last-success.json";
     private const string FailureKey = "postgres-backup/last-failure.json";
     private static readonly TimeSpan CompletionWindow = TimeSpan.FromMinutes(30);
@@ -168,12 +171,29 @@ public sealed partial class BackupStatus : IDisposable
         public override bool DisposeHttpClientsAfterUse(IClientConfig clientConfig) => true;
     }
 
-    internal sealed class RedactAddressHandler : DelegatingHandler
+    /// <summary>
+    /// Traces each request with its method and outcome only. The runtime's own span would name the storage's host, which holds
+    /// the bucket's name, in its address and in the message of a failed connection, and a recorded exception can't be removed.
+    /// </summary>
+    internal sealed class TraceWithoutAddressHandler : DelegatingHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            request.Options.Set(RedactAddress, true);
-            return base.SendAsync(request, cancellationToken);
+            using var span = Traces.StartActivity("Read backup status", ActivityKind.Client);
+            span?.SetTag("http.request.method", request.Method.Method);
+            using var noRuntimeSpan = SuppressInstrumentationScope.Begin();
+            try
+            {
+                var response = await base.SendAsync(request, cancellationToken);
+                span?.SetTag("http.response.status_code", (int)response.StatusCode);
+                return response;
+            }
+            catch (Exception exception)
+            {
+                span?.SetTag("error.type", exception is HttpRequestException failed ? failed.HttpRequestError.ToString() : exception.GetType().Name);
+                span?.SetStatus(ActivityStatusCode.Error);
+                throw;
+            }
         }
     }
 }
