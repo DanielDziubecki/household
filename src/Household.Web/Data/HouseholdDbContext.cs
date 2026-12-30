@@ -107,4 +107,8 @@ public sealed class StoredSource
     public string Link => $"/sources/{Id:D}";
 }
 
-public sealed record CalendarEvent(Guid Id, Guid SourceId, string Title, DateOnly? Date, TimeOnly? Time, string? DateReason);
+public sealed record CalendarEvent(Guid Id, Guid SourceId, string Title, DateOnly? Date, TimeOnly? Time, string? DateReason)
+{
+    /// <summary>The last day of the event, counted as part of it. Null for an event that names only its first day.</summary>
+    public DateOnly? EndDate { get; init; }
+}
