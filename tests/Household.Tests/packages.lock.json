@@ -726,6 +726,7 @@
       "household.web": {
         "type": "Project",
         "dependencies": {
+          "AngleSharp": "[1.11.4, )",
           "Lib.Net.Http.WebPush": "[3.3.1, )",
           "Microsoft.AspNetCore.Authentication.Google": "[10.0.15, )",
           "Microsoft.AspNetCore.DataProtection.EntityFrameworkCore": "[10.0.15, )",
@@ -737,6 +738,12 @@
           "SkiaSharp": "[4.159.0, )",
           "SkiaSharp.NativeAssets.Linux.NoDependencies": "[4.159.0, )"
         }
+      },
+      "AngleSharp": {
+        "type": "CentralTransitive",
+        "requested": "[1.11.4, )",
+        "resolved": "1.11.4",
+        "contentHash": "LYU+UxlKjeKNflWAum3Of3gyhvv5hZW8oXftKZhMlriHQ++7iqBS9vJx3rCVfayJWSyXPc3TqJYT0x79zPdT1w=="
       },
       "Lib.Net.Http.WebPush": {
         "type": "CentralTransitive",
