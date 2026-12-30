@@ -1,0 +1,99 @@
+/* What /items already has: the used parts of items.css. Nothing new; don't copy it to wwwroot. */
+
+.finder { z-index: 1; }
+.finder form { display: grid; gap: var(--space-m); }
+.finder form > div { min-width: 0; }
+.finder label { display: block; margin-bottom: var(--space-s); font-weight: var(--font-weight-semibold); }
+.finder label span { color: var(--color-ink-soft); font-weight: var(--font-weight-regular); }
+.finder input, .finder select {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: calc(var(--space-touch) + var(--space-s));
+  padding: 0 var(--space-m);
+  border: 1px solid var(--color-ink-soft);
+  border-radius: calc(var(--radius-control) - var(--space-s));
+  background: var(--color-white);
+  color: var(--color-ink);
+  font: inherit;
+}
+.finder input { font-size: var(--font-size-title); }
+.finder select { padding-right: var(--space-xl); text-overflow: ellipsis; cursor: pointer; }
+.pick { position: relative; display: block; }
+.pick::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: var(--space-m);
+  width: var(--space-s);
+  height: var(--space-s);
+  border: solid var(--color-ink);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-75%) rotate(45deg);
+  pointer-events: none;
+}
+.found { display: flex; align-items: center; min-height: var(--space-touch); margin-top: var(--space-m); }
+
+.saved {
+  margin-top: calc(var(--space-peek) * -1);
+  padding-top: calc(var(--space-peek) + var(--space-l));
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  background: var(--color-card-quiet);
+}
+.period h2 { font-size: var(--font-size-title); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); }
+.period h2::first-letter { text-transform: uppercase; }
+.period h2 span { color: var(--color-ink-soft); font-weight: var(--font-weight-regular); }
+
+.entry {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--space-l) minmax(0, 1fr);
+  gap: var(--space-s) var(--space-m);
+  padding: var(--space-m) 0;
+}
+.entry + .entry { border-top: 1px solid var(--color-tint); }
+.entry:last-child { padding-bottom: 0; }
+.entry > .icon { width: var(--space-l); height: var(--space-l); color: var(--color-ink-soft); }
+.entry > :not(.icon) { grid-column: 2; }
+.entry h3 { font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); line-height: var(--line-height-text); overflow-wrap: anywhere; }
+.entry h3 a { text-decoration-thickness: 1px; }
+.entry h3 a::after { content: ""; position: absolute; inset: 0; }
+.entry .untitled { color: var(--color-ink-soft); font-weight: var(--font-weight-regular); }
+.entry .meta { color: var(--color-ink-soft); font-size: var(--font-size-small); }
+.kind {
+  justify-self: start;
+  max-width: 100%;
+  padding: var(--space-xs) calc(var(--space-s) + var(--space-xs));
+  border-radius: var(--radius-control);
+  background: var(--color-tint);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+}
+.kind-none { background: none; box-shadow: inset 0 0 0 1px var(--color-ink-soft); }
+.state {
+  display: flex;
+  justify-self: start;
+  gap: var(--space-s);
+  max-width: 100%;
+  padding: var(--space-xs) calc(var(--space-s) + var(--space-xs)) var(--space-xs) var(--space-s);
+  border-radius: calc(var(--radius-control) - var(--space-s));
+  background: var(--color-attention);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+}
+.state .icon { width: calc(var(--space-m) + var(--space-xs)); height: calc(var(--space-m) + var(--space-xs)); }
+
+@media (min-width: 60rem) {
+  .finder, .saved { padding: var(--space-xl); }
+  .saved { padding-top: calc(var(--space-peek) + var(--space-xl)); }
+  .finder form { grid-template-columns: minmax(0, 1fr) calc(var(--space-date) * 3) auto; align-items: end; }
+  .finder .button { width: auto; padding: 0 var(--space-xl); }
+  .period { display: grid; grid-template-columns: calc(var(--space-date) * 2) minmax(0, 1fr); gap: var(--space-xl); }
+  .period h2 { font-size: var(--font-size-display); }
+  .period h2 span { display: block; font-size: var(--font-size-title); }
+  .entry { grid-template-columns: var(--space-l) minmax(0, 1fr) calc(var(--space-date) * 2); }
+  .entry:first-child { padding-top: var(--space-s); }
+  .entry > .kind { grid-column: 3; grid-row: 1; align-self: start; }
+  .entry > .state { grid-column: 2 / 4; }
+}

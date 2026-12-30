@@ -385,6 +385,73 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         return [.. rows];
     }
 
+    [Fact]
+    public async Task LinkNoteMigrationAddsOnlyNullablePageColumnsAndRollsBackWithoutTouchingSavedItems()
+    {
+        const string previous = "20261230082500_AddEventEndDate";
+        var database = postgres.NewDatabase();
+        await using var context = new HouseholdDbContext(new DbContextOptionsBuilder<HouseholdDbContext>().UseNpgsql(database).Options);
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync(previous, Ct);
+        await using var connection = new NpgsqlConnection(database);
+        await connection.OpenAsync(Ct);
+        await using (var seed = new NpgsqlCommand("""
+            INSERT INTO sources ("Id", "Bytes", "MediaType", "Note", "IntakeAt", "Status", "OwnerKey", "IsShared") VALUES
+                ('11111111-1111-1111-1111-111111111111', NULL, NULL, 'Notatka https://dawna.example/', '2026-12-01 10:00:00+00', 'Succeeded', 'google:invented-owner', true),
+                ('22222222-2222-2222-2222-222222222222', '\x0089ff', 'image/png', NULL, '2026-12-02 10:00:00+00', 'InvalidOutput', 'google:invented-second', false);
+            INSERT INTO item_facts ("SourceId", "Title", "OtherFactsJson") VALUES
+                ('11111111-1111-1111-1111-111111111111', 'Wymyślony kurs', '{"People":[],"Dates":[],"Amounts":[]}');
+            INSERT INTO events ("Id", "SourceId", "Title", "Date") VALUES
+                (gen_random_uuid(), '11111111-1111-1111-1111-111111111111', 'Wymyślone zajęcia', '2026-12-29');
+            INSERT INTO payments ("Id", "SourceId", "Title", "Date", "Amount", "Currency", "IsPaid") VALUES
+                (gen_random_uuid(), '11111111-1111-1111-1111-111111111111', 'Wymyślona rata', '2026-12-30', 25, 'PLN', true);
+            """, connection))
+        {
+            await seed.ExecuteNonQueryAsync(Ct);
+        }
+        var content = await ContentAsync(connection);
+        Assert.Equal(5, content.Length);
+        var ownership = await OwnershipAsync(connection);
+        var columns = await ColumnsAsync(connection);
+
+        await migrator.MigrateAsync(null, Ct);
+
+        Assert.False(context.Database.HasPendingModelChanges());
+        Assert.Equal(["sources.LinkAddress text YES", "sources.PageFailure text YES", "sources.PageOutcome text YES", "sources.PageText text YES"],
+            (await ColumnsAsync(connection)).Except(columns).Order(StringComparer.Ordinal));
+        Assert.Equal(content, await ContentAsync(connection));
+        Assert.Equal(ownership, await OwnershipAsync(connection));
+        await using (var empty = new NpgsqlCommand("""
+            SELECT count(*) FROM sources WHERE num_nonnulls("LinkAddress", "PageOutcome", "PageText", "PageFailure") = 0
+            """, connection))
+        {
+            Assert.Equal(2L, await empty.ExecuteScalarAsync(Ct));
+        }
+        // A page's address and text are no original of their own.
+        await using (var invalid = new NpgsqlCommand("""
+            INSERT INTO sources ("Id", "IntakeAt", "Status", "LinkAddress", "PageOutcome", "PageText")
+            VALUES (gen_random_uuid(), '2026-12-03 10:00:00+00', 'Pending', 'https://nowa.example/', 'Read', 'Tekst strony')
+            """, connection))
+        {
+            var refused = await Assert.ThrowsAsync<PostgresException>(() => invalid.ExecuteNonQueryAsync(Ct));
+            Assert.Equal("source_has_one_representation", refused.ConstraintName);
+        }
+
+        await migrator.MigrateAsync(previous, Ct);
+
+        Assert.Equal(columns, await ColumnsAsync(connection));
+        Assert.Equal(content, await ContentAsync(connection));
+        Assert.Equal(ownership, await OwnershipAsync(connection));
+    }
+
+    private static async Task<string?> OwnershipAsync(NpgsqlConnection connection)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT string_agg("Id" || ' ' || "OwnerKey" || ' ' || "IsShared", ',' ORDER BY "Id") FROM sources
+            """, connection);
+        return await command.ExecuteScalarAsync(Ct) as string;
+    }
+
     private static async Task<string?> BrowsersAsync(NpgsqlConnection connection)
     {
         await using var command = new NpgsqlCommand("SELECT jsonb_agg(to_jsonb(p))::text FROM push_subscriptions p", connection);
@@ -434,7 +501,8 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
     private static async Task<string[]> ContentAsync(NpgsqlConnection connection)
     {
         await using var command = new NpgsqlCommand("""
-            SELECT (to_jsonb(s) - 'OwnerKey' - 'IsShared' - 'SharedEventAlertClaimedAt')::text AS content FROM sources s
+            SELECT (to_jsonb(s) - 'OwnerKey' - 'IsShared' - 'SharedEventAlertClaimedAt'
+                - 'LinkAddress' - 'PageOutcome' - 'PageText' - 'PageFailure')::text AS content FROM sources s
             UNION ALL SELECT to_jsonb(i)::text FROM item_facts i
             UNION ALL SELECT to_jsonb(t)::text FROM type_suggestions t
             UNION ALL SELECT (to_jsonb(e) - 'EndDate')::text FROM events e

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 
@@ -17,7 +18,7 @@ public enum PageUnreadableReason
 public sealed record PageReading(PageUnreadableReason? UnreadableReason, string? PageText, string? ExtractionText);
 
 /// <summary>Turns supplied HTML into inert text: nothing is loaded, followed, submitted or executed.</summary>
-public static class HtmlPageReader
+public static partial class HtmlPageReader
 {
     /// <summary>A page with a password field and no more words than this around it is a sign-in gate.</summary>
     private const int MaxSignInGateWords = 30;
@@ -210,13 +211,18 @@ public static class HtmlPageReader
 
                 break;
             case JsonValueKind.String:
-                facts.Add((label, element.GetString() ?? ""));
+                var value = element.GetString() ?? "";
+                // A schema.org address is a term, such as EventCancelled; any other address is removed as a link.
+                facts.Add((label, SchemaTerm().Match(value) is { Success: true } term ? term.Groups[1].Value : value));
                 break;
             case JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False:
                 facts.Add((label, element.GetRawText()));
                 break;
         }
     }
+
+    [GeneratedRegex(@"^\s*https?://(?:www\.)?schema\.org/([A-Za-z0-9]+)/?\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SchemaTerm();
 
     private sealed class PageContent
     {
