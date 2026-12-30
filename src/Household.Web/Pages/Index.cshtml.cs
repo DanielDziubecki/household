@@ -247,7 +247,8 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
                     database.TypeSuggestions.Add(new(source.Id, suggestion.Name, suggestion.Description));
                 }
                 database.Events.AddRange(item.Events.Select(fact => new CalendarEvent(Guid.NewGuid(), source.Id,
-                    fact.Label, fact.Date, fact.Time, fact.DateReason)));
+                    fact.Label, fact.Date, fact.Time, fact.DateReason)
+                { EndDate = fact.EndDate }));
                 database.Payments.AddRange(item.Payments.Select(fact => new Payment(Guid.NewGuid(), source.Id,
                     fact.Label, fact.Date, fact.DateReason, fact.Amount, fact.Currency, fact.AmountReason)));
             }

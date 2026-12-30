@@ -1,6 +1,7 @@
 @page "/items/{id:guid}"
 @model Household.Web.Pages.ItemModel
 @using Household.Web.Calendar
+@using Household.Web.Extraction
 @using Household.Web.Pages
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 @{
@@ -83,6 +84,7 @@
               <ul>
                 @foreach (var entry in Model.Events)
                 {
+                    var (reasons, lastDayReason) = ItemOutput.SplitReasons(entry.DateReason);
                     var isRange = entry.Date is { } first && EventDateRange.IsRange(first, entry.EndDate);
                     <li class="@(isRange ? "row row-range" : "row")" id="event-@entry.Id" data-source="@Model.SourceLink">
                       <p class="@(entry.Date.HasValue ? "day" : "day unknown")">@(entry.Date is { } day ? isRange ? EventDateRange.Label(day, entry.EndDate) : Model.Day(day) : "Nie ustalono")</p>
@@ -96,9 +98,13 @@
                         {
                             <p class="time">@(isRange ? "Początek: " : null)<time datetime="@ItemModel.DateTimeAttribute(date, entry.Time)">@ItemModel.Weekday(date), @(entry.Time is { } time ? ItemModel.TimeLabel(time) : "bez podanej godziny")</time></p>
                         }
-                        @if (entry.DateReason is { } reason)
+                        @if (reasons is not null)
                         {
-                            <p class="reason">@reason</p>
+                            <p class="reason">@reasons</p>
+                        }
+                        @if (lastDayReason is not null)
+                        {
+                            <p class="reason">@ItemOutput.LastDayLabel(lastDayReason)</p>
                         }
                         @if (entry.Date is null)
                         {
