@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="calendar.css">
+<link rel="stylesheet" href="range.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2027-01-09">sobota, 9 stycznia 2027</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="#month">Zapisane</a>
+      <nav class="jumps" aria-label="Na tej stronie">
+        <a class="jump jump-payments" href="#payments">Płatności</a>
+        <a class="jump" href="#intake">Dodaj</a>
+        <a class="jump jump-bell" href="#month"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0"/></svg><span class="vh">Powiadomienia</span></a>
+      </nav>
+      <form class="sign-out"><button type="submit">Wyloguj się</button></form>
+    </div>
+  </header>
+  <main>
+    <div class="home">
+      <div class="events">
+        <section class="card month" id="month" aria-labelledby="month-label">
+          <div class="month-head">
+            <h2 id="month-label" tabindex="-1">styczeń <span>2027</span></h2>
+            <nav class="month-nav" aria-label="Zmiana miesiąca">
+              <a class="to-today" href="#month"><span>Dziś</span></a>
+              <a href="#month" aria-label="Poprzedni miesiąc: grudzień 2026"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></a>
+              <a href="#month" aria-label="Następny miesiąc: luty 2027"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></a>
+            </nav>
+          </div>
+          <table class="days">
+            <caption class="vh">Dni miesiąca. Wybierz dzień, aby zobaczyć wydarzenia od tego dnia.</caption>
+            <thead><tr><th scope="col" aria-label="poniedziałek">pn</th><th scope="col" aria-label="wtorek">wt</th><th scope="col" aria-label="środa">śr</th><th scope="col" aria-label="czwartek">cz</th><th scope="col" aria-label="piątek">pt</th><th scope="col" aria-label="sobota">sb</th><th scope="col" aria-label="niedziela">nd</th></tr></thead>
+            <tbody>
+              <tr><td></td><td></td><td></td><td></td><td><a href="#month" aria-label="1 stycznia">1</a></td><td><a href="#month" aria-label="2 stycznia">2</a></td><td><a href="#month" aria-label="3 stycznia">3</a></td></tr>
+              <tr><td><a href="#month" aria-label="4 stycznia">4</a></td><td><a href="#month" aria-label="5 stycznia">5</a></td><td><a href="#month" aria-label="6 stycznia">6</a></td><td><a class="has-events" href="home-day.html" aria-label="7 stycznia, pokaż wydarzenia">7</a></td><td><a class="has-events" href="#month" aria-label="8 stycznia, pokaż wydarzenia">8</a></td><td><a class="has-events" href="#month" aria-current="date" aria-label="9 stycznia, dzisiaj, pokaż wydarzenia">9</a></td><td><a class="has-events" href="#month" aria-label="10 stycznia, pokaż wydarzenia">10</a></td></tr>
+              <tr><td><a href="#month" aria-label="11 stycznia">11</a></td><td><a class="has-events" href="#month" aria-label="12 stycznia, pokaż wydarzenia">12</a></td><td><a href="#month" aria-label="13 stycznia">13</a></td><td><a href="#month" aria-label="14 stycznia">14</a></td><td><a href="#month" aria-label="15 stycznia">15</a></td><td><a href="#month" aria-label="16 stycznia">16</a></td><td><a href="#month" aria-label="17 stycznia">17</a></td></tr>
+              <tr><td><a class="has-events" href="#month" aria-label="18 stycznia, pokaż wydarzenia">18</a></td><td><a class="has-events" href="#month" aria-label="19 stycznia, pokaż wydarzenia">19</a></td><td><a class="has-events" href="#month" aria-label="20 stycznia, pokaż wydarzenia">20</a></td><td><a class="has-events" href="#month" aria-label="21 stycznia, pokaż wydarzenia">21</a></td><td><a class="has-events" href="#month" aria-label="22 stycznia, pokaż wydarzenia">22</a></td><td><a href="#month" aria-label="23 stycznia">23</a></td><td><a href="#month" aria-label="24 stycznia">24</a></td></tr>
+              <tr><td><a href="#month" aria-label="25 stycznia">25</a></td><td><a class="has-events" href="#month" aria-label="26 stycznia, pokaż wydarzenia">26</a></td><td><a href="#month" aria-label="27 stycznia">27</a></td><td><a href="#month" aria-label="28 stycznia">28</a></td><td><a href="#month" aria-label="29 stycznia">29</a></td><td><a class="has-events" href="#month" aria-label="30 stycznia, pokaż wydarzenia">30</a></td><td><a class="has-events" href="#month" aria-label="31 stycznia, pokaż wydarzenia">31</a></td></tr>
+            </tbody>
+          </table>
+          <div class="list-head">
+            <p class="from label">Wydarzenia od dzisiaj</p>
+            <a class="shared-toggle" href="#month"><span>Ukryj udostępnione</span></a>
+          </div>
+          <ul class="timeline">
+            <li class="row lead row-range">
+              <div>
+                <h3>Wyjazd na narty do Zakopanego</h3>
+                <p class="when">7–10 stycznia 2027</p>
+                <p class="time">Początek: <time datetime="2027-01-07T16:30">czwartek, 16:30</time></p>
+                <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle cx="16" cy="8" r="6"/><circle class="by" cx="7" cy="8" r="6.75"/></svg>Udostępnione przez Ciebie</p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Wyjazd na narty do Zakopanego</span></a> <a href="#month">Pokaż źródło<span class="vh">: Wyjazd na narty do Zakopanego</span></a> Dodano 28 grudnia, 19:42</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">9 stycznia</p>
+              <div>
+                <h3>Koncert kolęd w szkole muzycznej</h3>
+                <p class="time"><time datetime="2027-01-09T17:00">sobota, 17:00</time></p>
+                <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle class="by" cx="7" cy="8" r="6.75"/></svg>Prywatne</p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Koncert kolęd w szkole muzycznej</span></a> <a href="#month">Pokaż źródło<span class="vh">: Koncert kolęd w szkole muzycznej</span></a> Dodano 3 stycznia, 11:05</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">12 stycznia</p>
+              <div>
+                <h3>Dentysta Oli, kontrola</h3>
+                <p class="time"><time datetime="2027-01-12T17:30">wtorek, 17:30</time></p>
+                <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle class="by" cx="7" cy="8" r="6.75"/></svg>Prywatne</p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Dentysta Oli, kontrola</span></a> <a href="#month">Pokaż źródło<span class="vh">: Dentysta Oli, kontrola</span></a> Dodano 14 grudnia, 18:20</p>
+              </div>
+            </li>
+            <li class="row row-range">
+              <p class="day">18–22 stycznia 2027</p>
+              <div>
+                <h3>Półkolonie sportowe Kuby w hali przy szkole, codziennie strój na zmianę i drugie śniadanie</h3>
+                <p class="time">Początek: <time datetime="2027-01-18T08:00">poniedziałek, 08:00</time></p>
+                <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle cx="7" cy="8" r="6"/><circle class="by" cx="16" cy="8" r="6.75"/></svg>Udostępnione przez drugą osobę</p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Półkolonie sportowe Kuby</span></a> <a href="#month">Pokaż źródło<span class="vh">: Półkolonie sportowe Kuby</span></a> Dodano 4 stycznia, 9:20</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">26 stycznia</p>
+              <div>
+                <h3>Przegląd techniczny samochodu</h3>
+                <p class="time"><time datetime="2027-01-26T08:15">wtorek, 08:15</time></p>
+                <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle class="by" cx="7" cy="8" r="6.75"/></svg>Prywatne</p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Przegląd techniczny samochodu</span></a> <a href="#month">Pokaż źródło<span class="vh">: Przegląd techniczny samochodu</span></a> Dodano 20 grudnia, 12:31</p>
+              </div>
+            </li>
+            <li class="row row-range">
+              <p class="day">30 stycznia – 2 lutego 2027</p>
+              <div>
+                <h3>Pobyt u dziadków w Kazimierzu Dolnym</h3>
+                <p class="time">Początek: <time datetime="2027-01-30">sobota, bez podanej godziny</time></p>
+                <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle cx="16" cy="8" r="6"/><circle class="by" cx="7" cy="8" r="6.75"/></svg>Udostępnione przez Ciebie</p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Pobyt u dziadków w Kazimierzu Dolnym</span></a> <a href="#month">Pokaż źródło<span class="vh">: Pobyt u dziadków w Kazimierzu Dolnym</span></a> Dodano 6 stycznia, 21:13</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">11 lutego</p>
+              <div>
+                <h3>Szczepienie kota</h3>
+                <p class="time"><time datetime="2027-02-11T12:00">czwartek, 12:00</time></p>
+                <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle class="by" cx="7" cy="8" r="6.75"/></svg>Prywatne</p>
+                <p class="source"><a href="#month">Szczegóły<span class="vh">: Szczepienie kota</span></a> <a href="#month">Pokaż źródło<span class="vh">: Szczepienie kota</span></a> Dodano 6 grudnia, 10:37</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+      </div>
+      <div class="side">
+        <section class="card payments" id="payments" aria-labelledby="payments-label">
+          <div class="payments-head">
+            <h2 class="card-title" id="payments-label">Do zapłaty</h2>
+            <p>Według terminu</p>
+          </div>
+          <div class="pay">
+            <p class="due"><time datetime="2027-01-14">14 stycznia</time> <span>czwartek</span></p>
+            <p class="sum">148,27&nbsp;zł</p>
+            <h3>Prąd, rozliczenie za listopad i grudzień</h3>
+          </div>
+        </section>
+        <section class="card intake" id="intake" aria-labelledby="intake-label">
+          <h2 class="card-title" id="intake-label">Dodaj notatkę lub dokument</h2>
+          <form>
+            <div class="box">
+              <label class="note-label" for="note">Wpisz notatkę</label>
+              <textarea class="note-input" id="note" rows="3" placeholder="Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie"></textarea>
+            </div>
+            <button class="button-main" type="submit">Dodaj do kalendarza</button>
+          </form>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

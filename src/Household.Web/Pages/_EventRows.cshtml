@@ -5,11 +5,15 @@
 @foreach (var item in Model.ListedEvents)
 {
     var dayAnchor = item.Date != previousDay ? $"day-{HomeCalendar.IsoDate(item.Date)}" : null;
-    var isPast = item.Date < Model.Today;
+    var isPast = item.LastDay < Model.Today;
     var isLead = previousDay is null;
     previousDay = item.Date;
-    <li class="row@(isLead ? " lead" : "")@(isPast ? " gone" : "")" data-event-source="@item.SourceId" id="@Model.RowAnchor(item)">
-      @if (!isLead)
+    <li class="row@(isLead ? " lead" : "")@(item.IsRange ? " row-range" : "")@(isPast ? " gone" : "")" data-event-source="@item.SourceId" id="@Model.RowAnchor(item)">
+      @if (!isLead && item.IsRange)
+      {
+          <p class="day" id="@dayAnchor">@EventDateRange.Label(item.Date, item.EndDate)</p>
+      }
+      else if (!isLead)
       {
           <p class="day" id="@dayAnchor">@HomeCalendar.DayLabel(item.Date) @if (item.Date.Year != Model.Today.Year) { <span>@item.Date.Year</span> }</p>
       }
@@ -19,7 +23,15 @@
             <span class="new">Nowe</span>
         }
         <h3>@item.Title</h3>
-        @if (isLead)
+        @if (item.IsRange)
+        {
+            if (isLead)
+            {
+                <p class="when" id="@dayAnchor">@EventDateRange.Label(item.Date, item.EndDate)</p>
+            }
+            <p class="time">Początek: <time datetime="@HomeCalendar.DateTimeAttribute(item)">@HomeCalendar.Weekday(item), @HomeCalendar.TimeLabel(item)</time></p>
+        }
+        else if (isLead)
         {
             <p class="when" id="@dayAnchor"><time datetime="@HomeCalendar.DateTimeAttribute(item)">@Model.DateLabel(item) <span>@HomeCalendar.TimeLabel(item)</span></time></p>
         }
