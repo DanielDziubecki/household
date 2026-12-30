@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Household.Web.Data;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Xunit;
 using static Household.Tests.OwnerPrivacyTests;
@@ -349,10 +351,10 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
         Assert.True(IsPaid(await home.Sharer.ReadAsync($"/items/{untyped}")));
         Assert.False(IsPaid(await home.Sharer.ReadAsync($"/items/{typed}")));
 
-        // Everything the sharer can read about the items, without the panel that shows who sees them.
+        // Everything the sharer can read about the items, without the panel and the label that show who sees them.
         async Task<string[]> ContentsAsync()
         {
-            var contents = new List<string> { Normalize(await home.Sharer.ReadAsync(December), null), await home.Sharer.ReadAsync("/items") };
+            var contents = new List<string> { Regex.Replace(Normalize(await home.Sharer.ReadAsync(December), null), "<p class=\"whose\">.*?</p>", "", RegexOptions.Singleline, TimeSpan.FromSeconds(1)), await home.Sharer.ReadAsync("/items") };
             foreach (var id in all)
             {
                 var detail = await home.Sharer.ReadAsync($"/items/{id}");
@@ -380,6 +382,140 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
             await AssertNotFoundAsync(home.Other, $"/items/{id}");
             await AssertNotFoundAsync(home.Other, $"/sources/{id}");
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EachEventSaysWhoseItIsForTheSignedInAccount(bool householdOwnerShares)
+    {
+        using var home = await OpenWithEveryCategoryAsync(householdOwnerShares);
+
+        Assert.Equal([("Aster typed event", Private), ("Aster untyped event", SharedByYou), ("Birch untyped event", SharedByOther)],
+            Listed(await home.Sharer.ReadAsync("/")));
+        Assert.Equal([("Aster untyped event", SharedByOther), ("Birch typed event", Private), ("Birch untyped event", SharedByYou)],
+            Listed(await home.Other.ReadAsync("/")));
+    }
+
+    [Fact]
+    public async Task SharedItemFromBeforeAccountsBelongsToTheHouseholdOwner()
+    {
+        using var home = await OpenAsync(householdOwnerShares: true);
+        await SeedAsync(home.App, ("Legacy event", new(2026, 12, 28), new StoredSource().OwnerKey, true));
+
+        Assert.Equal([("Legacy event", SharedByYou)], Listed(await home.Sharer.ReadAsync("/")));
+        Assert.Equal([("Legacy event", SharedByOther)], Listed(await home.Other.ReadAsync("/")));
+    }
+
+    [Fact]
+    public async Task SharedEventsHideFromTheListAndTheMonthAndComeBackInTheSameView()
+    {
+        using var home = await OpenWithEveryCategoryAsync(householdOwnerShares: true);
+        await SeedAsync(home.App, ("Shared alone", new(2026, 12, 30), $"google:{SecondSubject}", true));
+        const string view = "/?month=2026-12&day=2026-12-28";
+        var all = await home.Sharer.ReadAsync(view);
+        Assert.Equal(4, Listed(all).Length);
+        Assert.Contains("aria-label=\"30 grudnia, pokaż wydarzenia\"", Calendar(all), StringComparison.Ordinal);
+
+        var hide = Toggle(all, "Ukryj udostępnione");
+        Assert.Equal("/?month=2026-12&day=2026-12-28&shared=hidden#month", hide);
+        var hidden = await home.Sharer.ReadAsync(hide);
+        Assert.Equal([("Aster typed event", Private)], Listed(hidden));
+        Assert.Contains("aria-label=\"30 grudnia\"", Calendar(hidden), StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"28 grudnia, wybrany, pokaż wydarzenia\"", Calendar(hidden), StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(Calendar(hidden), "class=\"has-events", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.Contains("data-month=\"2026-12\"", Calendar(hidden), StringComparison.Ordinal);
+
+        var show = Toggle(hidden, "Pokaż udostępnione");
+        Assert.Equal(view + "#month", show);
+        Assert.Equal(Calendar(all), Calendar(await home.Sharer.ReadAsync(show)));
+        Assert.Equal(Calendar(all), Calendar(await home.Sharer.ReadAsync(view + "&shared=abc")));
+    }
+
+    [Fact]
+    public async Task OnlySharedEventsLeftAreNotReportedAsNoEvents()
+    {
+        using var home = await OpenAsync(householdOwnerShares: true);
+        await SeedAsync(home.App, ("Shared alone", new(2026, 12, 30), $"google:{OwnerSubject}", true));
+
+        var hidden = await home.Sharer.ReadAsync("/?shared=hidden");
+        Assert.Empty(Listed(hidden));
+        Assert.Contains("<p class=\"none\">Od wybranego dnia nie ma prywatnych wydarzeń.</p>", Calendar(hidden), StringComparison.Ordinal);
+        Toggle(hidden, "Pokaż udostępnione");
+
+        var later = Calendar(await home.Sharer.ReadAsync("/?day=2026-12-31&shared=hidden"));
+        Assert.Contains("<p class=\"none\">Od wybranego dnia nie ma wydarzeń.</p>", later, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SharedEventsStayHiddenAcrossCalendarLinksAndANewPrivateEvent()
+    {
+        using var home = await OpenAsync(householdOwnerShares: true);
+        var shared = await SaveAsync(home.Sharer, "Aster untyped");
+        await SetSharedAsync(home.Sharer, shared, true);
+        await SeedAsync(home.App, [.. Enumerable.Range(1, 11).Select(day => ($"Private {day:00}", new DateOnly(2027, 1, day), $"google:{OwnerSubject}", false))]);
+        const string view = "/?month=2026-12&day=2026-12-28&shared=hidden";
+        var hidden = await home.Sharer.ReadAsync(view);
+        Assert.Equal(10, Listed(hidden).Length);
+
+        var links = Regex.Matches(Calendar(hidden), "<a [^>]*href=\"(/[?][^\"]*)\"[^>]*data-region=\"month\"[^>]*>", RegexOptions.None, TimeSpan.FromSeconds(1))
+            .Where(link => !link.Value.Contains("shared-toggle", StringComparison.Ordinal)).Select(link => link.Groups[1].Value).ToArray();
+        // "Dziś", both arrows, 31 days and "Pokaż więcej".
+        Assert.Equal(35, links.Length);
+        Assert.All(links, link => Assert.Contains("&shared=hidden", link, StringComparison.Ordinal));
+        var more = await home.Sharer.ReadAsync(Assert.Single(links, link => link.Contains("shown=20", StringComparison.Ordinal)));
+        Assert.Equal(11, Listed(more).Length);
+        Toggle(more, "Pokaż udostępnione");
+
+        var added = await SaveAsync(home.Sharer, "Aster typed");
+        using var region = await GetAsync(home.Sharer, $"{view}&submitted={added}", "month");
+        var refreshed = WebUtility.HtmlDecode(await region.Content.ReadAsStringAsync(Ct));
+        Assert.Equal(("Aster typed event", Private), Listed(refreshed)[0]);
+        Assert.DoesNotContain("Aster untyped event", Calendar(refreshed), StringComparison.Ordinal);
+        Assert.Contains($"&submitted={added}", Toggle(refreshed, "Pokaż udostępnione"), StringComparison.Ordinal);
+    }
+
+    private const string Private = "Prywatne";
+    private const string SharedByYou = "Udostępnione przez Ciebie";
+    private const string SharedByOther = "Udostępnione przez drugą osobę";
+
+    /// <summary>Each account has one private and one shared event, all on 28 December.</summary>
+    private async Task<TwoAccounts> OpenWithEveryCategoryAsync(bool householdOwnerShares)
+    {
+        var home = await OpenAsync(householdOwnerShares);
+        await SaveAsync(home.Sharer, "Aster typed");
+        await SetSharedAsync(home.Sharer, await SaveAsync(home.Sharer, "Aster untyped"), true);
+        await SaveAsync(home.Other, "Birch typed");
+        await SetSharedAsync(home.Other, await SaveAsync(home.Other, "Birch untyped"), true);
+        return home;
+    }
+
+    private static async Task SeedAsync(IntakeHost app, params (string Title, DateOnly Date, string OwnerKey, bool IsShared)[] events)
+    {
+        using var scope = app.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
+        foreach (var (title, date, ownerKey, isShared) in events)
+        {
+            var source = new StoredSource { Id = Guid.NewGuid(), Note = title, IntakeAt = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero), OwnerKey = ownerKey, IsShared = isShared };
+            store.Sources.Add(source);
+            store.Events.Add(new CalendarEvent(Guid.NewGuid(), source.Id, title, date, null, null));
+        }
+        await store.SaveChangesAsync(Ct);
+    }
+
+    private static string Calendar(string home) => Section(WebUtility.HtmlDecode(home), "month-label");
+
+    /// <summary>The title and the ownership labels of every listed event, by title: events of one day follow their time of intake.</summary>
+    private static (string Title, string Labels)[] Listed(string home) => [.. Regex.Matches(Calendar(home), "<li class=\"row.*?</li>", RegexOptions.Singleline, TimeSpan.FromSeconds(1))
+        .Select(row => (Regex.Match(row.Value, "<h3>(.*?)</h3>", RegexOptions.None, TimeSpan.FromSeconds(1)).Groups[1].Value,
+            string.Join('|', Regex.Matches(row.Value, "<p class=\"whose\">.*?</svg>(.*?)</p>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)).Select(label => label.Groups[1].Value.Trim()))))
+        .OrderBy(row => row.Item1, StringComparer.Ordinal)];
+
+    private static string Toggle(string home, string text)
+    {
+        var control = Assert.Single(Regex.Matches(Calendar(home), "<a class=\"shared-toggle\" href=\"([^\"]+)\"[^>]*><span>(.*?)</span></a>", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.Equal(text, control.Groups[2].Value);
+        return control.Groups[1].Value;
     }
 
     private sealed record TwoAccounts(IntakeHost App, AuthTests.Browser Sharer, AuthTests.Browser Other) : IDisposable
