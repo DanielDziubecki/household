@@ -6,7 +6,7 @@
       actions never flicker. */
 .month-nav a, .pay-button, .undo-button, .undo { position: relative; }
 
-:is(.month-nav a, .more, .pay-button, .undo-button, .undo)[aria-busy="true"] {
+:is(.month-nav a, .more, .shared-toggle, .pay-button, .undo-button, .undo)[aria-busy="true"] {
   background: var(--color-ink);
   color: var(--color-white);
   cursor: progress;
@@ -14,7 +14,7 @@
 /* Opacity, not visibility: the control keeps its accessible name. */
 [aria-busy="true"] > .icon, [aria-busy="true"] > span { animation: busy-out 1ms linear 200ms both; }
 
-:is(.month-nav a, .more, .pay-button, .undo-button, .undo)[aria-busy="true"]::before {
+:is(.month-nav a, .more, .shared-toggle, .pay-button, .undo-button, .undo)[aria-busy="true"]::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -63,7 +63,7 @@ button.pay-button[aria-busy="true"]::before { left: calc(50% - var(--space-xl) -
 @keyframes busy-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes busy-turn { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) {
-  :is(.month-nav a, .more, .pay-button, .undo-button, .undo)[aria-busy="true"]::before {
+  :is(.month-nav a, .more, .shared-toggle, .pay-button, .undo-button, .undo)[aria-busy="true"]::before {
     animation: busy-in 1ms linear 200ms both;
   }
   .days a[aria-busy="true"]::before { animation: busy-in 1ms linear 200ms both; }

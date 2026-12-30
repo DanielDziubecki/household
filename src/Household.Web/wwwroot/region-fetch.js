@@ -182,8 +182,9 @@
     });
   }
 
-  // The same arrow, "Dziś" or day in a new month card. "Dziś" and today's cell have one address, so href can't tell them apart.
+  // The same arrow, "Dziś", day or shared-events control in a new month card. "Dziś" and today's cell have one address, so href can't tell them apart.
   function sameMonthControl(region, control) {
+    if (control?.matches('.shared-toggle')) return region.querySelector('.shared-toggle');
     const { direction, day } = control?.dataset ?? {};
     if (direction) return region.querySelector(`[data-direction="${direction}"]`);
     return day ? region.querySelector(`[data-day="${day}"]`) : null;
@@ -210,12 +211,15 @@
     }
 
     const more = control?.hasAttribute('data-more');
+    const sharing = control?.matches('.shared-toggle') && (current.dataset.shared === 'hidden'
+      ? { progress: 'Pokazuję udostępnione wydarzenia…', done: 'Pokazano udostępnione wydarzenia.', failed: 'Nie udało się pokazać udostępnionych' }
+      : { progress: 'Ukrywam udostępnione wydarzenia…', done: 'Ukryto udostępnione wydarzenia.', failed: 'Nie udało się ukryć udostępnionych' });
     const dayLabel = control?.dataset.dayLabel;
     const label = dayLabel || control?.dataset.monthLabel;
     const error = current.querySelector('.action-problem');
     if (error) preserveScroll(() => error.remove());
     setBusy(control, true);
-    status.textContent = more ? 'Wczytuję kolejne wydarzenia…' : label ? `Wczytuję: ${label}…` : 'Wczytuję miesiąc…';
+    status.textContent = sharing ? sharing.progress : more ? 'Wczytuję kolejne wydarzenia…' : label ? `Wczytuję: ${label}…` : 'Wczytuję miesiąc…';
     try {
       const destination = new URL(url);
       const params = destination.searchParams;
@@ -244,12 +248,14 @@
       if (!fromHistory) visitUrl(url);
       monthSearch = url.search;
       if (target) jumpToEvent(target);
-      status.textContent = dayLabel ? `Wybrano: ${dayLabel}.` : `Wyświetlono: ${heading.textContent.trim()}.`;
+      status.textContent = sharing ? sharing.done : dayLabel ? `Wybrano: ${dayLabel}.` : `Wyświetlono: ${heading.textContent.trim()}.`;
     } catch {
       if (request.signal.aborted) return;
       status.textContent = '';
       if (more) {
         showError(current, control, 'Nie udało się wczytać kolejnych wydarzeń', 'Lista się nie zmieniła. Spróbuj jeszcze raz.');
+      } else if (sharing) {
+        showError(current, current.querySelector('.list-head'), sharing.failed, 'Kalendarz się nie zmienił. Spróbuj jeszcze raz.');
       } else {
         showError(current, current.querySelector('.month-head'),
           label ? `Nie udało się wczytać: ${label}` : 'Nie udało się wczytać miesiąca',
@@ -278,8 +284,8 @@
         while (monthRequest) await monthRequest.done;
         version = monthVersion;
         const url = new URL(location.href);
-        const { month, selectedDay, shown } = byId('month').dataset;
-        url.search = new URLSearchParams({ month, submitted: sourceId, ...(selectedDay && { day: selectedDay }), shown });
+        const { month, selectedDay, shown, shared } = byId('month').dataset;
+        url.search = new URLSearchParams({ month, submitted: sourceId, ...(selectedDay && { day: selectedDay }), shown, ...(shared && { shared }) });
         next = await loadRegion(url, 'month');
         if (!next) return;
       } while (version !== monthVersion);

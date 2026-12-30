@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="pl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stany listy – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="calendar.css">
+<link rel="stylesheet" href="shared.css">
+</head>
+<body>
+<main class="page states">
+  <h1>Stany listy</h1>
+
+  <section class="card month" aria-labelledby="s1">
+    <h2 class="card-title" id="s1">Minione i trzy etykiety</h2>
+    <div class="list-head">
+      <p class="from label">Wydarzenia od 4 maja</p>
+      <a class="shared-toggle" href="#s1"><span>Ukryj udostępnione</span></a>
+    </div>
+    <ul class="timeline">
+      <li class="row lead gone">
+        <div>
+          <h3>Spotkanie wspólnoty mieszkaniowej</h3>
+          <p class="when"><time datetime="2027-05-04T18:00">wtorek, 4 maja <span>18:00</span></time></p>
+          <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle cx="7" cy="8" r="6"/><circle class="by" cx="16" cy="8" r="6.75"/></svg>Udostępnione przez drugą osobę</p>
+          <p class="source"><a href="#s1">Szczegóły<span class="vh">: Spotkanie wspólnoty mieszkaniowej</span></a> <a href="#s1">Pokaż źródło<span class="vh">: Spotkanie wspólnoty mieszkaniowej</span></a> Dodano 26 kwietnia, 17:10</p>
+        </div>
+      </li>
+      <li class="row gone">
+        <p class="day">6 maja</p>
+        <div>
+          <h3>Badanie krwi</h3>
+          <p class="time"><time datetime="2027-05-06T07:30">czwartek, 07:30</time></p>
+          <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle class="by" cx="7" cy="8" r="6.75"/></svg>Prywatne</p>
+          <p class="source"><a href="#s1">Szczegóły<span class="vh">: Badanie krwi</span></a> <a href="#s1">Pokaż źródło<span class="vh">: Badanie krwi</span></a> Dodano 30 kwietnia, 13:02</p>
+        </div>
+      </li>
+      <li class="row">
+        <p class="day">12 maja</p>
+        <div>
+          <h3>Dentysta Oli, kontrola po leczeniu</h3>
+          <p class="time"><time datetime="2027-05-12T17:30">środa, 17:30</time></p>
+          <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle cx="16" cy="8" r="6"/><circle class="by" cx="7" cy="8" r="6.75"/></svg>Udostępnione przez Ciebie</p>
+          <p class="source"><a href="#s1">Szczegóły<span class="vh">: Dentysta Oli, kontrola po leczeniu</span></a> <a href="#s1">Pokaż źródło<span class="vh">: Dentysta Oli, kontrola po leczeniu</span></a> Dodano 28 kwietnia, 19:42</p>
+        </div>
+      </li>
+    </ul>
+  </section>
+
+  <section class="card month" aria-labelledby="s2" data-shared="hidden">
+    <h2 class="card-title" id="s2">Nowe, gdy udostępnione są ukryte</h2>
+    <div class="list-head">
+      <p class="from label">Wydarzenia od dzisiaj</p>
+      <a class="shared-toggle" href="#s2"><span>Pokaż udostępnione</span></a>
+    </div>
+    <ul class="timeline">
+      <li class="row lead">
+        <div>
+          <span class="new">Nowe</span>
+          <h3>Odebrać paczkę z punktu</h3>
+          <p class="when"><time datetime="2027-05-11T16:00">wtorek, 11 maja <span>16:00</span></time></p>
+          <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle class="by" cx="7" cy="8" r="6.75"/></svg>Prywatne</p>
+          <p class="source"><a href="#s2">Szczegóły<span class="vh">: Odebrać paczkę z punktu</span></a> <a href="#s2">Pokaż źródło<span class="vh">: Odebrać paczkę z punktu</span></a> Dodano 10 maja, 9:14</p>
+        </div>
+      </li>
+    </ul>
+  </section>
+
+  <section class="card month" aria-labelledby="s3">
+    <h2 class="card-title" id="s3">Nie udało się ukryć</h2>
+    <div class="list-head">
+      <p class="from label">Wydarzenia od dzisiaj</p>
+      <a class="shared-toggle" href="#s3"><span>Ukryj udostępnione</span></a>
+    </div>
+    <div class="action-problem" role="alert">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>
+      <div><strong>Nie udało się ukryć udostępnionych</strong><p>Kalendarz się nie zmienił. Spróbuj jeszcze raz.</p></div>
+    </div>
+    <ul class="timeline">
+      <li class="row lead">
+        <div>
+          <h3>Dentysta Oli, kontrola po leczeniu</h3>
+          <p class="when"><time datetime="2027-05-12T17:30">środa, 12 maja <span>17:30</span></time></p>
+          <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle cx="16" cy="8" r="6"/><circle class="by" cx="7" cy="8" r="6.75"/></svg>Udostępnione przez Ciebie</p>
+          <p class="source"><a href="#s3">Szczegóły<span class="vh">: Dentysta Oli, kontrola po leczeniu</span></a> <a href="#s3">Pokaż źródło<span class="vh">: Dentysta Oli, kontrola po leczeniu</span></a> Dodano 28 kwietnia, 19:42</p>
+        </div>
+      </li>
+    </ul>
+  </section>
+
+  <section class="card month" aria-labelledby="s4">
+    <h2 class="card-title" id="s4">W trakcie, po 200 ms</h2>
+    <div class="list-head">
+      <p class="from label">Wydarzenia od 4 stycznia 2028</p>
+      <a class="shared-toggle" href="#s4" aria-busy="true"><span>Ukryj udostępnione</span></a>
+    </div>
+    <ul class="timeline">
+      <li class="row lead">
+        <div>
+          <h3>Bal karnawałowy w szkole</h3>
+          <p class="when"><time datetime="2028-01-15T10:00">sobota, 15 stycznia 2028 <span>10:00</span></time></p>
+          <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle cx="7" cy="8" r="6"/><circle class="by" cx="16" cy="8" r="6.75"/></svg>Udostępnione przez drugą osobę</p>
+          <p class="source"><a href="#s4">Szczegóły<span class="vh">: Bal karnawałowy w szkole</span></a> <a href="#s4">Pokaż źródło<span class="vh">: Bal karnawałowy w szkole</span></a> Dodano 9 maja, 18:55</p>
+        </div>
+      </li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

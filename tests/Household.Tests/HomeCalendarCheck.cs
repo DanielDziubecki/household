@@ -63,6 +63,7 @@ internal static class HomeCalendarCheck
         await PageNavigationCheck.InNewContextAsync(browser, page => CheckPagingToTheEndAsync(page, home));
         // Last, because it changes the saved events.
         await PageNavigationCheck.InNewContextAsync(browser, page => CheckMoreAfterSavedEventsChangedAsync(page, home, host));
+        await CheckSharingAsync(browser);
     }
 
     private static async Task InEveryLookAsync(IBrowser browser, Uri home, string path, Func<IPage, Task> check)
@@ -81,7 +82,7 @@ internal static class HomeCalendarCheck
 
                 await Assertions.Expect(page.Locator(".events > .card")).ToHaveCountAsync(1);
                 await Assertions.Expect(page.GetByText("Najbliższe 7 dni")).ToHaveCountAsync(0);
-                foreach (var control in await page.Locator("#month .month-nav a, #month .days a").AllAsync())
+                foreach (var control in await page.Locator("#month .month-nav a, #month .days a, #month .shared-toggle").AllAsync())
                 {
                     var target = await HomeBrowserCheck.BoxAsync(control);
                     Assert.True(target is { Width: >= 43.9f, Height: >= 43.9f }, $"A calendar control is only {target.Width} x {target.Height}.");
@@ -110,6 +111,12 @@ internal static class HomeCalendarCheck
         Assert.True(titleSize > await FontSizeAsync(page.Locator("#month .row h3").Nth(1)));
         Assert.True(titleSize >= await FontSizeAsync(page.Locator("#month-label")));
 
+        await AssertFirstEventVisibleAsync(page);
+    }
+
+    private static async Task AssertFirstEventVisibleAsync(IPage page)
+    {
+        var lead = page.Locator("#month .row").First;
         // Nothing here may scroll the page first: this is what the first look shows.
         Assert.Equal(0, await HomeBrowserCheck.ScrollAsync(page));
         foreach (var part in new[] { lead.Locator("h3"), lead.Locator(".when") })
@@ -220,6 +227,195 @@ internal static class HomeCalendarCheck
         Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
         await page.ReloadAsync();
         await Assertions.Expect(titles).ToHaveTextAsync(left);
+    }
+
+    private const string Private = "Prywatne";
+    private const string SharedByYou = "Udostępnione przez Ciebie";
+    private const string SharedByOther = "Udostępnione przez drugą osobę";
+    private const string Hidden = "shared=hidden";
+
+    private static readonly (string Title, DateOnly Date, string Label)[] Mixed =
+    [
+        (Nearest, new(2027, 5, 12), SharedByYou),
+        ("Urodziny babci Krystyny", new(2027, 5, 15), SharedByOther),
+        ("Przegląd techniczny samochodu", new(2027, 5, 18), Private),
+        ("Koncert w filharmonii", new(2027, 5, 22), Private),
+        .. Enumerable.Range(1, 10).Select(day => ($"Trening {day}", new DateOnly(2027, 6, day), Private)),
+        ("Zjazd rodzinny w Kazimierzu", new(2027, 6, 25), SharedByOther),
+    ];
+
+    private static async Task CheckSharingAsync(IBrowser browser)
+    {
+        await using var database = new PostgresFixture();
+        await database.InitializeAsync();
+        await using var host = BrowserReviewHost.Create(database.ConnectionString, SourceStatus.Succeeded, new MayClock());
+        using var client = host.CreateClient();
+        var home = Assert.IsType<Uri>(client.BaseAddress);
+        using (var scope = host.Services.CreateScope())
+        {
+            var store = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
+            foreach (var (title, date, label) in Mixed)
+            {
+                var source = new StoredSource
+                {
+                    Id = Guid.NewGuid(),
+                    Note = title,
+                    IntakeAt = new(2027, 4, 28, 17, 42, 0, TimeSpan.Zero),
+                    OwnerKey = label == SharedByOther ? "invented-other-account" : new StoredSource().OwnerKey,
+                    IsShared = label != Private,
+                };
+                store.Sources.Add(source);
+                store.Entry(source).Property(item => item.Status).CurrentValue = SourceStatus.Succeeded;
+                store.Events.Add(new CalendarEvent(Guid.NewGuid(), source.Id, title, date, new TimeOnly(17, 30), null));
+            }
+            await store.SaveChangesAsync();
+        }
+
+        await InEveryLookAsync(browser, home, "/", CheckLabelsAsync);
+        await InEveryLookAsync(browser, home, "/?month=2027-06&day=2027-06-20&" + Hidden, CheckOnlySharedLeftAsync);
+        await PageNavigationCheck.InNewContextAsync(browser, page => CheckToggleFailureAsync(page, home));
+        await PageNavigationCheck.InNewContextAsync(browser, page => CheckSharedToggleWithoutScriptsAsync(page, home), scripts: false);
+        // Last, because it saves a new event.
+        await PageNavigationCheck.InNewContextAsync(browser, page => CheckSharedToggleInPlaceAsync(page, home));
+    }
+
+    private static ILocator Toggle(IPage page) => page.Locator("#month .shared-toggle");
+
+    private static async Task CheckLabelsAsync(IPage page)
+    {
+        await Assertions.Expect(page.Locator("#month .days tbody tr")).ToHaveCountAsync(6);
+        await AssertFirstEventVisibleAsync(page);
+        await Assertions.Expect(page.Locator("#month .row h3")).ToHaveTextAsync(Mixed.Take(10).Select(item => item.Title));
+        await Assertions.Expect(page.Locator("#month .row .whose")).ToHaveTextAsync(Mixed.Take(10).Select(item => item.Label));
+        await Assertions.Expect(Toggle(page)).ToHaveTextAsync("Ukryj udostępnione");
+        foreach (var text in await page.Locator("#month .whose, #month .shared-toggle").AllAsync())
+        {
+            Assert.True(await text.EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1"));
+        }
+    }
+
+    private static async Task CheckOnlySharedLeftAsync(IPage page)
+    {
+        await Assertions.Expect(page.Locator("#month .none")).ToHaveTextAsync("Od wybranego dnia nie ma prywatnych wydarzeń.");
+        await Assertions.Expect(page.Locator("#month .row")).ToHaveCountAsync(0);
+        await Assertions.Expect(Toggle(page)).ToHaveTextAsync("Pokaż udostępnione");
+        Assert.NotEqual("none", await Toggle(page).EvaluateAsync<string>("el => getComputedStyle(el).boxShadow"));
+    }
+
+    private static async Task CheckToggleFailureAsync(IPage page, Uri home)
+    {
+        await page.GotoAsync(home.AbsoluteUri);
+        await page.RouteAsync("**/?*" + Hidden + "*", route => route.FulfillAsync(new() { Status = 503 }));
+        await Toggle(page).PressAsync("Enter");
+        var problem = page.Locator("#month .list-head + .action-problem");
+        await Assertions.Expect(problem).ToContainTextAsync("Nie udało się ukryć udostępnionych");
+        await Assertions.Expect(problem).ToContainTextAsync("Kalendarz się nie zmienił. Spróbuj jeszcze raz.");
+        await Assertions.Expect(Toggle(page)).ToHaveTextAsync("Ukryj udostępnione");
+        await Assertions.Expect(Toggle(page)).ToBeFocusedAsync();
+        Assert.Equal(home.AbsoluteUri, page.Url);
+        await HomeBrowserCheck.AssertNoOverflowAsync(page);
+    }
+
+    private static async Task CheckSharedToggleWithoutScriptsAsync(IPage page, Uri home)
+    {
+        await page.GotoAsync(new Uri(home, "/?month=2027-05&day=2027-05-15").AbsoluteUri);
+        foreach (var (hidden, first) in new[] { (true, "Przegląd techniczny samochodu"), (false, "Urodziny babci Krystyny") })
+        {
+            await Toggle(page).ClickAsync();
+            await Assertions.Expect(Toggle(page)).ToHaveTextAsync(hidden ? "Pokaż udostępnione" : "Ukryj udostępnione");
+            await Assertions.Expect(page.Locator("#month .row h3").First).ToHaveTextAsync(first);
+            await Assertions.Expect(page.Locator("#month-label")).ToHaveTextAsync("maj 2027");
+            await Assertions.Expect(page.Locator("#month .selected")).ToHaveAttributeAsync("data-day", "2027-05-15");
+        }
+    }
+
+    private static async Task CheckSharedToggleInPlaceAsync(IPage page, Uri home)
+    {
+        const string draftText = "Niedokończona notatka";
+        var month = page.Locator("#month");
+        var heading = page.Locator("#month-label");
+        var labels = month.Locator(".whose");
+        var status = page.Locator("#action-status");
+        var draft = page.GetByLabel("Wpisz notatkę");
+        var sharedDay = month.Locator("[data-day='2027-05-15']");
+        await page.GotoAsync(new Uri(home, "/?month=2027-05&day=2027-05-12").AbsoluteUri);
+        await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
+        await draft.FillAsync(draftText);
+
+        await Toggle(page).PressAsync("Enter");
+        await ExpectHiddenAsync(10);
+        await Assertions.Expect(status).ToHaveTextAsync("Ukryto udostępnione wydarzenia.");
+        await Assertions.Expect(Toggle(page)).ToBeFocusedAsync();
+        await Assertions.Expect(sharedDay).ToHaveAccessibleNameAsync("15 maja");
+        await Toggle(page).PressAsync("Enter");
+        await ExpectAllAsync();
+        await Assertions.Expect(status).ToHaveTextAsync("Pokazano udostępnione wydarzenia.");
+        await Assertions.Expect(Toggle(page)).ToBeFocusedAsync();
+        await Assertions.Expect(sharedDay).ToHaveAccessibleNameAsync("15 maja, pokaż wydarzenia");
+        await Assertions.Expect(month.Locator(".selected")).ToHaveAttributeAsync("data-day", "2027-05-12");
+
+        await page.GoBackAsync();
+        await ExpectHiddenAsync(10);
+        await page.GoBackAsync();
+        await ExpectAllAsync();
+        await page.GoForwardAsync();
+        await ExpectHiddenAsync(10);
+        await Assertions.Expect(heading).ToHaveTextAsync("maj 2027");
+
+        await page.GetByRole(AriaRole.Link, new() { Name = "Pokaż więcej wydarzeń" }).PressAsync("Enter");
+        await ExpectHiddenAsync(12);
+        await month.Locator("[data-direction=next]").PressAsync("Enter");
+        await Assertions.Expect(heading).ToHaveTextAsync("czerwiec 2027");
+        await ExpectHiddenAsync(12);
+        await month.Locator("[data-day='2027-06-05']").PressAsync("Enter");
+        await ExpectHiddenAsync(6);
+        await month.Locator("[data-direction=today]").PressAsync("Enter");
+        await Assertions.Expect(heading).ToHaveTextAsync("maj 2027");
+        await ExpectHiddenAsync(10);
+        await Assertions.Expect(draft).ToHaveValueAsync(draftText);
+        Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
+        await page.ReloadAsync();
+        await ExpectHiddenAsync(10);
+
+        // The new private event is on 11 May, after the selected 10 May.
+        await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
+        await AddNoteAsync();
+        var added = month.Locator("#event-new");
+        await Assertions.Expect(added.Locator("h3")).ToHaveTextAsync("Wymyślone zebranie w szkole");
+        await Assertions.Expect(added.Locator(".whose")).ToHaveTextAsync(Private);
+        await ExpectHiddenAsync(10);
+
+        // From 20 May the next new event isn't listed. Its link opens a view that shows shared events, and the control says so.
+        await month.Locator("[data-day='2027-05-20']").PressAsync("Enter");
+        await Assertions.Expect(month.Locator(".selected")).ToHaveAttributeAsync("data-day", "2027-05-20");
+        await AddNoteAsync();
+        await ExpectHiddenAsync(10);
+        await page.GetByRole(AriaRole.Link, new() { Name = "Przejdź do wydarzenia" }).PressAsync("Enter");
+        await Assertions.Expect(added).ToBeFocusedAsync();
+        await ExpectAllAsync();
+        Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
+
+        async Task ExpectHiddenAsync(int count)
+        {
+            await Assertions.Expect(Toggle(page)).ToHaveTextAsync("Pokaż udostępnione");
+            await Assertions.Expect(labels).ToHaveTextAsync(Enumerable.Repeat(Private, count));
+        }
+
+        async Task ExpectAllAsync()
+        {
+            await Assertions.Expect(Toggle(page)).ToHaveTextAsync("Ukryj udostępnione");
+            await Assertions.Expect(labels.Filter(new() { HasText = SharedByYou })).ToHaveCountAsync(1);
+            await Assertions.Expect(labels.Filter(new() { HasText = SharedByOther })).ToHaveCountAsync(1);
+        }
+
+        async Task AddNoteAsync()
+        {
+            await draft.FillAsync("Wymyślona notatka");
+            var submit = page.Locator("#intake button[type=submit]");
+            await submit.PressAsync("Enter");
+            await Assertions.Expect(page.Locator("#intake-feedback")).ToContainTextAsync("Zapisano: Wymyślone zebranie w szkole");
+            await Assertions.Expect(submit).Not.ToHaveAttributeAsync("aria-busy", "true");
+        }
     }
 
     private static Task<double> FontSizeAsync(ILocator text) => text.EvaluateAsync<double>("el => parseFloat(getComputedStyle(el).fontSize)");
