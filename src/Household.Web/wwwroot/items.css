@@ -113,6 +113,7 @@
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-semibold);
 }
+.state-reading { background: var(--color-tint); }
 .state .icon { flex: none; width: calc(var(--space-m) + var(--space-xs)); height: calc(var(--space-m) + var(--space-xs)); }
 
 /* Nothing matches, or nothing saved yet */

@@ -113,7 +113,7 @@ public sealed class StoredSource
     public DateTimeOffset? SharedEventAlertClaimedAt { get; init; }
     /// <summary>How extraction ended; reading a linked page has its own <see cref="PageOutcome"/>.</summary>
     public SourceStatus Status { get; internal set; }
-    /// <summary>The address selected from a link note, or null for every other source.</summary>
+    /// <summary>The selected address until reading succeeds, then the validated final address; null for non-link sources.</summary>
     public string? LinkAddress { get; init; }
     public PageOutcome? PageOutcome { get; init; }
     /// <summary>The linked page's readable text, kept as it was when it was read.</summary>
