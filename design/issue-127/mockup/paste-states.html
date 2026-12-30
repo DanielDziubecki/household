@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stany wklejania – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="paste.css">
+<link rel="stylesheet" href="sheet.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Stany wklejania</h1>
+      <p class="today">Arkusz porównawczy, nie ekran aplikacji</p>
+    </div>
+  </header>
+  <main class="sheet">
+    <section class="card intake" aria-labelledby="s1">
+      <h2 class="card-title" id="s1">Wysoki zrzut z telefonu</h2>
+      <p class="state-note">Cały obraz mieści się w podglądzie. Fokus na „Usuń”.</p>
+      <div class="box">
+        <div class="pasted">
+          <div class="pasted-view"><img src="screenshot-phone.svg" alt="Podgląd wklejonego obrazu"></div>
+          <div class="pasted-foot">
+            <p class="pasted-name">Wklejony obraz</p>
+            <button class="pasted-remove show-focus" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7.5 7.5 9 9M16.5 7.5l-9 9"/></svg><span>Usuń<span class="vh"> wklejony obraz</span></span></button>
+            <p class="pasted-hint">Zostanie wysłany dopiero, gdy wybierzesz „Dodaj do kalendarza”.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card intake" aria-labelledby="s2">
+      <h2 class="card-title" id="s2">Przeglądarka nie pokaże podglądu</h2>
+      <p class="state-note">Obraz nadal czeka w formularzu i można go wysłać albo usunąć.</p>
+      <div class="box">
+        <div class="pasted">
+          <div class="pasted-view">
+            <p class="pasted-none"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 16l4.5-4.5 3.5 3.5 2.5-2.5L20 18M15.5 9v.1"/></svg>Nie można pokazać podglądu.</p>
+          </div>
+          <div class="pasted-foot">
+            <p class="pasted-name">Wklejony obraz</p>
+            <button class="pasted-remove" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7.5 7.5 9 9M16.5 7.5l-9 9"/></svg><span>Usuń<span class="vh"> wklejony obraz</span></span></button>
+            <p class="pasted-hint">Zostanie wysłany dopiero, gdy wybierzesz „Dodaj do kalendarza”.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card intake" aria-labelledby="s3">
+      <h2 class="card-title" id="s3">Brak dostępu do schowka</h2>
+      <p class="state-note">Po odmowie w przeglądarce. Notatka i wybrany plik zostają.</p>
+      <div class="box">
+        <button class="paste-button" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 3.5h6v3.5H9zM12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg><span>Wklej zrzut ekranu</span></button>
+        <div class="action-problem">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>
+          <div>
+            <strong>Brak dostępu do schowka</strong>
+            <p>Zezwól przeglądarce na wklejanie i spróbuj ponownie albo wybierz plik.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card intake" aria-labelledby="s4">
+      <h2 class="card-title" id="s4">Przeglądarka bez odczytu schowka</h2>
+      <p class="state-note">Przycisku nie ma. Ctrl+V i Cmd+V nadal działają. Fokus na wyborze pliku.</p>
+      <div class="box">
+        <div class="file">
+          <input type="file" aria-label="Upuść tu PDF, zdjęcie lub zrzut ekranu">
+          <div class="file-face show-focus">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 17.5v-6M9.5 14l2.5-2.5 2.5 2.5"/></svg>
+            <p>Upuść tu PDF, zdjęcie lub zrzut ekranu</p>
+            <span class="file-pick" aria-hidden="true">Wybierz plik</span>
+          </div>
+        </div>
+        <div class="file-foot">
+          <p class="file-name">Nie wybrano pliku</p>
+          <p class="file-name">Do 10 MiB na plik i 20 megapikseli na zdjęcie, aby nie przeciążać aplikacji.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card intake" aria-labelledby="s5">
+      <h2 class="card-title" id="s5">Notatka i obraz naraz</h2>
+      <p class="state-note">Po wysłaniu: znany komunikat, notatka zostaje, obraz znika.</p>
+      <div class="box">
+        <label class="note-label" for="note-both">Wpisz notatkę</label>
+        <textarea class="note-input" id="note-both" rows="3">W czwartek 14 stycznia ortodonta Oli, wyjść z pracy o 15:30</textarea>
+      </div>
+      <button class="button-main" type="submit"><span>Dodaj do kalendarza</span></button>
+      <div class="intake-feedback">
+        <div class="notice problem">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h12v12H8zM16 8V4H4v12h4"/></svg>
+          <div>
+            <h2>Wybierz plik albo notatkę</h2>
+            <p class="outcome">Nie dodano wydarzenia.</p>
+            <p>Naraz można dodać tylko jedno z nich. Nic nie zostało zapisane ani wysłane. Notatka jest nadal w polu: dodaj ją teraz albo ją usuń i wybierz plik ponownie.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>
