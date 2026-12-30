@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stany zakresów – arkusz</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="calendar.css">
+<link rel="stylesheet" href="range.css">
+<link rel="stylesheet" href="sheet.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Stany zakresów</h1>
+      <p class="today">Arkusz do porównania, nie ekran aplikacji. Dzisiaj jest 12 stycznia 2027.</p>
+    </div>
+  </header>
+  <main class="sheet">
+    <section class="card month" aria-labelledby="s-gone">
+      <h2 class="card-title" id="s-gone">Zakończone i trwające zakresy</h2>
+      <div class="list-head">
+        <p class="from label">Wydarzenia od 7 stycznia</p>
+        <a class="shared-toggle" href="#s-gone"><span>Ukryj udostępnione</span></a>
+      </div>
+      <ul class="timeline">
+        <li class="row lead row-range gone">
+          <div>
+            <h3>Wyjazd na narty do Zakopanego</h3>
+            <p class="when">7–10 stycznia 2027</p>
+            <p class="time">Początek: <time datetime="2027-01-07T16:30">czwartek, 16:30</time></p>
+            <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle cx="16" cy="8" r="6"/><circle class="by" cx="7" cy="8" r="6.75"/></svg>Udostępnione przez Ciebie</p>
+            <p class="source"><a href="#s-gone">Szczegóły<span class="vh">: Wyjazd na narty do Zakopanego</span></a> <a href="#s-gone">Pokaż źródło<span class="vh">: Wyjazd na narty do Zakopanego</span></a> Dodano 28 grudnia, 19:42</p>
+          </div>
+        </li>
+        <li class="row row-range gone">
+          <p class="day">8–11 stycznia 2027</p>
+          <div>
+            <h3>Malowanie klatki schodowej</h3>
+            <p class="time">Początek: <time datetime="2027-01-08T07:00">piątek, 07:00</time></p>
+            <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle class="by" cx="7" cy="8" r="6.75"/></svg>Prywatne</p>
+            <p class="source"><a href="#s-gone">Szczegóły<span class="vh">: Malowanie klatki schodowej</span></a> <a href="#s-gone">Pokaż źródło<span class="vh">: Malowanie klatki schodowej</span></a> Dodano 2 stycznia, 8:15</p>
+          </div>
+        </li>
+        <li class="row row-range">
+          <p class="day">9–12 stycznia 2027</p>
+          <div>
+            <h3>Wizyta babci Krystyny</h3>
+            <p class="time">Początek: <time datetime="2027-01-09">sobota, bez podanej godziny</time></p>
+            <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle cx="7" cy="8" r="6"/><circle class="by" cx="16" cy="8" r="6.75"/></svg>Udostępnione przez drugą osobę</p>
+            <p class="source"><a href="#s-gone">Szczegóły<span class="vh">: Wizyta babci Krystyny</span></a> <a href="#s-gone">Pokaż źródło<span class="vh">: Wizyta babci Krystyny</span></a> Dodano 5 stycznia, 16:48</p>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <section class="card month" aria-labelledby="s-new">
+      <h2 class="card-title" id="s-new">Po „Przejdź do wydarzenia”</h2>
+      <div class="list-head">
+        <p class="from label">Wydarzenia od 19 stycznia</p>
+        <a class="shared-toggle" href="#s-new"><span>Ukryj udostępnione</span></a>
+      </div>
+      <ul class="timeline">
+        <li class="row lead row-range">
+          <div>
+            <h3>Półkolonie sportowe Kuby</h3>
+            <p class="when">18–22 stycznia 2027</p>
+            <p class="time">Początek: <time datetime="2027-01-18T08:00">poniedziałek, 08:00</time></p>
+            <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle cx="7" cy="8" r="6"/><circle class="by" cx="16" cy="8" r="6.75"/></svg>Udostępnione przez drugą osobę</p>
+            <p class="source"><a href="#s-new">Szczegóły<span class="vh">: Półkolonie sportowe Kuby</span></a> <a href="#s-new">Pokaż źródło<span class="vh">: Półkolonie sportowe Kuby</span></a> Dodano 4 stycznia, 9:20</p>
+          </div>
+        </li>
+        <li class="row row-range">
+          <p class="day">18 stycznia – 5 lutego 2027</p>
+          <div>
+            <h3>Remont łazienki</h3>
+            <p class="time">Początek: <time datetime="2027-01-18T09:00">poniedziałek, 09:00</time></p>
+            <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle class="by" cx="7" cy="8" r="6.75"/></svg>Prywatne</p>
+            <p class="source"><a href="#s-new">Szczegóły<span class="vh">: Remont łazienki</span></a> <a href="#s-new">Pokaż źródło<span class="vh">: Remont łazienki</span></a> Dodano 7 stycznia, 12:31</p>
+          </div>
+        </li>
+        <li class="row row-range show-focus" tabindex="-1">
+          <p class="day">19–20 stycznia 2027</p>
+          <div>
+            <span class="new">Nowe</span>
+            <h3>Szkolenie z pierwszej pomocy</h3>
+            <p class="time">Początek: <time datetime="2027-01-19T09:00">wtorek, 09:00</time></p>
+            <p class="whose"><svg viewBox="0 0 24 16" aria-hidden="true"><circle class="by" cx="7" cy="8" r="6.75"/></svg>Prywatne</p>
+            <p class="source"><a href="#s-new">Szczegóły<span class="vh">: Szkolenie z pierwszej pomocy</span></a> <a href="#s-new">Pokaż źródło<span class="vh">: Szkolenie z pierwszej pomocy</span></a> Dodano 12 stycznia, 10:14</p>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <section class="card month" data-shared="hidden" aria-labelledby="s-shared">
+      <h2 class="card-title" id="s-shared">Trwa tylko ukryte, udostępnione wydarzenie</h2>
+      <div class="list-head">
+        <p class="from label">Wydarzenia od 9 lutego</p>
+        <a class="shared-toggle" href="#s-shared"><span>Pokaż udostępnione</span></a>
+      </div>
+      <p class="none">Od wybranego dnia nie ma prywatnych wydarzeń.</p>
+    </section>
+
+    <section class="card month" data-shared="hidden" aria-labelledby="s-after">
+      <h2 class="card-title" id="s-after">Dzień po jego zakończeniu</h2>
+      <div class="list-head">
+        <p class="from label">Wydarzenia od 10 lutego</p>
+        <a class="shared-toggle" href="#s-after"><span>Pokaż udostępnione</span></a>
+      </div>
+      <p class="none">Od wybranego dnia nie ma wydarzeń.</p>
+    </section>
+  </main>
+</div>
+</body>
+</html>
