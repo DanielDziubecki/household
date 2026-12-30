@@ -71,6 +71,9 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
     builder.Services.AddScoped<SourceStore>();
     builder.Services.AddScoped<ItemTypeStore>();
     builder.Services.AddSingleton(TimeProvider.System);
+    builder.Services.AddScoped<AskUsageStore>();
+    builder.Services.AddScoped<Household.Web.Ask.AskService>();
+    builder.Services.AddScoped<Household.Web.Ask.OpenRouterAnswerReader>();
     builder.Services.AddHouseholdAuth();
     builder.Services.AddGmailProof();
     builder.Services.AddRazorPages();

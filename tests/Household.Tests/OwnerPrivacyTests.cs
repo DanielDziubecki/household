@@ -335,6 +335,21 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
             }
             Assert.Contains($"{other.Marker} typed", await otherBrowser.ReadAsync($"/items/{other.Typed}"), StringComparison.Ordinal);
         }
+        foreach (var (reader, outsider, marker) in new[] { (owner, second, "Klon"), (second, owner, "Brzoza") })
+        {
+            var privateNote = await SaveAsync(reader, $"Przegląd {marker} jest o 10:37.");
+            var question = $"O której jest {marker}?";
+            using var ownAsk = await PostAsync(reader, "/?handler=Ask", "ask", new() { ["question"] = question });
+            using var outsiderAsk = await PostAsync(outsider, "/?handler=Ask", "ask", new() { ["question"] = question });
+            Assert.Equal(HttpStatusCode.OK, ownAsk.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, outsiderAsk.StatusCode);
+            Assert.Contains("Odpowiadanie nie jest skonfigurowane", WebUtility.HtmlDecode(await ownAsk.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+            var hidden = WebUtility.HtmlDecode(await outsiderAsk.Content.ReadAsStringAsync(Ct));
+            Assert.Contains("Nie wiem", hidden, StringComparison.Ordinal);
+            Assert.DoesNotContain("10:37", hidden, StringComparison.Ordinal);
+            Assert.DoesNotContain(privateNote.ToString(), hidden, StringComparison.Ordinal);
+        }
+        covered.Add("POST /Index Ask");
         await AssertInventoryAsync(app, covered);
     }
 
