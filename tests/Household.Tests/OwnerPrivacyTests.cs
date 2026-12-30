@@ -14,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Xunit;
+using static Household.Tests.PublicPageFetcherTests;
 
 namespace Household.Tests;
 
@@ -75,6 +76,68 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
             {
                 using var response = await reader.GetAsync($"/sources/{id}");
                 Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ABackgroundLinkJobOnlyTouchesTheSourceOfTheOwnerItNames()
+    {
+        var google = new AuthTests.FakeGoogle();
+        var database = TestDatabase();
+        await using var page = new PageServer((_, _) => Reply(200, "<p>Workshop page</p>"u8.ToArray(), "Content-Type: text/html\r\n"));
+        using var app = CreateHost(database, google, services => services.AddSingleton(LocalNetwork(page)),
+            new() { ["LinkIntake:Enabled"] = "true" });
+        using var owner = new AuthTests.Browser(app);
+        using var second = new AuthTests.Browser(app);
+        await SignInAsync(google, owner, OwnerSubject, IntakeHost.AllowedEmail);
+        await SignInAsync(google, second, SecondSubject, SecondEmail);
+        // A shared link note that is still waiting to be read.
+        var target = Guid.NewGuid();
+        await using var connection = new NpgsqlConnection(database);
+        await connection.OpenAsync(Ct);
+        await using (var seed = new NpgsqlCommand("""
+            INSERT INTO sources ("Id", "Note", "IntakeAt", "Status", "OwnerKey", "IsShared", "LinkAddress", "PageOutcome") VALUES
+                (@id, 'Shared http://workshop.example/target', '2026-12-27 10:00:00+00', 'Pending', 'google:privacy-owner-subject', true, 'http://workshop.example/target', 'Pending')
+            """, connection))
+        {
+            seed.Parameters.AddWithValue("id", target);
+            await seed.ExecuteNonQueryAsync(Ct);
+        }
+        var before = await RowAsync();
+        var jobs = app.Services.GetRequiredService<LinkNoteJobs>();
+
+        jobs.Add(new(target, $"google:{SecondSubject}"));
+        // The worker takes one job at a time, so when it has read this note it has finished the mismatched job.
+        var submitted = await SaveAsync(second, "Second http://workshop.example/second");
+        await WaitUntilReadAsync(submitted);
+
+        Assert.StartsWith("GET /second ", Assert.Single(page.Requests), StringComparison.Ordinal);
+        Assert.Equal(before, await RowAsync());
+        Assert.Contains("Shared http://workshop.example/target", await second.ReadAsync($"/sources/{target}"), StringComparison.Ordinal);
+        using var hidden = await owner.GetAsync($"/items/{submitted}");
+        Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+
+        jobs.Add(new(target, $"google:{OwnerSubject}"));
+        await WaitUntilReadAsync(target);
+        Assert.Equal(2, page.Requests.Count);
+
+        async Task<string?> RowAsync()
+        {
+            await using var read = new NpgsqlCommand("SELECT to_jsonb(s)::text FROM sources s WHERE \"Id\" = @id", connection);
+            read.Parameters.AddWithValue("id", target);
+            return await read.ExecuteScalarAsync(Ct) as string;
+        }
+
+        async Task WaitUntilReadAsync(Guid id)
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            limit.CancelAfter(TimeSpan.FromSeconds(30));
+            await using var read = new NpgsqlCommand("""SELECT "PageOutcome" = 'Read' AND "Status" = 'InvalidOutput' FROM sources WHERE "Id" = @id""", connection);
+            read.Parameters.AddWithValue("id", id);
+            while (await read.ExecuteScalarAsync(limit.Token) is not true)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(20), limit.Token);
             }
         }
     }

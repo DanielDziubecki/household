@@ -1,5 +1,6 @@
 @model Household.Web.Pages.IndexModel
 @using Household.Web.Calendar
+@using Household.Web.Pages
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 @{
     var jump = Model.IntakeJump;
@@ -7,7 +8,36 @@
 <div id="intake-feedback" class="intake-feedback" data-source="@Model.SubmittedSource"
      data-keep-note="@(Model.NoteText is null ? null : "true")" data-calendar="@(Model.RefreshCalendar ? "true" : null)"
      data-payments="@(Model.RefreshPayments ? "true" : null)" data-untyped="@(Model.RefreshUntyped ? "true" : null)">
-  @if (Model.SavedItem is { } saved)
+  @if (Model.IsLinkPending)
+  {
+      <div class="notice" role="@(Model.IsIntakeRegionRequest ? null : "status")">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
+        <div>
+          <h2>Notatka zapisana</h2>
+          <p>Strona z linku jest jeszcze odczytywana. Wynik pojawi się w zapisanej pozycji.</p>
+          <a href="/items/@Model.SubmittedSource">Otwórz zapisaną pozycję</a>
+        </div>
+      </div>
+  }
+  else if (Model.IsPageUnread && Model.SavedItem is { } fromNote)
+  {
+      <div class="notice problem" role="alert">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@IndexModel.UnreadIcon"/></svg>
+        <div>
+          <h2>@IndexModel.UnreadTitle</h2>
+          <p class="outcome">Zapisano tylko to, co jest w treści notatki.</p>
+          <p>Typ: @fromNote.TypeLabel. Wydarzenia: @fromNote.EventCount. Płatności: @fromNote.PaymentCount.</p>
+          <div class="notice-links">
+            <a href="/items/@fromNote.Item.SourceId">Zobacz odczytane dane</a>
+            @if (jump is not null)
+            {
+                <a href="@jump.Href" data-region="month" data-intake-event="@jump.Event.SourceId">Przejdź do wydarzenia</a>
+            }
+          </div>
+        </div>
+      </div>
+  }
+  else if (Model.SavedItem is { } saved)
   {
       <div class="@(saved.IsUncertain ? "notice problem" : "notice")" role="@(saved.IsUncertain ? "alert" : Model.IsIntakeRegionRequest ? null : "status")">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="@(saved.IsUncertain ? "M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8v.1" : "m8 12.5 2.7 2.7L16 9.5")"/></svg>

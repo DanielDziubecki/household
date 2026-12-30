@@ -5,6 +5,10 @@ namespace Household.Web.Extraction;
 public interface IEventExtractor
 {
     Task<ExtractionResult> ExtractAsync(byte[] bytes, string mediaType, DateOnly intakeDay, TypeCatalog catalog, CancellationToken cancellationToken);
+
+    /// <summary>Extracts from a note's own prose followed by the text of the web page it links to, both as UTF-8 plain text.</summary>
+    Task<ExtractionResult> ExtractPageAsync(byte[] text, DateOnly intakeDay, TypeCatalog catalog, CancellationToken cancellationToken) =>
+        ExtractAsync(text, "text/plain", intakeDay, catalog, cancellationToken);
 }
 
 /// <param name="PeopleReasons">For each person, why the name is uncertain, or null for a valid name.</param>

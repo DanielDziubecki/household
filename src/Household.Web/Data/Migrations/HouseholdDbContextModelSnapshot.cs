@@ -204,6 +204,9 @@ namespace Household.Web.Data.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<string>("LinkAddress")
+                        .HasColumnType("text");
+
                     b.Property<string>("MediaType")
                         .HasColumnType("text");
 
@@ -215,6 +218,15 @@ namespace Household.Web.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("text")
                         .HasDefaultValue("legacy-owner");
+
+                    b.Property<string>("PageFailure")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PageOutcome")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PageText")
+                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset?>("SharedEventAlertClaimedAt")
                         .HasColumnType("timestamp with time zone");

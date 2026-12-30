@@ -24,7 +24,7 @@ public sealed class ItemsModel(HouseholdDbContext database) : PageModel
                            join item in database.Items on source.Id equals item.SourceId into items
                            from item in items.DefaultIfEmpty()
                            orderby source.IntakeAt descending, source.Id
-                           select new { source.Id, source.IntakeAt, source.Note, source.Status, source.MediaType, Item = item })
+                           select new { source.Id, source.IntakeAt, source.Note, source.Status, source.MediaType, source.PageOutcome, Item = item })
             .ToListAsync(cancellationToken);
         HasSources = saved.Count > 0;
         StoredTypes = saved.Select(row => StoredType(row.Item)).OfType<string>().Distinct()
@@ -36,7 +36,7 @@ public sealed class ItemsModel(HouseholdDbContext database) : PageModel
             .Where(row => phrase.Length == 0 || Contains(row.Item?.Title, phrase) || Contains(row.Item?.Summary, phrase)
                 || Contains(row.Note, phrase) || row.Item?.ReadOtherFacts().People.Any(person => Contains(person, phrase)) == true)
             .Select(row => new SavedRow(row.Id, row.IntakeAt, row.Note is not null, row.Item,
-                ReadingStatus.ForSavedSource(row.Status, row.MediaType, row.Item is not null))).ToList();
+                ReadingStatus.ForSavedSource(row.Status, row.MediaType, row.Item is not null, row.PageOutcome))).ToList();
     }
 
     private static string? StoredType(ItemFacts? item) => item?.TypeRejection is null ? item?.TypeName : null;
