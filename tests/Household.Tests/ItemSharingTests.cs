@@ -448,6 +448,31 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
     }
 
     [Fact]
+    public async Task SharedRangeAndItsDaysHideAndComeBackWhileAnotherAccountsPrivateRangeNeverAppears()
+    {
+        using var home = await OpenAsync(householdOwnerShares: true);
+        await SeedRangeAsync(home.App, "Own private range", new(2026, 12, 27), new(2026, 12, 29), $"google:{OwnerSubject}", isShared: false);
+        await SeedRangeAsync(home.App, "Shared range", new(2026, 12, 29), new(2027, 1, 2), $"google:{SecondSubject}", isShared: true);
+        await SeedRangeAsync(home.App, "Foreign private range", new(2026, 12, 24), new(2027, 1, 5), $"google:{SecondSubject}", isShared: false);
+        var all = await home.Sharer.ReadAsync("/?month=2026-12&day=2026-12-28");
+        Assert.Equal([("Own private range", Private), ("Shared range", SharedByOther)], Listed(all));
+        Assert.Equal([27, 28, 29, 30, 31], MarkedDays(all));
+
+        var hidden = await home.Sharer.ReadAsync(Toggle(all, "Ukryj udostępnione"));
+        Assert.Equal([("Own private range", Private)], Listed(hidden));
+        Assert.Equal([27, 28, 29], MarkedDays(hidden));
+        Assert.Contains("28 grudnia, wybrany, pokaż wydarzenia", Calendar(hidden), StringComparison.Ordinal);
+        Assert.Equal(Calendar(all), Calendar(await home.Sharer.ReadAsync(Toggle(hidden, "Pokaż udostępnione"))));
+
+        var lastDay = await home.Sharer.ReadAsync("/?day=2027-01-02&shared=hidden");
+        Assert.Empty(Listed(lastDay));
+        Assert.Contains("<p class=\"none\">Od wybranego dnia nie ma prywatnych wydarzeń.</p>", Calendar(lastDay), StringComparison.Ordinal);
+        Assert.Equal([("Shared range", SharedByOther)], Listed(await home.Sharer.ReadAsync(Toggle(lastDay, "Pokaż udostępnione"))));
+        var dayAfter = Calendar(await home.Sharer.ReadAsync("/?day=2027-01-03&shared=hidden"));
+        Assert.Contains("<p class=\"none\">Od wybranego dnia nie ma wydarzeń.</p>", dayAfter, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task SharedEventsStayHiddenAcrossCalendarLinksAndANewPrivateEvent()
     {
         using var home = await OpenAsync(householdOwnerShares: true);
@@ -502,6 +527,19 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
         }
         await store.SaveChangesAsync(Ct);
     }
+
+    private static async Task SeedRangeAsync(IntakeHost app, string title, DateOnly first, DateOnly last, string ownerKey, bool isShared)
+    {
+        using var scope = app.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
+        var source = new StoredSource { Id = Guid.NewGuid(), Note = title, IntakeAt = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero), OwnerKey = ownerKey, IsShared = isShared };
+        store.Sources.Add(source);
+        store.Events.Add(new CalendarEvent(Guid.NewGuid(), source.Id, title, first, null, null) { EndDate = last });
+        await store.SaveChangesAsync(Ct);
+    }
+
+    private static int[] MarkedDays(string home) => [.. Regex.Matches(Calendar(home), "aria-label=\"([0-9]+) [^\"]*, pokaż wydarzenia\"", RegexOptions.None, TimeSpan.FromSeconds(1))
+        .Select(day => int.Parse(day.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))];
 
     private static string Calendar(string home) => Section(WebUtility.HtmlDecode(home), "month-label");
 

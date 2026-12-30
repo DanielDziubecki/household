@@ -162,6 +162,12 @@
   font-weight: var(--font-weight-medium);
 }
 
+/* A range is too long for the date column: it gets the line above the title, and the title keeps its column.
+   The first row of the list is not a grid, so these rules don't change it. */
+.row-range { row-gap: var(--space-xs); }
+.row-range .day { grid-column: 1 / -1; text-wrap: balance; }
+.row-range > div { grid-column: 2; }
+
 /* The first event: full width, larger, date and time on one line */
 .row.lead { display: block; padding-top: var(--space-xs); }
 .row.lead:not(:last-child) { padding-bottom: var(--space-s); }

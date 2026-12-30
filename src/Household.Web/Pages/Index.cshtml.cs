@@ -268,11 +268,10 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
             if (SavedItem is { EventCount: > 0 })
             {
                 var today = HomeCalendar.WarsawDay(clock.GetUtcNow());
-                var added = JumpTarget(await DatedEvents(sourceId: source.Id).ToListAsync(cancellationToken), source.Id, today);
-                if (added is not null)
+                var events = await DatedEvents().ToListAsync(cancellationToken);
+                if (JumpTarget(events, source.Id, today) is { } added)
                 {
-                    var sameDay = await DatedEvents(date: added.Date).ToListAsync(cancellationToken);
-                    IntakeJump = new(added, PositionOnDate(sameDay, added));
+                    IntakeJump = JumpTo(events, added);
                 }
             }
             RefreshCalendar = IntakeJump is not null;
@@ -335,12 +334,11 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
                 justAdded = JumpTarget(items, id, today);
                 if (justAdded is not null)
                 {
-                    var position = PositionOnDate(items, justAdded);
-                    IntakeJump = new(justAdded, position);
+                    IntakeJump = JumpTo(items, justAdded);
                     if (month is null && day is null)
                     {
                         day = HomeCalendar.IsoDate(justAdded.Date);
-                        shown = Math.Max(shown.GetValueOrDefault(), position);
+                        shown = Math.Max(shown.GetValueOrDefault(), HomeCalendar.PositionFromItsDay(items, justAdded, sharedHidden));
                     }
                 }
             }
@@ -348,14 +346,15 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         Calendar = new HomeCalendar(today, month, day, items, justAdded, shown, sharedHidden);
     }
 
-    private IQueryable<EventView> DatedEvents(Guid? sourceId = null, DateOnly? date = null) =>
+    private IQueryable<EventView> DatedEvents() =>
         from item in database.Events
         join source in database.Sources on item.SourceId equals source.Id
-        where item.Date.HasValue && (sourceId == null || item.SourceId == sourceId) && (date == null || item.Date == date)
+        where item.Date.HasValue
         orderby item.Date, item.Time, source.IntakeAt, item.Id
         select new EventView(item.SourceId, item.Title, item.Date.GetValueOrDefault(), item.Time, source.IntakeAt, source.Note != null)
         {
             Id = item.Id,
+            EndDate = item.EndDate,
             HasDetails = true,
             Sharing = !source.IsShared ? EventSharing.Private
                 : database.OwnedSources.Any(owned => owned.Id == source.Id) ? EventSharing.ByViewer : EventSharing.ByOther,
@@ -364,8 +363,9 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
     private static EventView? JumpTarget(IReadOnlyList<EventView> items, Guid sourceId, DateOnly today) =>
         items.FirstOrDefault(item => item.SourceId == sourceId && item.Date >= today) ?? items.FirstOrDefault(item => item.SourceId == sourceId);
 
-    private static int PositionOnDate(IEnumerable<EventView> items, EventView target) =>
-        items.Where(item => item.Date == target.Date).TakeWhile(item => item.Id != target.Id).Count() + 1;
+    /// <summary>The link opens a list that shows shared events, whatever the current view hides.</summary>
+    private static EventJump JumpTo(IReadOnlyList<EventView> items, EventView target) =>
+        new(target, HomeCalendar.PositionFromItsDay(items, target, sharedHidden: false));
 
     private async Task<SourceStatus?> LoadIntakeNoticeAsync(Guid id, CancellationToken cancellationToken)
     {

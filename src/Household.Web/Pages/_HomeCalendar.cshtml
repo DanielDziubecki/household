@@ -35,7 +35,7 @@
               var date = Model.Month.AddDays(day - 1);
               var today = date == Model.Today;
               var selected = date == Model.SelectedDay;
-              var hasEvents = Model.MonthEvents.Any(item => item.Date == date);
+              var hasEvents = Model.MonthEvents.Any(item => item.Covers(date));
               var classes = (hasEvents, selected) switch
               {
                   (true, true) => "has-events selected",
