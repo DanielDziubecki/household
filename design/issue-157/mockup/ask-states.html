@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stany karty Zapytaj – arkusz</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="ask.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Stany karty Zapytaj</h1>
+      <p class="today">Arkusz do porównania, nie ekran aplikacji.</p>
+    </div>
+  </header>
+  <main class="sheet">
+    <section class="card ask" aria-labelledby="l1">
+      <p class="label state-name">Brak pewnej odpowiedzi</p>
+      <h2 class="card-title" id="l1">Zapytaj</h2>
+      <p class="ask-hint">Odpowiedzi z notatek i zapisanych stron, które widzisz.</p>
+      <form>
+        <div class="ask-field">
+          <label class="vh" for="q1">Twoje pytanie</label>
+          <input class="ask-input" id="q1" type="text" value="Ile kosztuje karnet na basen?">
+          <button class="ask-send" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.500 11.500 12 5l6.500 6.500"/></svg><span class="vh">Zapytaj</span></button>
+        </div>
+      </form>
+      <div class="ask-answer">
+        <h3 class="said">Nie wiem</h3>
+        <p class="why">Nie ma na to pewnej odpowiedzi w notatkach i zapisanych stronach, które widzisz. Możesz zapytać inaczej, na przykład o jedną datę, godzinę albo kwotę.</p>
+      </div>
+    </section>
+
+    <section class="card ask" aria-labelledby="l2">
+      <p class="label state-name">Limit na dziś</p>
+      <h2 class="card-title" id="l2">Zapytaj</h2>
+      <p class="ask-hint">Odpowiedzi z notatek i zapisanych stron, które widzisz.</p>
+      <form>
+        <div class="ask-field">
+          <label class="vh" for="q2">Twoje pytanie</label>
+          <input class="ask-input" id="q2" type="text" value="Do której jest przychodnia?">
+          <button class="ask-send" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.500 11.500 12 5l6.500 6.500"/></svg><span class="vh">Zapytaj</span></button>
+        </div>
+      </form>
+      <div class="ask-strip">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.200l3.400 2"/></svg>
+        <div><strong>Limit pytań na dziś jest wykorzystany</strong><p>Domownicy mają razem 100 pytań dziennie. Zapytaj ponownie po północy.</p></div>
+      </div>
+    </section>
+
+    <section class="card ask" aria-labelledby="l3">
+      <p class="label state-name">Nie udało się odczytać</p>
+      <h2 class="card-title" id="l3">Zapytaj</h2>
+      <p class="ask-hint">Odpowiedzi z notatek i zapisanych stron, które widzisz.</p>
+      <form>
+        <div class="ask-field">
+          <label class="vh" for="q3">Twoje pytanie</label>
+          <input class="ask-input" id="q3" type="text" value="Do której jest przychodnia?">
+          <button class="ask-send" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.500 11.500 12 5l6.500 6.500"/></svg><span class="vh">Zapytaj</span></button>
+        </div>
+      </form>
+      <div class="ask-strip failed">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.800 20h18.400zM12 10v4.500M12 17.200v.1"/></svg>
+        <div><strong>Nie udało się uzyskać odpowiedzi</strong><p>Odpowiedź może być w Twoich zapiskach, ale nie udało się ich teraz odczytać. Spróbuj jeszcze raz.</p></div>
+      </div>
+    </section>
+
+    <section class="card ask" aria-labelledby="l4">
+      <p class="label state-name">Brak konfiguracji</p>
+      <h2 class="card-title" id="l4">Zapytaj</h2>
+      <p class="ask-hint">Odpowiedzi z notatek i zapisanych stron, które widzisz.</p>
+      <form>
+        <div class="ask-field">
+          <label class="vh" for="q4">Twoje pytanie</label>
+          <input class="ask-input" id="q4" type="text" value="Do której jest przychodnia?">
+          <button class="ask-send" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.500 11.500 12 5l6.500 6.500"/></svg><span class="vh">Zapytaj</span></button>
+        </div>
+      </form>
+      <div class="ask-strip failed">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.800 20h18.400zM12 10v4.500M12 17.200v.1"/></svg>
+        <div><strong>Odpowiadanie nie jest skonfigurowane</strong><p>Brakuje ustawień połączenia z AI. Pytanie nie zostało wysłane.</p></div>
+      </div>
+    </section>
+
+    <section class="card ask" aria-labelledby="l5">
+      <p class="label state-name">Puste pytanie</p>
+      <h2 class="card-title" id="l5">Zapytaj</h2>
+      <p class="ask-hint">Odpowiedzi z notatek i zapisanych stron, które widzisz.</p>
+      <form>
+        <div class="ask-field">
+          <label class="vh" for="q5">Twoje pytanie</label>
+          <input class="ask-input" id="q5" type="text" placeholder="Do której jest przychodnia?" aria-invalid="true" aria-describedby="w5">
+          <button class="ask-send" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.500 11.500 12 5l6.500 6.500"/></svg><span class="vh">Zapytaj</span></button>
+        </div>
+        <p class="ask-wrong" id="w5">Wpisz pytanie.</p>
+      </form>
+    </section>
+
+    <section class="card ask" aria-labelledby="l6">
+      <p class="label state-name">Za długie pytanie</p>
+      <h2 class="card-title" id="l6">Zapytaj</h2>
+      <p class="ask-hint">Odpowiedzi z notatek i zapisanych stron, które widzisz.</p>
+      <form>
+        <div class="ask-field">
+          <label class="vh" for="q6">Twoje pytanie</label>
+          <input class="ask-input" id="q6" type="text" value="Kiedy dokładnie mamy umówiony przegląd pieca gazowego w kotłowni i czy ktoś zadzwoni dzień wcześniej, żeby to potwierdzić, bo w poprzednim roku nikt nie zadzwonił, a potem okazało się, że trzeba było przygotować dokumenty z ostatniej kontroli kominiarskiej i odsunąć szafkę, która stoi tuż obok pieca, i chcę to tym razem zrobić na czas" aria-invalid="true" aria-describedby="w6">
+          <button class="ask-send" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.500 11.500 12 5l6.500 6.500"/></svg><span class="vh">Zapytaj</span></button>
+        </div>
+        <p class="ask-wrong" id="w6">Pytanie jest za długie. Skróć je do 300 znaków.</p>
+      </form>
+    </section>
+  </main>
+</div>
+</body>
+</html>

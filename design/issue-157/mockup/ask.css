@@ -1,0 +1,111 @@
+/* NEW in #157: the Ask card. These rules go into home.css. */
+
+/* Phone: the first card, above the calendar. Desktop: top of the right column. */
+.home > .ask { margin-bottom: var(--space-l); }
+
+.ask-hint { margin-top: var(--space-xs); color: var(--color-ink-soft); font-size: var(--font-size-small); }
+
+/* One line: the field, with the send button inside its right end. */
+.ask-field { position: relative; margin-top: var(--space-m); }
+.ask-input {
+  display: block;
+  width: 100%;
+  height: calc(var(--space-touch) + var(--space-s));
+  padding: 0 calc(var(--space-touch) + var(--space-m)) 0 var(--space-l);
+  border: 1px solid var(--color-ink-soft);
+  border-radius: var(--radius-pill);
+  background: var(--color-white);
+  color: var(--color-ink);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+.ask-input::placeholder { color: var(--color-ink-soft); opacity: 1; }
+.ask-input[aria-invalid="true"] { border: 2px solid var(--color-ink); }
+.ask-send {
+  position: absolute;
+  top: var(--space-xs);
+  right: var(--space-xs);
+  display: grid;
+  place-items: center;
+  width: var(--space-touch);
+  height: var(--space-touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-ink);
+  color: var(--color-white);
+  cursor: pointer;
+}
+.ask-send .icon { width: var(--space-l); height: var(--space-l); }
+
+/* Waiting: the question stays readable, the button goes quiet and keeps its place and its arrow. */
+.ask-input[readonly] { background: transparent; }
+.ask-send[aria-busy="true"] { background: var(--color-tint); color: var(--color-ink-soft); cursor: progress; }
+.ask-send[aria-busy="true"] > .icon { animation: none; }
+
+/* The look of .wrong, which the app already uses under a refused field. */
+.ask-wrong {
+  margin-top: var(--space-s);
+  padding: var(--space-s) var(--space-m);
+  border-radius: calc(var(--radius-control) - var(--space-s));
+  background: var(--color-attention);
+  overflow-wrap: anywhere;
+}
+
+/* The answer is the largest text in the card; the question above it is quiet. */
+.ask-answer { margin-top: var(--space-l); overflow-wrap: anywhere; }
+.ask-answer .asked { color: var(--color-ink-soft); font-size: var(--font-size-small); font-weight: var(--font-weight-regular); line-height: var(--line-height-text); }
+.ask-answer .said { margin-top: var(--space-xs); font-size: var(--font-size-title); font-weight: var(--font-weight-medium); line-height: var(--line-height-tight); text-wrap: pretty; }
+.ask-answer .why { margin-top: var(--space-s); color: var(--color-ink-soft); font-size: var(--font-size-small); }
+
+/* The source: one large link, in the shape of .page-link on the note page. */
+.ask-source {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-m);
+  margin-top: var(--space-m);
+  padding: var(--space-m);
+  border-radius: var(--radius-control);
+  background: var(--color-tint);
+  font-size: var(--font-size-small);
+  text-decoration: none;
+}
+.ask-source strong { display: block; font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); text-decoration: underline; text-decoration-thickness: 1px; }
+.ask-source .meta { display: block; color: var(--color-ink-soft); }
+.ask-source .icon { width: var(--space-l); height: var(--space-l); }
+.ask-source:hover { background: var(--color-ink); color: var(--color-white); }
+.ask-source:hover .meta { color: inherit; }
+
+/* Progress, failure and limit: the strip that intake already uses. */
+.ask-strip {
+  display: flex;
+  gap: var(--space-s);
+  margin-top: var(--space-m);
+  padding: var(--space-m);
+  border-radius: var(--radius-control);
+  background: var(--color-tint);
+  font-size: var(--font-size-small);
+}
+.ask-strip > div { min-width: 0; }
+.ask-strip strong { display: block; font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); }
+.ask-strip .icon { width: var(--space-l); height: var(--space-l); }
+.ask-strip.failed { background: var(--color-attention); }
+.ask-strip .ring {
+  flex: none;
+  width: var(--space-l);
+  height: var(--space-l);
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-pill);
+  animation: busy-turn 800ms linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .ask-strip .ring { animation: none; } }
+
+@media (min-width: 60rem) {
+  /* Ask and the right column stack beside the calendar; the second row takes all spare height. */
+  .home { grid-template-rows: auto 1fr; }
+  .home > .ask { grid-column: 2; grid-row: 1; margin-bottom: 0; }
+  .home > .events { grid-column: 1; grid-row: 1 / span 2; }
+  .home > .side { grid-column: 2; grid-row: 2; }
+}
