@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
+using Household.Web.Backups;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Household.Tests;
@@ -90,18 +92,106 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
     }
 
     [Fact]
-    public async Task ConcurrentColdLoadsShareOneRead()
+    public async Task StartupChecksBothRecordsWithoutBlockingHealth()
     {
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var storage = new Storage { Answer = Captured("verified"), Gate = release.Task };
         using var home = await Home.OpenAsync(postgres, storage, AfterRun);
+        using var anonymous = new AuthTests.Browser(home.App);
 
-        var loads = Enumerable.Range(0, 4).Select(_ => home.ReadAsync()).ToArray();
+        try
+        {
+            await storage.WaitForRequestsAsync(2);
+            using var health = await anonymous.GetAsync("/health").WaitAsync(Watchdog, Ct);
+            Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+            Assert.Equal([FailureUrl, SuccessUrl], storage.Requests.Order());
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+        AssertOnly(Current, await home.ReadAsync());
+    }
+
+    [Fact]
+    public async Task HomeStopsWaitingBeforeSlowStartupReadCompletesAndUsesItsCachedResult()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var storage = new Storage { Answer = Captured("verified"), Gate = release.Task };
+        using var home = await Home.OpenAsync(postgres, storage, AfterRun);
         await storage.WaitForRequestsAsync(2);
-        release.SetResult();
 
-        Assert.All(await Task.WhenAll(loads), page => AssertOnly(Current, page));
+        try
+        {
+            var early = home.ReadAsync();
+            await home.Clock.WaitForHomeWaitAsync();
+            Assert.False(early.IsCompleted);
+            home.Clock.Now = AfterRun.AddSeconds(1);
+            home.Clock.EndHomeWait();
+            AssertOnly(null, await early.WaitAsync(Watchdog, Ct));
+        }
+        finally
+        {
+            home.Clock.Now = AfterRun.AddSeconds(2);
+            release.TrySetResult();
+        }
+
+        AssertOnly(Current, await home.ReadAsync().WaitAsync(Watchdog, Ct));
         Assert.Equal([FailureUrl, SuccessUrl], storage.Requests.Order());
+
+        storage.Answer = Captured("failed");
+        home.Clock.Now = AfterRun.AddSeconds(61);
+        AssertOnly(Current, await home.ReadAsync().WaitAsync(Watchdog, Ct));
+        Assert.Equal(2, storage.Requests.Count);
+        home.Clock.Now = AfterRun.AddSeconds(62);
+        AssertOnly(Failed, await home.ReadAsync().WaitAsync(Watchdog, Ct));
+        Assert.Equal(4, storage.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConcurrentColdLoadsShareOneReadEvenWhenOneWaiterCancels(bool afterExpiry)
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var storage = new Storage { Answer = Captured("verified"), Gate = afterExpiry ? Task.CompletedTask : release.Task };
+        using var home = await Home.OpenAsync(postgres, storage, AfterRun);
+        if (afterExpiry)
+        {
+            AssertOnly(Current, await home.ReadAsync().WaitAsync(Watchdog, Ct));
+            home.Clock.Now = AfterRun.AddSeconds(60);
+            storage.Gate = release.Task;
+        }
+
+        var status = home.App.Services.GetRequiredService<BackupStatus>();
+        using var disconnect = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var expectedRequests = afterExpiry ? 4 : 2;
+        Task<string> remaining;
+        try
+        {
+            if (!afterExpiry)
+            {
+                await storage.WaitForRequestsAsync(2);
+            }
+            var homeWaits = home.Clock.HomeWaits;
+            remaining = home.ReadAsync();
+            await storage.WaitForRequestsAsync(expectedRequests);
+            await home.Clock.WaitForHomeWaitAsync(homeWaits + 1);
+            var departing = status.FindAsync(disconnect.Token);
+            Assert.False(departing.IsCompleted);
+
+            await disconnect.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => departing.WaitAsync(Watchdog, Ct));
+            Assert.False(remaining.IsCompleted);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        AssertOnly(Current, await remaining.WaitAsync(Watchdog, Ct));
+        AssertOnly(Current, await home.ReadAsync().WaitAsync(Watchdog, Ct));
+        Assert.Equal(expectedRequests, storage.Requests.Count);
     }
 
     [Theory]
@@ -117,7 +207,7 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
         var storage = new Storage { Answer = _ => (status, body) };
         using var home = await Home.OpenAsync(postgres, storage, AfterRun);
 
-        AssertOnly(Unverified, await home.ReadAsync());
+        AssertOnly(Unverified, await home.ReadAsync().WaitAsync(Watchdog, Ct));
         var sent = storage.Requests.Count;
         Assert.InRange(sent, 1, 2);
         storage.Answer = Captured("verified");
@@ -127,19 +217,57 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
         AssertOnly(Current, await home.ReadAsync());
     }
 
-    [Fact]
-    public async Task WithheldBodyDelaysHomeByNoMoreThanTheOneSecondBudget()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WithheldResponseWarnsOnlyAfterTheSharedReadDeadline(bool withholdBody)
     {
-        var storage = new Storage { Answer = Captured("verified"), WithholdBody = true };
+        const string warning = "Backup status could not be read.";
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var storage = new Storage
+        {
+            Answer = Captured("verified"),
+            Gate = withholdBody ? Task.CompletedTask : release.Task,
+            BodyGate = withholdBody ? release.Task : null,
+        };
         using var home = await Home.OpenAsync(postgres, storage, AfterRun);
 
-        var load = home.ReadAsync();
-        await storage.BodyRead.WaitAsync(Watchdog, Ct);
-        Assert.False(load.IsCompleted);
-        home.Clock.EndBudget();
+        try
+        {
+            await storage.WaitForRequestsAsync(2);
+            if (withholdBody)
+            {
+                await storage.BodyRead.WaitAsync(Watchdog, Ct);
+            }
+            var early = home.ReadAsync();
+            await home.Clock.WaitForHomeWaitAsync();
+            Assert.False(early.IsCompleted);
+            home.Clock.Now = AfterRun.AddSeconds(1);
+            home.Clock.EndHomeWait();
+            var withoutNotice = await early.WaitAsync(Watchdog, Ct);
+            AssertOnly(null, withoutNotice);
+            Assert.DoesNotContain(home.Logs.Messages, message => message.Contains(warning, StringComparison.Ordinal));
 
-        AssertOnly(Unverified, await load.WaitAsync(Watchdog, Ct));
-        Assert.Equal(1, home.Clock.Budgets);
+            home.Clock.Now = AfterRun.AddSeconds(10);
+            home.Clock.EndReadDeadline();
+            var unverified = await home.ReadAsync().WaitAsync(Watchdog, Ct);
+            AssertOnly(Unverified, unverified);
+            AssertOnly(Unverified, await home.ReadAsync().WaitAsync(Watchdog, Ct));
+            Assert.Equal(2, storage.Requests.Count);
+            Assert.Equal(warning, Assert.Single(home.Logs.Messages, message => message.Contains(warning, StringComparison.Ordinal)));
+            var diagnostics = string.Join('\n', home.Logs.Messages.Append(withoutNotice).Append(unverified));
+            var settings = Settings();
+            foreach (var marker in new[] { "storage.example.test", "invented-bucket", "last-success.json", "last-failure.json",
+                settings["BackupStatus:AccessKeyId"] ?? "", settings["BackupStatus:SecretAccessKey"] ?? "",
+                "OperationCanceledException", "TimeoutException", "exception.stacktrace" })
+            {
+                Assert.DoesNotContain(marker, diagnostics, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
     }
 
     [Theory]
@@ -172,20 +300,26 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
     }
 
     [Fact]
-    public async Task OtherVisitorsAndWidgetUpdatesSeeNothingAndSendNothing()
+    public async Task OtherVisitorsAndWidgetUpdatesSeeNothingAndSendNoAdditionalRequests()
     {
         var storage = new Storage { Answer = Captured("verified") };
         using var home = await Home.OpenAsync(postgres, storage, AfterRun);
+        await storage.WaitForRequestsAsync(2);
+        AssertOnly(Current, await home.ReadAsync());
         using var second = new AuthTests.Browser(home.App);
         await OwnerPrivacyTests.SignInAsync(home.Google, second, OwnerPrivacyTests.SecondSubject, OwnerPrivacyTests.SecondEmail);
         using var anonymous = new AuthTests.Browser(home.App);
 
-        AssertOnly(null, await home.ReadAsync("month"));
-        AssertOnly(null, await second.ReadAsync("/"));
-        using var refused = await anonymous.GetAsync("/");
-        Assert.Equal(HttpStatusCode.Redirect, refused.StatusCode);
-        Assert.StartsWith("/sign-in", refused.Headers.Location?.OriginalString, StringComparison.Ordinal);
-        Assert.Empty(storage.Requests);
+        foreach (var now in new[] { AfterRun, AfterRun.AddSeconds(60) })
+        {
+            home.Clock.Now = now;
+            AssertOnly(null, await home.ReadAsync("month"));
+            AssertOnly(null, await second.ReadAsync("/"));
+            using var refused = await anonymous.GetAsync("/");
+            Assert.Equal(HttpStatusCode.Redirect, refused.StatusCode);
+            Assert.StartsWith("/sign-in", refused.Headers.Location?.OriginalString, StringComparison.Ordinal);
+            Assert.Equal([FailureUrl, SuccessUrl], storage.Requests.Order());
+        }
     }
 
     private static void AssertOnly(string? expected, string page)
@@ -219,15 +353,16 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
 
     private sealed class Home : IDisposable
     {
-        private Home(IntakeHost app, AuthTests.FakeGoogle google, StatusClock clock)
+        private Home(IntakeHost app, AuthTests.FakeGoogle google, StatusClock clock, CaptureLogs logs)
         {
-            (App, Google, Clock) = (app, google, clock);
+            (App, Google, Clock, Logs) = (app, google, clock, logs);
             Owner = new(app);
         }
 
         public IntakeHost App { get; }
         public AuthTests.FakeGoogle Google { get; }
         public StatusClock Clock { get; }
+        public CaptureLogs Logs { get; }
         private AuthTests.Browser Owner { get; }
 
         public static async Task<Home> OpenAsync(PostgresFixture postgres, Storage storage, DateTimeOffset now, params (string Name, string? Value)[] changes)
@@ -239,12 +374,14 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
             }
             var google = new AuthTests.FakeGoogle();
             var clock = new StatusClock { Now = now };
+            var logs = new CaptureLogs();
             var home = new Home(OwnerPrivacyTests.CreateHost(postgres.NewDatabase(), google, services =>
             {
                 services.AddSingleton<TimeProvider>(clock);
+                services.AddSingleton<ILoggerProvider>(logs);
                 services.Configure<HttpClientFactoryOptions>(ClientName, options =>
                     options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = storage));
-            }, settings), google, clock);
+            }, settings), google, clock, logs);
             await OwnerPrivacyTests.SignInAsync(google, home.Owner, OwnerPrivacyTests.OwnerSubject, IntakeHost.AllowedEmail);
             return home;
         }
@@ -263,10 +400,12 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
         }
     }
 
-    /// <summary>The test moves the time and ends the one-second budget itself; every other timer is real.</summary>
+    /// <summary>The test moves the time and fires the Home wait and shared deadline independently.</summary>
     private sealed class StatusClock : TimeProvider
     {
-        private readonly ConcurrentQueue<Action> _budgets = new();
+        private readonly ConcurrentQueue<Action> _homeWaits = new();
+        private readonly ConcurrentQueue<Action> _readDeadlines = new();
+        private int _homeWaitCount;
         private long _now;
 
         public DateTimeOffset Now
@@ -275,25 +414,47 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
             set => Volatile.Write(ref _now, value.UtcTicks);
         }
 
-        public int Budgets => _budgets.Count;
+        public int HomeWaits => Volatile.Read(ref _homeWaitCount);
 
-        public void EndBudget()
+        public async Task WaitForHomeWaitAsync(int count = 1)
         {
-            foreach (var end in _budgets)
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            limit.CancelAfter(Watchdog);
+            while (HomeWaits < count)
             {
-                end();
+                await Task.Delay(10, limit.Token);
             }
+        }
+
+        public void EndHomeWait()
+        {
+            Assert.True(_homeWaits.TryDequeue(out var end));
+            end();
+        }
+
+        public void EndReadDeadline()
+        {
+            Assert.True(_readDeadlines.TryDequeue(out var end));
+            end();
         }
 
         public override DateTimeOffset GetUtcNow() => Now;
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
-            if (dueTime != TimeSpan.FromSeconds(1))
+            if (dueTime == TimeSpan.FromSeconds(1))
+            {
+                _homeWaits.Enqueue(() => callback(state));
+                Interlocked.Increment(ref _homeWaitCount);
+            }
+            else if (dueTime == TimeSpan.FromSeconds(10))
+            {
+                _readDeadlines.Enqueue(() => callback(state));
+            }
+            else
             {
                 return base.CreateTimer(callback, state, dueTime, period);
             }
-            _budgets.Enqueue(() => callback(state));
             return base.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         }
     }
@@ -305,8 +466,8 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
         private readonly TaskCompletionSource _bodyRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Func<string, (HttpStatusCode Status, string Body)> Answer { get; set; } = _ => Missing;
-        public Task Gate { get; init; } = Task.CompletedTask;
-        public bool WithholdBody { get; init; }
+        public Task Gate { get; set; } = Task.CompletedTask;
+        public Task? BodyGate { get; init; }
         public Task BodyRead => _bodyRead.Task;
         public ConcurrentQueue<string> Requests { get; } = [];
 
@@ -324,9 +485,9 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
         {
             var url = request.RequestUri ?? throw new InvalidOperationException();
             Requests.Enqueue($"{request.Method} {url.GetLeftPart(UriPartial.Path)}");
-            await Gate;
+            await Gate.WaitAsync(cancellationToken);
             var (status, body) = Answer(url.Segments[^1]);
-            HttpContent content = WithholdBody ? new StreamContent(new WithheldStream(_bodyRead))
+            HttpContent content = BodyGate is { } gate ? new StreamContent(new WithheldStream(_bodyRead, gate))
                 : new StringContent(body, Encoding.UTF8, status == HttpStatusCode.OK ? "application/json" : "application/xml");
             // A real server sends the length; the storage client reads an error's code only when it is there.
             content.Headers.ContentLength = Encoding.UTF8.GetByteCount(body);
@@ -334,8 +495,8 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
         }
     }
 
-    /// <summary>Never answers a read, not even when it is cancelled.</summary>
-    private sealed class WithheldStream(TaskCompletionSource read) : Stream
+    /// <summary>Does not answer a read until the fixture releases it, even when it is cancelled.</summary>
+    private sealed class WithheldStream(TaskCompletionSource read, Task gate) : Stream
     {
         public override bool CanRead => true;
         public override bool CanSeek => false;
@@ -346,7 +507,7 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             read.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, CancellationToken.None);
+            await gate;
             return 0;
         }
 
