@@ -296,6 +296,95 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal(browsers, await BrowsersAsync(connection));
     }
 
+    [Fact]
+    public async Task EventEndDateMigrationAddsOnlyOneNullableDateAndKeepsThePreviousBuildWorking()
+    {
+        const string previous = "20261229212500_AddDayBeforeReminders";
+        var database = postgres.NewDatabase();
+        await using var context = new HouseholdDbContext(new DbContextOptionsBuilder<HouseholdDbContext>().UseNpgsql(database).Options);
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync(previous, Ct);
+        await using var connection = new NpgsqlConnection(database);
+        await connection.OpenAsync(Ct);
+        await SeedBeforeAlertsAsync(connection);
+        var content = await ContentAsync(connection);
+        var columns = await ColumnsAsync(connection);
+        var rules = await EventRulesAsync(connection);
+
+        var added = Assert.Single(context.Database.GetMigrations(), id => id.EndsWith("_AddEventEndDate", StringComparison.Ordinal));
+        await migrator.MigrateAsync(added, Ct);
+
+        Assert.False(context.Database.HasPendingModelChanges());
+        Assert.Equal(content, await ContentAsync(connection));
+        var upgraded = await ColumnsAsync(connection);
+        Assert.Empty(columns.Except(upgraded));
+        Assert.Equal("events.EndDate date YES", Assert.Single(upgraded.Except(columns)));
+        // Defaults, constraints and indexes of the table: the new column brings none.
+        Assert.Equal(rules, await EventRulesAsync(connection));
+
+        await using (var previousInsert = new NpgsqlCommand("""
+            INSERT INTO events ("Id", "SourceId", "Title", "Date", "Time", "DateReason")
+            SELECT '22222222-2222-2222-2222-222222222222', "Id", 'Zajęcia z poprzedniej wersji', '2026-12-30', '10:30', NULL FROM sources LIMIT 1
+            """, connection))
+        {
+            Assert.Equal(1, await previousInsert.ExecuteNonQueryAsync(Ct));
+        }
+        await using (var withoutEnd = new NpgsqlCommand("""SELECT count(*) FROM events WHERE "EndDate" IS NULL""", connection))
+        {
+            Assert.Equal(4L, await withoutEnd.ExecuteScalarAsync(Ct));
+        }
+        await using (var end = new NpgsqlCommand("""
+            UPDATE events SET "EndDate" = '2027-01-02' WHERE "Id" = '22222222-2222-2222-2222-222222222222'
+            """, connection))
+        {
+            await end.ExecuteNonQueryAsync(Ct);
+        }
+        await using (var previousUpdate = new NpgsqlCommand("""
+            UPDATE events SET "Title" = 'Zmienione zajęcia', "Date" = '2026-12-31', "Time" = NULL, "DateReason" = NULL
+            WHERE "Id" = '22222222-2222-2222-2222-222222222222'
+            """, connection))
+        {
+            Assert.Equal(1, await previousUpdate.ExecuteNonQueryAsync(Ct));
+        }
+        await using (var previousRead = new NpgsqlCommand("""
+            SELECT "Id", "SourceId", "Title", "Date", "Time", "DateReason", "EndDate" FROM events
+            WHERE "Id" = '22222222-2222-2222-2222-222222222222'
+            """, connection))
+        {
+            await using var rows = await previousRead.ExecuteReaderAsync(Ct);
+            Assert.True(await rows.ReadAsync(Ct));
+            Assert.Equal("Zmienione zajęcia", rows.GetString(2));
+            Assert.Equal(new DateOnly(2026, 12, 31), await rows.GetFieldValueAsync<DateOnly>(3, Ct));
+            Assert.True(await rows.IsDBNullAsync(4, Ct));
+            Assert.Equal(new DateOnly(2027, 1, 2), await rows.GetFieldValueAsync<DateOnly>(6, Ct));
+        }
+        content = await ContentAsync(connection);
+
+        await migrator.MigrateAsync(previous, Ct);
+
+        Assert.Equal(columns, await ColumnsAsync(connection));
+        Assert.Equal(rules, await EventRulesAsync(connection));
+        Assert.Equal(content, await ContentAsync(connection));
+    }
+
+    private static async Task<string[]> EventRulesAsync(NpgsqlConnection connection)
+    {
+        await using var command = new NpgsqlCommand("""
+            SELECT 'default ' || column_name || ' ' || column_default AS rule FROM information_schema.columns
+                WHERE table_name = 'events' AND column_default IS NOT NULL
+            UNION ALL SELECT conname || ' ' || pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'events'::regclass
+            UNION ALL SELECT indexdef FROM pg_indexes WHERE tablename = 'events'
+            ORDER BY rule
+            """, connection);
+        await using var reader = await command.ExecuteReaderAsync(Ct);
+        var rows = new List<string>();
+        while (await reader.ReadAsync(Ct))
+        {
+            rows.Add(reader.GetString(0));
+        }
+        return [.. rows];
+    }
+
     private static async Task<string?> BrowsersAsync(NpgsqlConnection connection)
     {
         await using var command = new NpgsqlCommand("SELECT jsonb_agg(to_jsonb(p))::text FROM push_subscriptions p", connection);
@@ -341,14 +430,14 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         return [.. rows];
     }
 
-    /// <summary>Household content without ownership and delivery metadata.</summary>
+    /// <summary>Household content without ownership, delivery metadata and events' last days.</summary>
     private static async Task<string[]> ContentAsync(NpgsqlConnection connection)
     {
         await using var command = new NpgsqlCommand("""
             SELECT (to_jsonb(s) - 'OwnerKey' - 'IsShared' - 'SharedEventAlertClaimedAt')::text AS content FROM sources s
             UNION ALL SELECT to_jsonb(i)::text FROM item_facts i
             UNION ALL SELECT to_jsonb(t)::text FROM type_suggestions t
-            UNION ALL SELECT to_jsonb(e)::text FROM events e
+            UNION ALL SELECT (to_jsonb(e) - 'EndDate')::text FROM events e
             UNION ALL SELECT to_jsonb(p)::text FROM payments p
             ORDER BY content
             """, connection);

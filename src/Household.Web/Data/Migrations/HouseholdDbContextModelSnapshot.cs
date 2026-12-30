@@ -55,6 +55,9 @@ namespace Household.Web.Data.Migrations
                     b.Property<string>("DateReason")
                         .HasColumnType("text");
 
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("SourceId")
                         .HasColumnType("uuid");
 
