@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dzisiaj – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="page-text.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Dzisiaj</h1>
+      <p class="today"><time datetime="2026-12-30">środa, 30 grudnia 2026</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <a class="jump" href="items.html">Zapisane</a>
+    </div>
+  </header>
+  <main>
+    <div class="home">
+      <div class="events">
+        <section class="card month" id="month" aria-labelledby="month-label">
+          <div class="month-head">
+            <h2 id="month-label">grudzień <span>2026</span></h2>
+            <nav class="month-nav" aria-label="Zmiana miesiąca">
+              <a href="#month" aria-label="Poprzedni miesiąc: listopad 2026"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></a>
+              <a href="#month" aria-label="Następny miesiąc: styczeń 2027"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></a>
+            </nav>
+          </div>
+          <table class="days">
+            <caption class="vh">Dni miesiąca. Wybierz dzień, aby zobaczyć wydarzenia od tego dnia.</caption>
+            <thead><tr><th scope="col">pn</th><th scope="col">wt</th><th scope="col">śr</th><th scope="col">cz</th><th scope="col">pt</th><th scope="col">sb</th><th scope="col">nd</th></tr></thead>
+            <tbody>
+              <tr><td></td><td><a href="#month">1</a></td><td><a href="#month">2</a></td><td><a class="has-events" href="#month">3</a></td><td><a href="#month">4</a></td><td><a href="#month">5</a></td><td><a href="#month">6</a></td></tr>
+              <tr><td><a href="#month">7</a></td><td><a href="#month">8</a></td><td><a href="#month">9</a></td><td><a href="#month">10</a></td><td><a href="#month">11</a></td><td><a href="#month">12</a></td><td><a href="#month">13</a></td></tr>
+              <tr><td><a href="#month">14</a></td><td><a class="has-events" href="#month">15</a></td><td><a href="#month">16</a></td><td><a href="#month">17</a></td><td><a href="#month">18</a></td><td><a href="#month">19</a></td><td><a href="#month">20</a></td></tr>
+              <tr><td><a href="#month">21</a></td><td><a href="#month">22</a></td><td><a href="#month">23</a></td><td><a href="#month">24</a></td><td><a href="#month">25</a></td><td><a href="#month">26</a></td><td><a href="#month">27</a></td></tr>
+              <tr><td><a href="#month">28</a></td><td><a href="#month">29</a></td><td><a href="#month" aria-current="date">30</a></td><td><a class="has-events" href="#month">31</a></td><td></td><td></td><td></td></tr>
+            </tbody>
+          </table>
+          <p class="from label">Wydarzenia od dzisiaj</p>
+          <ul>
+            <li class="row">
+              <p class="day">31 grudnia <span>2026</span></p>
+              <div>
+                <h3>Kolacja sylwestrowa u sąsiadów</h3>
+                <p class="time"><time datetime="2026-12-31T19:00">czwartek, 19:00</time></p>
+                <p class="source"><a href="#month">Szczegóły</a> <a href="#month">Pokaż źródło</a> Dodano 20 grudnia, 11:05</p>
+              </div>
+            </li>
+            <li class="row">
+              <p class="day">4 stycznia <span>2027</span></p>
+              <div>
+                <h3>Badania kontrolne Kuby</h3>
+                <p class="time"><time datetime="2027-01-04T08:15">poniedziałek, 08:15</time></p>
+                <p class="source"><a href="#month">Szczegóły</a> <a href="#month">Pokaż źródło</a> Dodano 19 grudnia, 12:48</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+      </div>
+      <div class="side">
+        <section class="card payments" aria-labelledby="payments-label">
+          <h2 class="card-title" id="payments-label">Do zapłaty</h2>
+          <div class="pay">
+            <p class="due"><time datetime="2026-12-31">31 grudnia</time> <span>czwartek</span></p>
+            <p class="sum">148,27&nbsp;zł</p>
+            <h3>Prąd, rozliczenie za listopad i grudzień</h3>
+          </div>
+        </section>
+        <section class="card intake" id="intake" aria-labelledby="intake-label">
+          <h2 class="card-title" id="intake-label">Dodaj notatkę lub dokument</h2>
+          <form>
+            <div class="box">
+              <label class="note-label" for="note">Wpisz notatkę</label>
+              <textarea class="note-input" id="note" name="note" rows="3" placeholder="Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie"></textarea>
+              <p class="or">albo</p>
+              <div class="file-actions">
+                <button class="file-pick" type="button">Wybierz plik</button>
+                <button class="file-pick" type="button">Wklej zrzut ekranu</button>
+              </div>
+            </div>
+            <button class="button button-main" type="submit">Dodaj do kalendarza</button>
+          </form>
+          <div class="intake-feedback" id="intake-feedback">
+            <div class="notice problem" role="alert">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>
+              <div>
+                <h2>Nie udało się odczytać strony. Wklej jej treść albo dodaj zrzut ekranu.</h2>
+                <p>Notatka jest zapisana. Nie dodano wydarzenia.</p>
+                <div class="notice-links">
+                  <a href="note-unread.html">Pokaż zapisaną notatkę</a>
+                  <a href="#intake">Otwórz zapisaną pozycję</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

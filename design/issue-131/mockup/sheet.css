@@ -1,0 +1,11 @@
+/* Only for notices.html, the sheet that shows the messages side by side. Not part of the product. */
+
+.sheet { display: grid; gap: var(--space-l); }
+.sheet > section { min-width: 0; }
+.sheet .card-title { margin-bottom: var(--space-l); }
+.sheet .case + .case { margin-top: var(--space-l); padding-top: var(--space-l); border-top: 1px solid var(--color-tint); }
+.sheet .case > .notice { margin: var(--space-s) 0 0; }
+
+@media (min-width: 60rem) {
+  .sheet { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); align-items: start; }
+}

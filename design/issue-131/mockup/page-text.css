@@ -1,0 +1,39 @@
+/* New for #131. The first part goes to home.css (the note page loads it), the last rule to items.css. */
+
+/* The saved page lies under the note, like the layers on the item page: the note is yours, the page is what it led to. */
+.note-card { z-index: 1; }
+.reading .saved-page {
+  margin-top: calc(var(--space-peek) * -1);
+  padding-top: calc(var(--space-peek) + var(--space-l));
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  background: var(--color-card-quiet);
+}
+
+/* One large target; the whole address is visible before it is opened. */
+.page-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-m);
+  margin: var(--space-m) 0 var(--space-l);
+  padding: var(--space-m);
+  border-radius: var(--radius-control);
+  background: var(--color-tint);
+  text-decoration: none;
+}
+.page-link strong { display: block; font-weight: var(--font-weight-semibold); }
+.page-link .address { display: block; font-size: var(--font-size-small); text-decoration: underline; overflow-wrap: anywhere; }
+.page-link:hover { background: var(--color-ink); color: var(--color-white); }
+.page-link .icon { width: var(--space-l); height: var(--space-l); }
+
+/* One paragraph per saved line, one step smaller than the note. */
+.page-lines { margin-bottom: var(--space-l); overflow-wrap: anywhere; }
+.page-lines p + p { margin-top: var(--space-s); }
+
+@media (min-width: 60rem) {
+  .reading .saved-page { padding-top: calc(var(--space-peek) + var(--space-xl)); }
+  .page-link { padding: var(--space-m) var(--space-l); }
+}
+
+/* Saved items: still being read is news, not trouble, so it isn't yellow. */
+.state-reading { background: var(--color-tint); }
