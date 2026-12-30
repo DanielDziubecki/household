@@ -52,9 +52,9 @@ public sealed class SourceStore(HouseholdDbContext database)
     public Task<bool> SaveReadingAsync(Guid id, ExtractionResult result, CancellationToken cancellationToken) =>
         SaveReadingAsync(database.Sources.Where(source => source.Id == id), id, result, cancellationToken);
 
-    /// <summary>The same save for <see cref="LinkNoteWorker"/>, which has no signed-in account.</summary>
+    /// <summary>Saves the worker's result only while reading is still pending for this owner.</summary>
     internal Task<bool> SaveReadingAsync(LinkNoteJob job, ExtractionResult result, CancellationToken cancellationToken) =>
-        SaveReadingAsync(UnfinishedLink(job), job.SourceId, result, cancellationToken);
+        SaveReadingAsync(PendingLinkReading(job), job.SourceId, result, cancellationToken);
 
     internal Task<List<LinkNoteJob>> UnfinishedLinkNotesAsync(CancellationToken cancellationToken) =>
         UnfinishedLinks().OrderBy(source => source.IntakeAt).Select(source => new LinkNoteJob(source.Id, source.OwnerKey)).ToListAsync(cancellationToken);
@@ -63,10 +63,13 @@ public sealed class SourceStore(HouseholdDbContext database)
         UnfinishedLink(job).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
 
     internal Task MarkLinkReadingFailedAsync(LinkNoteJob job, CancellationToken cancellationToken) =>
-        UnfinishedLink(job).ExecuteUpdateAsync(update => update
+        PendingLinkReading(job).ExecuteUpdateAsync(update => update
                 .SetProperty(source => source.Status, SourceStatus.InvalidOutput)
                 .SetProperty(source => source.PageOutcome, source => source.PageOutcome == PageOutcome.Pending ? PageOutcome.Failed : source.PageOutcome)
                 .SetProperty(source => source.PageFailure, source => source.PageOutcome == PageOutcome.Pending ? LinkNoteWorker.Unexpected : source.PageFailure), cancellationToken);
+
+    private IQueryable<StoredSource> PendingLinkReading(LinkNoteJob job) =>
+        UnfinishedLink(job).Where(source => source.Status == SourceStatus.Pending);
 
     // Sharing does not grant writes. A job must match the source's actual owner.
     private IQueryable<StoredSource> UnfinishedLink(LinkNoteJob job) =>
@@ -76,7 +79,7 @@ public sealed class SourceStore(HouseholdDbContext database)
     private IQueryable<StoredSource> UnfinishedLinks() => database.Sources.IgnoreQueryFilters()
         .Where(source => source.PageOutcome != null && (source.PageOutcome == PageOutcome.Pending || source.Status == SourceStatus.Pending));
 
-    /// <summary>Keeps the page's text, or why there is none. Returns false when the source is gone.</summary>
+    /// <summary>Keeps the page's text or failure only while the page outcome is pending.</summary>
     internal async Task<bool> SavePageAsync(LinkNoteJob job, string? pageText, string? failure, string? finalAddress, CancellationToken cancellationToken)
     {
         var outcome = failure is null ? PageOutcome.Read : PageOutcome.Failed;
