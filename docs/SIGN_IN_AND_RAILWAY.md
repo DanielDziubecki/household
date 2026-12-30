@@ -198,4 +198,4 @@ Leave the schema in place.
    If the platform records sensitive request details, disable or resolve that logging and repeat the check before importing anything real.
 
 Do not import real household data until the outsider and log checks are both clean.
-The [isolated restore gate](RAILWAY_RESTORE.md) also remains closed; the [data move guide](RAILWAY_DATA_MOVE.md) is not authorization to import real data.
+The real move also needs a recorded pass of the [isolated restore rehearsal](RAILWAY_RESTORE.md); the [data move guide](RAILWAY_DATA_MOVE.md) is not authorization to import real data.
