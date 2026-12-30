@@ -38,6 +38,7 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
         modelBuilder.Entity<CalendarEvent>().HasOne<StoredSource>().WithMany().HasForeignKey(item => item.SourceId);
         modelBuilder.Entity<CalendarEvent>().Property(item => item.Title).HasMaxLength(300);
         modelBuilder.Entity<StoredSource>().Property(source => source.Status).HasConversion<string>();
+        modelBuilder.Entity<StoredSource>().Property(source => source.PageOutcome).HasConversion<string>();
         modelBuilder.Entity<ItemFacts>().ToTable("item_facts").HasKey(item => item.SourceId);
         modelBuilder.Entity<ItemFacts>().HasOne<StoredSource>().WithOne().HasForeignKey<ItemFacts>(item => item.SourceId);
         modelBuilder.Entity<ItemFacts>().Property(item => item.OtherFactsJson).HasColumnType("jsonb");
@@ -93,6 +94,13 @@ public enum SourceStatus
     OpenRouterConnectionFailed,
 }
 
+public enum PageOutcome
+{
+    Pending,
+    Read,
+    Failed,
+}
+
 public sealed class StoredSource
 {
     public Guid Id { get; init; }
@@ -103,7 +111,15 @@ public sealed class StoredSource
     public string OwnerKey { get; init; } = HouseholdDbContext.LegacyOwnerKey;
     public bool IsShared { get; init; }
     public DateTimeOffset? SharedEventAlertClaimedAt { get; init; }
+    /// <summary>How extraction ended; reading a linked page has its own <see cref="PageOutcome"/>.</summary>
     public SourceStatus Status { get; internal set; }
+    /// <summary>The address selected from a link note, or null for every other source.</summary>
+    public string? LinkAddress { get; init; }
+    public PageOutcome? PageOutcome { get; init; }
+    /// <summary>The linked page's readable text, kept as it was when it was read.</summary>
+    public string? PageText { get; init; }
+    /// <summary>The name of a <see cref="PageFetchFailure"/>, <see cref="PageUnreadableReason"/> or <see cref="LinkNoteWorker"/> category; never page content.</summary>
+    public string? PageFailure { get; init; }
     public string Link => $"/sources/{Id:D}";
 }
 

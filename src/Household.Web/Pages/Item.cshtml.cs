@@ -22,6 +22,10 @@ public sealed class ItemModel(HouseholdDbContext database, SourceStore sources, 
     /// <summary>Null unless the viewer owns the item: only its owner may share or delete it.</summary>
     public SharingPanel? Sharing { get; private set; }
     public bool IsNote { get; private set; }
+    /// <summary>The note's page or facts may still be being read in the background.</summary>
+    public bool IsLinkPending { get; private set; }
+    /// <summary>The note's page could not be read, so any extracted facts come from the note's own text.</summary>
+    public bool IsPageUnread { get; private set; }
     public bool IsMissing { get; private set; }
     public string Title => Item?.Title ?? "Bez tytułu";
     public Guid SourceId { get; private set; }
@@ -43,6 +47,7 @@ public sealed class ItemModel(HouseholdDbContext database, SourceStore sources, 
                                source.IntakeAt,
                                source.Status,
                                source.MediaType,
+                               source.PageOutcome,
                                IsNote = source.Note != null,
                                source.IsShared,
                                IsOwned = owned.Any(row => row.Id == source.Id),
@@ -61,7 +66,9 @@ public sealed class ItemModel(HouseholdDbContext database, SourceStore sources, 
             Sharing = new(id, saved.IsShared, JustChanged: TempData[JustSharedKey] is Guid changed && changed == id);
         }
         Item = saved.Facts;
-        Status = ReadingStatus.ForSavedSource(saved.Status, saved.MediaType, Item is not null);
+        Status = ReadingStatus.ForSavedSource(saved.Status, saved.MediaType, Item is not null, saved.PageOutcome);
+        IsPageUnread = saved.PageOutcome == PageOutcome.Failed;
+        IsLinkPending = saved.PageOutcome is not null && !IsPageUnread && saved.Status == SourceStatus.Pending;
         IsNote = saved.IsNote;
         SourceLink = IsNote ? $"/notes/{id:D}" : $"/sources/{id:D}";
         EditLink = $"/items/{id:D}/edit";

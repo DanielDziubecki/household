@@ -13,10 +13,12 @@ namespace Household.Web.Pages;
 
 public sealed partial class IndexModel(HouseholdDbContext database, SourceStore sources, ItemTypeStore types, IEventExtractor extractor,
     TimeProvider clock, IHostApplicationLifetime lifetime, GmailProofSettings gmailProofSettings, GmailProofChecks gmailProofChecks,
-    SharedEventAlerts alerts, BackupStatus backupStatus, ILogger<IndexModel> logger) : PageModel
+    SharedEventAlerts alerts, BackupStatus backupStatus, LinkNoteJobs linkNotes, IConfiguration configuration, ILogger<IndexModel> logger) : PageModel
 {
     private const string JustPaidKey = "JustPaidPayment";
     internal const string RegionHeader = "X-Household-Region";
+    internal const string UnreadTitle = "Nie udało się odczytać danych";
+    internal const string UnreadIcon = "M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1";
     private const string OwnerOnlyTypeProblem = "Nie dodano typu. Wybierz jeden z listy.";
 
     private bool IsPaymentRegionRequest => Request.Headers[RegionHeader] == "payments";
@@ -39,6 +41,10 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
     public string? NoteText { get; private set; }
     public SavedItemNotice? SavedItem { get; private set; }
     public Guid? SubmittedSource { get; private set; }
+    /// <summary>The submitted link note is saved, but its page or facts are still being read.</summary>
+    public bool IsLinkPending { get; private set; }
+    /// <summary>The submitted note's page could not be read, so any facts come from the note's own text.</summary>
+    public bool IsPageUnread { get; private set; }
     public EventJump? IntakeJump { get; private set; }
     public bool RefreshCalendar { get; private set; }
     public bool RefreshPayments { get; private set; }
@@ -149,6 +155,19 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
                 return await RejectAsync(MixedIntakeProblem, cancellationToken);
             }
 
+            if (configuration.GetValue<bool>("LinkIntake:Enabled") && NoteLinkParser.Parse(note).Link is { } link)
+            {
+                var linkNote = await sources.SaveLinkNoteAsync(note, link, intake, cancellationToken);
+                linkNotes.Add(new(linkNote.Id, linkNote.OwnerKey));
+                if (!IsIntakeRegionRequest)
+                {
+                    return RedirectToReceipt(linkNote.Id);
+                }
+                SubmittedSource = linkNote.Id;
+                IsLinkPending = true;
+                return Partial("_IntakeFeedback", this);
+            }
+
             var savedNote = await sources.SaveAsync(null, null, note, intake, cancellationToken);
             return await ExtractAsync(savedNote, Encoding.UTF8.GetBytes(note), "text/plain", lifetime.ApplicationStopping);
         }
@@ -233,30 +252,9 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
             // Before the save, so the cause is logged even when the source was deleted meanwhile.
             LogReadingFailed(logger, result.Status);
         }
-        await using (var transaction = await database.Database.BeginTransactionAsync(cancellationToken))
+        if (!await sources.SaveReadingAsync(source.Id, result, cancellationToken))
         {
-            // Claim the still-existing source before inserting facts. This row lock also orders a concurrent deletion.
-            var updated = await database.Sources.Where(row => row.Id == source.Id)
-                .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, result.Status), cancellationToken);
-            if (updated == 0)
-            {
-                return IsIntakeRegionRequest ? Partial("_IntakeFeedback", this) : RedirectToPage();
-            }
-            if (result.Item is { } item)
-            {
-                database.Items.Add(ItemFacts.From(source.Id, item));
-                if (item.TypeSuggestion is { } suggestion)
-                {
-                    database.TypeSuggestions.Add(new(source.Id, suggestion.Name, suggestion.Description));
-                }
-                database.Events.AddRange(item.Events.Select(fact => new CalendarEvent(Guid.NewGuid(), source.Id,
-                    fact.Label, fact.Date, fact.Time, fact.DateReason)
-                { EndDate = fact.EndDate }));
-                database.Payments.AddRange(item.Payments.Select(fact => new Payment(Guid.NewGuid(), source.Id,
-                    fact.Label, fact.Date, fact.DateReason, fact.Amount, fact.Currency, fact.AmountReason)));
-            }
-            await database.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            return IsIntakeRegionRequest ? Partial("_IntakeFeedback", this) : RedirectToPage();
         }
         if (result.Item?.Events.Any(row => row.Date != null) == true)
         {
@@ -264,7 +262,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         }
         if (!IsIntakeRegionRequest)
         {
-            return RedirectToPage(pageName: "/Index", pageHandler: null, routeValues: new { submitted = source.Id }, fragment: "intake-feedback");
+            return RedirectToReceipt(source.Id);
         }
         if (!HttpContext.RequestAborted.IsCancellationRequested)
         {
@@ -284,6 +282,9 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         }
         return Partial("_IntakeFeedback", this);
     }
+
+    private RedirectToPageResult RedirectToReceipt(Guid id) =>
+        RedirectToPage(pageName: "/Index", pageHandler: null, routeValues: new { submitted = id }, fragment: "intake-feedback");
 
     private async Task<UntypedItems> LoadUntypedAsync(CancellationToken cancellationToken, Guid? submitted = null, RefusedType? refused = null)
     {
@@ -379,12 +380,18 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
     private async Task<SourceStatus?> LoadIntakeNoticeAsync(Guid id, CancellationToken cancellationToken)
     {
         var source = await database.Sources.Where(item => item.Id == id)
-            .Select(item => new { item.Status, item.MediaType, item.Note }).SingleOrDefaultAsync(cancellationToken);
+            .Select(item => new { item.Status, item.MediaType, item.Note, item.PageOutcome }).SingleOrDefaultAsync(cancellationToken);
         if (source is null)
         {
             return null;
         }
         SubmittedSource = id;
+        IsPageUnread = source.PageOutcome == PageOutcome.Failed;
+        IsLinkPending = source.PageOutcome is not null && !IsPageUnread && source.Status == SourceStatus.Pending;
+        if (IsLinkPending)
+        {
+            return source.Status;
+        }
         if (source.Status is SourceStatus.Succeeded or SourceStatus.Uncertain)
         {
             SavedItem = await database.Items.Where(item => item.SourceId == id)
@@ -393,7 +400,12 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
                     database.Payments.Count(p => p.SourceId == id && p.Date != null && p.Amount != null)))
                 .SingleOrDefaultAsync(cancellationToken);
         }
-        if (SavedItem is { IsUncertain: true, EventCount: 0, PaymentCount: 0 })
+        if (IsPageUnread)
+        {
+            // Sending the same link again would only add a second item, so the note stays out of the field.
+            Notice = SavedItem is null ? UnreadPageProblem(id) : null;
+        }
+        else if (SavedItem is { IsUncertain: true, EventCount: 0, PaymentCount: 0 })
         {
             // Nothing confirmed was added, so a note can be completed and sent again without duplicates.
             NoteText = source.Note;
@@ -409,6 +421,9 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         return source.Status;
     }
 
+    private static Problem UnreadPageProblem(Guid id) => new(UnreadTitle,
+        "Notatka jest zapisana. Możesz otworzyć zapisaną pozycję, wybrać „Popraw dane” i dodać wydarzenie ręcznie.", UnreadIcon, id, IsNote: true);
+
     private static Problem Unreadable(string? detail) => new("Nie można odczytać pliku",
         "Plik jest uszkodzony, zabezpieczony hasłem albo ma nieobsługiwany format. Obsługujemy PDF, PNG, JPG i WebP. Nie został zapisany ani nigdzie wysłany. Wybierz inny plik.",
         "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5M9.8 12l4.4 4.4M14.2 12l-4.4 4.4", Detail: detail);
@@ -417,17 +432,17 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
     private static partial void LogReadingFailed(ILogger logger, SourceStatus status);
 
     /// <summary>The page shows one message for all of these; only the log tells them apart.</summary>
-    private static bool IsFailedReading(SourceStatus status) => status is SourceStatus.MissingKey or SourceStatus.NoEligibleRoute
+    internal static bool IsFailedReading(SourceStatus status) => status is SourceStatus.MissingKey or SourceStatus.NoEligibleRoute
         or SourceStatus.InvalidOutput or SourceStatus.OpenRouterUnauthorized or SourceStatus.OpenRouterInsufficientCredit
         or SourceStatus.OpenRouterRateLimited or SourceStatus.OpenRouterTimeout or SourceStatus.OpenRouterConnectionFailed;
 
     internal static Problem? ForExtraction(SourceStatus status, Guid? id, string? mediaType) => status switch
     {
-        _ when IsFailedReading(status) => new("Nie udało się odczytać danych",
+        _ when IsFailedReading(status) => new(UnreadTitle,
             mediaType is null
                 ? "Notatka jest zapisana, ale nie została odczytana. Jej treść jest nadal w polu: możesz dodać ją ponownie później albo otworzyć zapisaną pozycję, wybrać „Popraw dane” i dodać wydarzenie ręcznie."
                 : "Plik jest zapisany, ale nie został odczytany. Możesz dodać go ponownie później albo otworzyć zapisaną pozycję, wybrać „Popraw dane” i dodać wydarzenie ręcznie.",
-            "M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1", id),
+            UnreadIcon, id),
         SourceStatus.Uncertain => new("Nie ma pewności co do wydarzenia",
             mediaType is null
                 ? "Z notatki nie da się jednoznacznie odczytać wydarzenia albo jego daty. Jej treść jest nadal w polu: dopisz, co i kiedy się odbędzie, i dodaj ją jeszcze raz."

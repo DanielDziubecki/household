@@ -20,9 +20,17 @@
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@status.IconPath"/></svg>
           <div>
             <h2 id="notice-title">@status.Title</h2>
-            @if (Model.Item is null)
+            @if (Model.IsLinkPending)
+            {
+                <p>Notatka jest zapisana. Strona z linku może być jeszcze odczytywana: odśwież za chwilę, aby sprawdzić wynik.</p>
+            }
+            else if (Model.Item is null)
             {
                 <p>@(Model.IsNote ? "Notatka jest zapisana, ale nie ma z niej żadnych odczytanych danych." : "Plik jest zapisany, ale nie ma z niego żadnych odczytanych danych.")</p>
+            }
+            else if (Model.IsPageUnread)
+            {
+                <p>Poniżej jest tylko to, co odczytano z treści notatki.</p>
             }
             else
             {
