@@ -54,24 +54,39 @@ public sealed class SourceStore(HouseholdDbContext database)
 
     /// <summary>The same save for <see cref="LinkNoteWorker"/>, which has no signed-in account.</summary>
     internal Task<bool> SaveReadingAsync(LinkNoteJob job, ExtractionResult result, CancellationToken cancellationToken) =>
-        SaveReadingAsync(SubmittedSource(job), job.SourceId, result, cancellationToken);
+        SaveReadingAsync(UnfinishedLink(job), job.SourceId, result, cancellationToken);
 
-    internal Task<StoredSource?> FindUnreadLinkNoteAsync(LinkNoteJob job, CancellationToken cancellationToken) =>
-        SubmittedSource(job).AsNoTracking().SingleOrDefaultAsync(source => source.PageOutcome == PageOutcome.Pending, cancellationToken);
+    internal Task<List<LinkNoteJob>> UnfinishedLinkNotesAsync(CancellationToken cancellationToken) =>
+        UnfinishedLinks().OrderBy(source => source.IntakeAt).Select(source => new LinkNoteJob(source.Id, source.OwnerKey)).ToListAsync(cancellationToken);
+
+    internal Task<StoredSource?> FindUnfinishedLinkNoteAsync(LinkNoteJob job, CancellationToken cancellationToken) =>
+        UnfinishedLink(job).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+
+    internal Task MarkLinkReadingFailedAsync(LinkNoteJob job, CancellationToken cancellationToken) =>
+        UnfinishedLink(job).ExecuteUpdateAsync(update => update
+                .SetProperty(source => source.Status, SourceStatus.InvalidOutput)
+                .SetProperty(source => source.PageOutcome, source => source.PageOutcome == PageOutcome.Pending ? PageOutcome.Failed : source.PageOutcome)
+                .SetProperty(source => source.PageFailure, source => source.PageOutcome == PageOutcome.Pending ? LinkNoteWorker.Unexpected : source.PageFailure), cancellationToken);
+
+    // Sharing does not grant writes. A job must match the source's actual owner.
+    private IQueryable<StoredSource> UnfinishedLink(LinkNoteJob job) =>
+        UnfinishedLinks().Where(source => source.Id == job.SourceId && source.OwnerKey == job.OwnerKey);
+
+    // The request filter hides every row without an account. Exclude ordinary notes/files from recovery.
+    private IQueryable<StoredSource> UnfinishedLinks() => database.Sources.IgnoreQueryFilters()
+        .Where(source => source.PageOutcome != null && (source.PageOutcome == PageOutcome.Pending || source.Status == SourceStatus.Pending));
 
     /// <summary>Keeps the page's text, or why there is none. Returns false when the source is gone.</summary>
-    internal async Task<bool> SavePageAsync(LinkNoteJob job, string? pageText, string? failure, CancellationToken cancellationToken)
+    internal async Task<bool> SavePageAsync(LinkNoteJob job, string? pageText, string? failure, string? finalAddress, CancellationToken cancellationToken)
     {
         var outcome = failure is null ? PageOutcome.Read : PageOutcome.Failed;
-        return await SubmittedSource(job).ExecuteUpdateAsync(update => update
-            .SetProperty(source => source.PageOutcome, outcome)
-            .SetProperty(source => source.PageText, pageText)
-            .SetProperty(source => source.PageFailure, failure), cancellationToken) == 1;
+        return await UnfinishedLink(job).Where(source => source.PageOutcome == PageOutcome.Pending)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(source => source.PageOutcome, outcome)
+                .SetProperty(source => source.PageText, pageText)
+                .SetProperty(source => source.PageFailure, failure)
+                .SetProperty(source => source.LinkAddress, source => finalAddress ?? source.LinkAddress), cancellationToken) == 1;
     }
-
-    // The request filter hides every row without a signed-in account. The job names one source and its owner; sharing grants nothing here.
-    private IQueryable<StoredSource> SubmittedSource(LinkNoteJob job) => database.Sources.IgnoreQueryFilters()
-        .Where(source => source.Id == job.SourceId && source.OwnerKey == job.OwnerKey);
 
     private async Task<bool> SaveReadingAsync(IQueryable<StoredSource> claim, Guid id, ExtractionResult result, CancellationToken cancellationToken)
     {

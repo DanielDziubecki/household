@@ -26,6 +26,7 @@ public sealed class ItemModel(HouseholdDbContext database, SourceStore sources, 
     public bool IsLinkPending { get; private set; }
     /// <summary>The note's page could not be read, so any extracted facts come from the note's own text.</summary>
     public bool IsPageUnread { get; private set; }
+    public bool HasUncertainFacts { get; private set; }
     public bool IsMissing { get; private set; }
     public string Title => Item?.Title ?? "Bez tytułu";
     public Guid SourceId { get; private set; }
@@ -67,8 +68,9 @@ public sealed class ItemModel(HouseholdDbContext database, SourceStore sources, 
         }
         Item = saved.Facts;
         Status = ReadingStatus.ForSavedSource(saved.Status, saved.MediaType, Item is not null, saved.PageOutcome);
-        IsPageUnread = saved.PageOutcome == PageOutcome.Failed;
-        IsLinkPending = saved.PageOutcome is not null && !IsPageUnread && saved.Status == SourceStatus.Pending;
+        IsLinkPending = Status?.IsReadingLink == true;
+        IsPageUnread = !IsLinkPending && saved.PageOutcome == PageOutcome.Failed;
+        HasUncertainFacts = Item is not null && saved.Status == SourceStatus.Uncertain;
         IsNote = saved.IsNote;
         SourceLink = IsNote ? $"/notes/{id:D}" : $"/sources/{id:D}";
         EditLink = $"/items/{id:D}/edit";

@@ -24,8 +24,19 @@
       <div class="notice problem" role="alert">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@IndexModel.UnreadIcon"/></svg>
         <div>
-          <h2>@IndexModel.UnreadTitle</h2>
-          <p class="outcome">Zapisano tylko to, co jest w treści notatki.</p>
+          <h2>@ReadingStatus.PageFailureMessage</h2>
+          @if (fromNote.IsUncertain && fromNote.EventCount == 0)
+          {
+              <p>Notatka jest zapisana. Nie dodano wydarzenia.</p>
+          }
+          else
+          {
+              <p>Notatka jest zapisana. Dodano tylko to, co jest w jej treści.</p>
+          }
+          @if (fromNote.IsUncertain)
+          {
+              <p><strong class="outcome">Część danych jest niepewna.</strong> Powody są podane w odczytanych danych.</p>
+          }
           <p>Typ: @fromNote.TypeLabel. Wydarzenia: @fromNote.EventCount. Płatności: @fromNote.PaymentCount.</p>
           <div class="notice-links">
             <a href="/items/@fromNote.Item.SourceId">Zobacz odczytane dane</a>

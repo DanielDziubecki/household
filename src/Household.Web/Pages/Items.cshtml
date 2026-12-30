@@ -116,7 +116,7 @@
                     <p class="@(row.HasType ? "kind" : "kind kind-none")"><span class="vh">Typ: </span>@row.TypeLabel</p>
                     @if (row.Status is { } status)
                     {
-                        <p class="state" id="@statusId"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@status.IconPath"/></svg>@status.Title</p>
+                        <p class="@(status.IsReadingLink ? "state state-reading" : "state")" id="@statusId"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@status.IconPath"/></svg>@status.Title</p>
                     }
                   </li>
               }

@@ -159,8 +159,8 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
         Assert.Equal(enhancedNote, await client.GetStringAsync(new Uri(Original(items[0]), UriKind.Relative), Ct));
         Assert.Equal(nativeNote, await client.GetStringAsync(new Uri(Original(items[1]), UriKind.Relative), Ct));
         var pending = await ReadAsync(client, items[0]);
-        Assert.Contains("Odczyt nie został dokończony", pending, StringComparison.Ordinal);
-        Assert.Contains("Strona z linku może być jeszcze odczytywana: odśwież za chwilę, aby sprawdzić wynik.", pending, StringComparison.Ordinal);
+        Assert.Contains("Odczyt jeszcze trwa", pending, StringComparison.Ordinal);
+        Assert.Contains("Notatka jest zapisana. Odśwież za chwilę, aby sprawdzić wynik.", pending, StringComparison.Ordinal);
 
         answer.SetResult();
         foreach (var item in items)
@@ -236,20 +236,21 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
             var source = await StoredAsync(host, item);
             Assert.Equal((address, PageOutcome.Failed, failure, null), (source.LinkAddress, source.PageOutcome, source.PageFailure, source.PageText));
         }
-        Assert.Contains("Nie udało się odczytać danych", withFacts, StringComparison.Ordinal);
-        Assert.Contains("Poniżej jest tylko to, co odczytano z treści notatki.", withFacts, StringComparison.Ordinal);
+        const string pageFailure = "Nie udało się odczytać strony. Wklej jej treść albo dodaj zrzut ekranu.";
+        Assert.Contains(pageFailure, withFacts, StringComparison.Ordinal);
+        Assert.Contains("Notatka jest zapisana. Poniżej jest tylko to, co odczytano z jej treści.", withFacts, StringComparison.Ordinal);
         Assert.Contains("Próbna wpłata", withFacts, StringComparison.Ordinal);
         var withoutFacts = await ReadAsync(client, bare);
-        Assert.Contains("Nie udało się odczytać danych", withoutFacts, StringComparison.Ordinal);
+        Assert.Contains(pageFailure, withoutFacts, StringComparison.Ordinal);
         Assert.Contains("Notatka jest zapisana, ale nie ma z niej żadnych odczytanych danych.", withoutFacts, StringComparison.Ordinal);
         Assert.DoesNotContain("Próbn", withoutFacts, StringComparison.Ordinal);
         var list = await ReadAsync(client, "/items");
-        Assert.Equal(2, Regex.Count(list, "Nie udało się odczytać danych", RegexOptions.None, TimeSpan.FromSeconds(1)));
-        Assert.DoesNotContain("Odczyt nie został dokończony", list, StringComparison.Ordinal);
+        Assert.Equal(2, Regex.Count(list, "Nie udało się odczytać strony", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.DoesNotContain("Odczyt jeszcze trwa", list, StringComparison.Ordinal);
 
         var home = await ReadAsync(client, $"/?submitted={described.Split('/')[^1]}");
         var feedback = Feedback(home);
-        foreach (var text in new[] { "Nie udało się odczytać danych", "Zapisano tylko to, co jest w treści notatki.", "Typ: Szkoła i przedszkole. Wydarzenia: 1. Płatności: 1.",
+        foreach (var text in new[] { pageFailure, "Notatka jest zapisana. Dodano tylko to, co jest w jej treści.", "Typ: Szkoła i przedszkole. Wydarzenia: 1. Płatności: 1.",
             "Zobacz odczytane dane", "Przejdź do wydarzenia" })
         {
             Assert.Contains(text, feedback, StringComparison.Ordinal);
@@ -258,7 +259,7 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
         Assert.Contains("<h3>Próbny festyn</h3>", home, StringComparison.Ordinal);
         var emptyHome = await ReadAsync(client, $"/?submitted={bare.Split('/')[^1]}");
         var emptyFeedback = Feedback(emptyHome);
-        foreach (var text in new[] { "Nie udało się odczytać danych", "Nie dodano wydarzenia.", "Pokaż zapisaną notatkę", "Otwórz zapisaną pozycję" })
+        foreach (var text in new[] { pageFailure, "Notatka jest zapisana. Nie dodano wydarzenia.", "Pokaż zapisaną notatkę", "Otwórz zapisaną pozycję" })
         {
             Assert.Contains(text, emptyFeedback, StringComparison.Ordinal);
         }
@@ -354,7 +355,7 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
         services.AddSingleton(extractor);
         // A held page must outlast a busy test machine.
         services.AddSingleton(new PublicPageFetcher(LocalNetwork(page), TimeSpan.FromMinutes(1)));
-    }, enabled ? new Dictionary<string, string?> { ["LinkIntake:Enabled"] = "true" } : null);
+    }, new Dictionary<string, string?> { ["LinkIntake:Enabled"] = enabled ? "true" : "false" });
 
     private static byte[] HtmlPage(string body, int status = 200) => Reply(status, Encoding.UTF8.GetBytes(body), "Content-Type: text/html; charset=utf-8\r\n");
 

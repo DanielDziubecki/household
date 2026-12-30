@@ -16,13 +16,13 @@
 }
     @if (Model.Status is { } status)
     {
-        <section class="notice problem" aria-labelledby="notice-title">
+        <section class="@(Model.IsLinkPending ? "notice" : "notice problem")" aria-labelledby="notice-title">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@status.IconPath"/></svg>
           <div>
-            <h2 id="notice-title">@status.Title</h2>
+            <h2 id="notice-title">@(Model.IsPageUnread ? ReadingStatus.PageFailureMessage : status.Title)</h2>
             @if (Model.IsLinkPending)
             {
-                <p>Notatka jest zapisana. Strona z linku może być jeszcze odczytywana: odśwież za chwilę, aby sprawdzić wynik.</p>
+                <p>@ReadingStatus.LinkPendingMessage</p>
             }
             else if (Model.Item is null)
             {
@@ -30,7 +30,11 @@
             }
             else if (Model.IsPageUnread)
             {
-                <p>Poniżej jest tylko to, co odczytano z treści notatki.</p>
+                <p>Notatka jest zapisana. Poniżej jest tylko to, co odczytano z jej treści.</p>
+                @if (Model.HasUncertainFacts)
+                {
+                    <p><strong class="outcome">Część danych jest niepewna.</strong> Powód jest podany przy każdej takiej pozycji.</p>
+                }
             }
             else
             {
