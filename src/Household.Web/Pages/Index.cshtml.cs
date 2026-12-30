@@ -1,4 +1,5 @@
 using System.Text;
+using Household.Web.Backups;
 using Household.Web.Calendar;
 using Household.Web.Data;
 using Household.Web.Extraction;
@@ -12,7 +13,7 @@ namespace Household.Web.Pages;
 
 public sealed partial class IndexModel(HouseholdDbContext database, SourceStore sources, ItemTypeStore types, IEventExtractor extractor,
     TimeProvider clock, IHostApplicationLifetime lifetime, GmailProofSettings gmailProofSettings, GmailProofChecks gmailProofChecks,
-    SharedEventAlerts alerts, ILogger<IndexModel> logger) : PageModel
+    SharedEventAlerts alerts, BackupStatus backupStatus, ILogger<IndexModel> logger) : PageModel
 {
     private const string JustPaidKey = "JustPaidPayment";
     internal const string RegionHeader = "X-Household-Region";
@@ -46,6 +47,8 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
     public UntypedItems? Untyped { get; private set; }
     /// <summary>Null when the proof isn't configured.</summary>
     public GmailProofCard? GmailProof { get; private set; }
+    /// <summary>Null for anyone but the owner, for a widget update and when the check is off.</summary>
+    public BackupState? Backup { get; private set; }
 
     public async Task OnGetAsync(Guid? submitted, bool tooLarge, string? month, string? day, int? shown, string? shared, Guid? assigned, bool added, CancellationToken cancellationToken)
     {
@@ -298,6 +301,10 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
     private async Task LoadHomeAsync(CancellationToken cancellationToken, string? month = null, string? day = null, Guid? submitted = null,
         bool tooLarge = false, RefusedType? refused = null, Guid? justPaid = null, int? shown = null, bool sharedHidden = false)
     {
+        // Read beside the database queries, so a slow answer adds as little waiting as possible.
+        var showsBackup = database.IsOwner && (!Request.Headers.TryGetValue(RegionHeader, out var requested) || requested == "page");
+        var backup = showsBackup ? backupStatus.FindAsync(cancellationToken) : null;
+
         Untyped = await LoadUntypedAsync(cancellationToken, submitted, refused);
         if (gmailProofSettings.Enabled is not null && Mail.GmailProof.Owner(HttpContext) is { } owner)
         {
@@ -344,6 +351,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
             }
         }
         Calendar = new HomeCalendar(today, month, day, items, justAdded, shown, sharedHidden);
+        Backup = backup is null ? null : await backup;
     }
 
     private IQueryable<EventView> DatedEvents() =>

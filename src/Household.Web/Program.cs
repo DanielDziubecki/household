@@ -1,4 +1,5 @@
 using Household.Web.Auth;
+using Household.Web.Backups;
 using Household.Web.Data;
 using Household.Web.Extraction;
 using Household.Web.Mail;
@@ -57,6 +58,12 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
                     activity.SetTag("url.path", null);
                     activity.SetTag("url.query", null);
                 }
+                else if (request.Options.TryGetValue(BackupStatus.RedactAddress, out var redactStorage) && redactStorage)
+                {
+                    // The bucket's name is part of its host name.
+                    activity.SetTag("url.full", null);
+                    activity.SetTag("server.address", null);
+                }
                 else if (request.Options.TryGetValue(GmailProofClient.TracedUrl, out var url))
                 {
                     activity.SetTag("url.full", url);
@@ -86,6 +93,12 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
     builder.Services.AddHttpClient(PushSender.ClientName)
         .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
         .AddHttpMessageHandler(() => new PushSender.RedactAddressHandler())
+        .RemoveAllLoggers();
+
+    builder.Services.AddSingleton<BackupStatus>();
+    builder.Services.AddHttpClient(BackupStatus.ClientName)
+        .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+        .AddHttpMessageHandler(() => new BackupStatus.RedactAddressHandler())
         .RemoveAllLoggers();
 
     var app = builder.Build();

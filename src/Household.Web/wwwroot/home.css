@@ -307,3 +307,40 @@ a { color: inherit; text-underline-offset: 0.2em; }
   .events .card { padding-right: var(--space-xl); padding-left: var(--space-xl); }
   .reading .card { padding: var(--space-xl); }
 }
+
+/* Trouble: a compact strip above the cards. Opaque, so the sky never affects its text. */
+.backup {
+  display: flex;
+  gap: var(--space-m);
+  margin-bottom: var(--space-l);
+  padding: var(--space-m) var(--space-l);
+  border-radius: var(--radius-control);
+  background: var(--color-attention);
+  box-shadow: var(--shadow-soft);
+}
+/* Not known is not the same as wrong: no yellow. */
+.backup-unknown { background: var(--color-white); }
+.backup .icon, .backup-ok .icon { width: var(--space-l); height: var(--space-l); }
+.backup > div { min-width: 0; }
+.backup h2 {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-text);
+}
+.backup p { font-size: var(--font-size-small); }
+
+/* All is well: the last line of the page, on the light end of the sky. */
+.backup-ok {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  margin-top: var(--space-l);
+  color: var(--color-ink-soft);
+  font-size: var(--font-size-small);
+}
+
+@media (min-width: 60rem) {
+  /* Heading and sentence share one line, so the strip costs the page as little height as possible. */
+  .backup > div { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-m); }
+}
