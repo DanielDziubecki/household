@@ -1,15 +1,14 @@
-using System.Globalization;
 using System.Text.Json;
+using Household.Web.Calendar;
 
 namespace Household.Web.Push;
 
 /// <summary>An event or unpaid payment that a member is reminded of.</summary>
-public sealed record ReminderEntry(Guid Id, Guid SourceId, string Title, TimeOnly? Time, bool IsPayment, DateTimeOffset IntakeAt);
+public sealed record ReminderEntry(Guid Id, Guid SourceId, string Title, TimeOnly? Time, bool IsPayment, DateTimeOffset IntakeAt,
+    DateOnly? EndDate = null);
 
 public static class DayBeforeReminderText
 {
-    private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
-
     /// <summary>One notification for all entries of <paramref name="day"/>, or null when there are none.</summary>
     public static string? Compose(DateOnly day, IReadOnlyCollection<ReminderEntry> entries)
     {
@@ -20,7 +19,7 @@ public static class DayBeforeReminderText
             return null;
         }
 
-        var date = day.ToString("d MMMM yyyy", Polish);
+        var date = EventDateRange.Label(day, first.EndDate);
         return JsonSerializer.Serialize(new
         {
             title = SharedEventAlertText.IsSafeName(first.Title) ? first.Title : first.IsPayment ? "Płatność" : "Wydarzenie",

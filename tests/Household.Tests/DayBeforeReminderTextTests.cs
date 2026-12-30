@@ -82,11 +82,55 @@ public sealed class DayBeforeReminderTextTests
     }
 
     [Fact]
+    public void AnEventOfSeveralDaysShowsItsWholeRangeAcrossMonths()
+    {
+        var entry = Event("Wyjazd nad morze") with { EndDate = new DateOnly(2027, 2, 2) };
+
+        var payload = Compose(new DateOnly(2027, 1, 30), entry);
+
+        Assert.Equal("Wyjazd nad morze", payload.GetProperty("title").GetString());
+        Assert.Equal("30 stycznia – 2 lutego 2027", payload.GetProperty("body").GetString());
+        Assert.Equal($"/items/{entry.SourceId:D}", payload.GetProperty("itemUrl").GetString());
+    }
+
+    [Fact]
+    public void AGroupFeaturingAnEventOfSeveralDaysShowsItsRangeAndTheRemainingCount()
+    {
+        var payload = Compose(Payment("Składka za polisę"), Event("Zebranie"),
+            Event("Wyjazd nad morze", new TimeOnly(8, 0)) with { EndDate = new DateOnly(2027, 1, 22) });
+
+        Assert.Equal("Wyjazd nad morze", payload.GetProperty("title").GetString());
+        Assert.Equal("19–22 stycznia 2027 · jeszcze 2 tego dnia", payload.GetProperty("body").GetString());
+        Assert.Equal("/", payload.GetProperty("itemUrl").GetString());
+    }
+
+    [Fact]
+    public void AGroupFeaturingASingleDayEventShowsNoRangeOfAnotherEvent()
+    {
+        var payload = Compose(Event("Wyjazd nad morze") with { EndDate = new DateOnly(2027, 1, 22) }, Event("Dentysta Oli", new TimeOnly(17, 0)));
+
+        Assert.Equal("Dentysta Oli", payload.GetProperty("title").GetString());
+        Assert.Equal("19 stycznia 2027 · jeszcze 1 tego dnia", payload.GetProperty("body").GetString());
+    }
+
+    [Fact]
+    public void AnUnsafeNameOfAnEventOfSeveralDaysLeavesOnlyTheRange()
+    {
+        var payload = Compose(Event("Rata 642,50 zł za polisę") with { EndDate = new DateOnly(2027, 1, 22) });
+
+        Assert.Equal("Wydarzenie", payload.GetProperty("title").GetString());
+        Assert.Equal("19–22 stycznia 2027", payload.GetProperty("body").GetString());
+        Assert.DoesNotContain("642,50", payload.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NoEntriesMeansNoReminder() => Assert.Null(DayBeforeReminderText.Compose(Day, []));
 
-    private static JsonElement Compose(params ReminderEntry[] entries)
+    private static JsonElement Compose(params ReminderEntry[] entries) => Compose(Day, entries);
+
+    private static JsonElement Compose(DateOnly day, params ReminderEntry[] entries)
     {
-        using var document = JsonDocument.Parse(DayBeforeReminderText.Compose(Day, entries) ?? "{}");
+        using var document = JsonDocument.Parse(DayBeforeReminderText.Compose(day, entries) ?? "{}");
         return document.RootElement.Clone();
     }
 
