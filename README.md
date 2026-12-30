@@ -118,6 +118,12 @@ The flags serve different purposes and both are required.
 PDFs are passed as files with the explicit `native` engine; neither OCR nor text extraction is used as a fallback.
 If no eligible route can handle a request, Household says the file or note was not read and logs `NoEligibleRoute` instead of trying a weaker route.
 
+Ask on Home sends the question and a bounded set of excerpts from notes and saved pages visible to you, using the same app key and only the configured zero-data-retention route, without fallbacks or tools.
+The model writes the answer and quotes its sources; Household shows it only when every quote and number stands in a source you can still see, and it does not calculate values.
+The household shares a fixed limit of 100 paid question attempts and 50 paid file transcription attempts per Warsaw day.
+A paid attempt uses a slot before it is sent, and reported cost is recorded afterward without reserving money.
+The usage ledger does not store questions, answers, excerpts, accounts, or source identifiers.
+
 The names and descriptions of all types, including those you approved, go with every extraction on the same zero-data-retention route.
 Suggestions you have not approved are never sent.
 

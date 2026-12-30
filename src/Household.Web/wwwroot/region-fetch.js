@@ -375,6 +375,53 @@
     void request.finally(() => paymentRequests.delete(current.id));
   });
 
+  async function askHome(form, current, button, url) {
+    const input = form.elements.question;
+    const body = current.querySelector('.ask-body');
+    const progress = body.querySelector('[data-ask-progress]');
+    const status = current.querySelector('#ask-status');
+    const data = new URLSearchParams(new FormData(form));
+    preserveScroll(() => {
+      body.querySelector('[data-ask-result]')?.remove();
+      input.removeAttribute('aria-invalid');
+      input.setAttribute('aria-describedby', 'ask-hint');
+      input.readOnly = true;
+      setBusy(button, true);
+      input.focus({ preventScroll: true });
+      progress.hidden = false;
+    });
+    status.textContent = progress.querySelector('strong').textContent;
+    try {
+      const next = await loadRegion(url, current.id, { method: 'POST', body: data, timeout: 0 });
+      if (!next || !current.isConnected) return;
+      const nextBody = next.querySelector('.ask-body');
+      const announcement = next.querySelector('#ask-status').textContent;
+      replace(body, nextBody, () => nextBody.querySelector('#question'));
+      status.textContent = announcement;
+    } catch {
+      status.textContent = '';
+      const template = current.querySelector('#ask-connection-failure');
+      const failure = template.content.firstElementChild.cloneNode(true);
+      failure.setAttribute('role', 'alert');
+      preserveScroll(() => body.append(failure));
+    } finally {
+      if (progress.isConnected) preserveScroll(() => { progress.hidden = true; });
+      input.readOnly = false;
+      setBusy(button, false);
+    }
+  }
+
+  document.addEventListener('submit', event => {
+    const form = event.target;
+    if (event.defaultPrevented || !form.matches('form[data-ask]')) return;
+    const url = new URL(form.action);
+    const current = form.closest('#ask');
+    if (!current || url.origin !== location.origin) return;
+    event.preventDefault();
+    const button = form.querySelector('button[type="submit"]');
+    if (!button.hasAttribute('aria-busy')) void askHome(form, current, button, url);
+  });
+
   const proofActions = {
     read: { progress: 'Odczytuję skrzynkę testową…', done: 'Odczyt zakończony.' },
     disconnect: { progress: 'Odłączam skrzynkę testową…', done: 'Odłączono skrzynkę testową.' },

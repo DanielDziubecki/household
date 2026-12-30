@@ -162,6 +162,61 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
     }
 
     [Fact]
+    public async Task AskKeepsQuestionAnswerSourcesAndUpstreamErrorsOutOfCompletedHttpDiagnostics()
+    {
+        const string question = "O której jest przegląd Szeptomierz?";
+        const string answer = "Przegląd Szeptomierz jest o 16:41.";
+        const string source = "Przegląd Szeptomierz zapisano z komentarzem WymyślonyŚlad.";
+        const string upstream = "invented-ask-upstream-detail";
+        var payloads = new ConcurrentQueue<string>();
+        await using var router = new LoopbackGoogle((_, body) =>
+        {
+            payloads.Enqueue(body);
+            return payloads.Count == 1
+                ? (200, """{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{\"answer\":\"Szeptomierz o 16:41.\",\"quotes\":[{\"reference\":\"1\",\"text\":\"Przegląd Szeptomierz jest o 16:41.\"}]}"}}],"usage":{"cost":0.01}}""")
+                : (403, $$$"""{"error":{"message":"{{{upstream}}}"}}""");
+        });
+        var google = new AuthTests.FakeGoogle();
+        var logs = new CaptureLogs();
+        var traces = new CaptureTraces();
+        var settings = HomeAskTests.RouterSettings();
+        using var app = OwnerPrivacyTests.CreateHost(postgres.NewDatabase(), google, services =>
+        {
+            services.Configure<HttpClientFactoryOptions>("OpenRouter", options => options.HttpMessageHandlerBuilderActions.Add(builder =>
+                builder.PrimaryHandler = new ToLoopback(router.Port, bufferBody: true) { InnerHandler = builder.PrimaryHandler }));
+            services.AddSingleton<ILoggerProvider>(logs);
+            services.AddOpenTelemetry().WithTracing(tracing => tracing.AddProcessor(traces));
+        }, settings);
+        using var owner = new AuthTests.Browser(app);
+        await OwnerPrivacyTests.SignInAsync(google, owner, OwnerPrivacyTests.OwnerSubject, IntakeHost.AllowedEmail);
+        await OwnerPrivacyTests.SaveAsync(owner, $"{answer}\n{source}");
+
+        using var success = await OwnerPrivacyTests.PostAsync(owner, "/?handler=Ask", "ask", new() { ["question"] = question });
+        using var failed = await OwnerPrivacyTests.PostAsync(owner, "/?handler=Ask", "ask", new() { ["question"] = question });
+        var shown = WebUtility.HtmlDecode(await success.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var failure = WebUtility.HtmlDecode(await failed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("Szeptomierz o 16:41.", shown, StringComparison.Ordinal);
+        Assert.Contains("Nie udało się uzyskać odpowiedzi", failure, StringComparison.Ordinal);
+        Assert.DoesNotContain(upstream, failure, StringComparison.Ordinal);
+        Assert.Equal(2, payloads.Count);
+        Assert.All(payloads, payload =>
+        {
+            var data = AskTransport.Data(System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(payload));
+            Assert.Equal(question, data.GetProperty("question").GetString());
+            Assert.NotNull(AskTransport.Reference(data, answer));
+            Assert.NotNull(AskTransport.Reference(data, source));
+        });
+        await traces.WaitForServerSpansAsync(owner.RequestsSent, SpanTimeLimit);
+        await traces.WaitForClientSpansAsync(2, SpanTimeLimit);
+        Assert.Contains(traces.Spans, span => span.Contains("http.response.status_code=403", StringComparison.Ordinal));
+        var diagnostics = string.Join('\n', logs.Messages.Concat(traces.Spans));
+        foreach (var marker in new[] { question, answer, source, "Szeptomierz", upstream, settings["OpenRouter:ApiKey"] ?? "", "exception.message", "exception.stacktrace" })
+        {
+            Assert.DoesNotContain(marker, diagnostics, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
     public async Task BackupStatusKeepsStorageDetailsOutOfDiagnosticsAndPages()
     {
         const string bucket = "invented-bucket-marker";
@@ -540,12 +595,17 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
     }
 
     /// <summary>Sends the app's Google requests to the loopback server through the app's own HTTP transport.</summary>
-    private sealed class ToLoopback(int port) : DelegatingHandler
+    private sealed class ToLoopback(int port, bool bufferBody = false) : DelegatingHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             request.RequestUri = new UriBuilder(request.RequestUri ?? throw new InvalidOperationException()) { Scheme = "http", Host = "127.0.0.1", Port = port }.Uri;
-            return base.SendAsync(request, cancellationToken);
+            if (bufferBody && request.Content is { } content)
+            {
+                // The plain test socket reads Content-Length, not chunk framing.
+                await content.LoadIntoBufferAsync(cancellationToken);
+            }
+            return await base.SendAsync(request, cancellationToken);
         }
     }
 
@@ -620,7 +680,7 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
             var target = requestLine.Split(' ')[1];
             Requests.Enqueue(target);
             var (status, answer) = _answer(target, new string(body));
-            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status} Invented\r\nContent-Length: {answer.Length}\r\nConnection: close\r\n\r\n{answer}"));
+            await stream.WriteAsync(Encoding.UTF8.GetBytes($"HTTP/1.1 {status} Invented\r\nContent-Length: {Encoding.UTF8.GetByteCount(answer)}\r\nConnection: close\r\n\r\n{answer}"));
         }
 
         public async ValueTask DisposeAsync()
