@@ -11,11 +11,13 @@ Before that move, wait for the [isolated restore rehearsal and replacement impor
 1. Install Railway CLI 5.71.0 or newer, Node 22 or newer, npm and Git, then run `railway login` on your own computer.
    Work in a checkout with the deployed change on `origin/main`, and give Railway's GitHub app access to `DanielDziubecki/household`.
 2. For the first setup in the intended Railway workspace, run `scripts/railway-bootstrap.sh --create` in a terminal.
-   If the dedicated `household` project already exists, use `railway link` to link it to this checkout and run `scripts/railway-bootstrap.sh` without `--create`.
+   If the dedicated `household` project already exists, use `railway link` to link it to this checkout and run `scripts/railway-bootstrap.sh` without `--create`, subject to the hold below.
+   **Linked setup hold:** Do not run linked bootstrap (including `--gmail-proof`) or apply Railway project configuration from a checkout containing `.railway/postgres/Dockerfile` against the existing hosted deployment until Daniel has separately approved and completed the [database cutover](#cut-over-the-existing-postgresql-17-service-to-pgvector).
+   Bootstrap applies the project configuration before it redeploys `app`, so even a routine rerun would switch the database source.
    If `--create` cannot select your workspace, create the dedicated project in the Railway dashboard and link it before rerunning.
    Keep only the `production` environment, with `app`, `postgres` and `postgres-backup` in EU West (Amsterdam).
    The script provisions a private PostgreSQL 17 volume and an app shell, and prints the generated HTTPS address and exact Google callback before prompting for any secrets.
-   `postgres` is a plain image service, not Railway's own PostgreSQL template: the template starts version 18 in the workspace's default region with a public proxy.
+   `postgres` uses our PostgreSQL 17 Alpine Dockerfile, not Railway's own PostgreSQL template: the template starts version 18 in the workspace's default region with a public proxy.
 3. While the script waits, open [Google Auth Platform](https://console.cloud.google.com/auth/clients) and create an OAuth client of type **Web application** for the Railway app.
    Under **Authorized redirect URIs**, copy the exact printed `https://<generated-domain>/signin-google` URI, without a trailing slash.
    Configure the consent screen for your Google accounts and keep the client ID and secret on your own computer until you enter them at the hidden prompts.
@@ -32,13 +34,13 @@ Before that move, wait for the [isolated restore rehearsal and replacement impor
    | `OpenRouter__ApiKey` | Your app-only OpenRouter key, never the factory key. |
 
    Bootstrap also generates a matching Web Push key pair (`Push__PublicKey` and `Push__PrivateKey`) if neither is set and stores it on `app` without displaying it.
-   Run bootstrap again in the linked project to add these keys to an existing deployment.
+   Run bootstrap again in the linked project to add these keys to an existing deployment only after the linked setup hold is lifted.
    If only one key is set, bootstrap stops before deployment; remove the remaining key in Railway and rerun bootstrap to generate a matching pair.
    Keep an existing pair: replacing it requires browsers to subscribe again.
    The infrastructure sets the Web Push contact (`Push__Subject`) to the app's public HTTPS address.
    The infrastructure sets `ConnectionStrings__Household` from private `postgres` references, `PORT=8080`, `ASPNETCORE_URLS`, `AllowedHosts`, `Database__MigrateOnStartup=false` and `Hosting__BehindHttpsProxy=true`.
    `AllowedHosts` includes the generated app domain and `healthcheck.railway.app`; do not use a wildcard.
-   The plain image service has no public TCP proxy; as a safeguard, the script still checks and removes any it finds before it deploys the app.
+   The private database service has no public TCP proxy; as a safeguard, the script still checks and removes any it finds before it deploys the app.
    Do not add a public domain or TCP proxy to `postgres`, and do not copy any of its credential values into the app variables.
 5. Once the sign-in settings, OpenRouter key and Web Push pair are in Railway, review the script's fixed setup summary and confirm the deployment at the final prompt.
    Bootstrap hides raw plan and apply diagnostics because they can contain sensitive values, and it does not authorize destructive applies.
@@ -50,7 +52,7 @@ Before that move, wait for the [isolated restore rehearsal and replacement impor
 ## Set up the daily private backup
 
 1. In `household` → `production`, confirm that bootstrap provisioned one `postgres-backup` service and one private `household-backups` bucket in Amsterdam.
-   If the CLI did not provision the bucket, reuse the existing one or create a private bucket with that name in this environment from the dashboard, then rerun the linked setup if needed.
+   If the CLI did not provision the bucket, reuse the existing one or create a private bucket with that name in this environment from the dashboard, then rerun linked setup if needed once the hold is lifted.
    Do not add a public domain or TCP proxy to `postgres-backup` or `postgres`, make bucket objects public, or set a bucket expiry rule; the worker prunes only after publishing a verified copy.
 2. In the worker's **Variables** tab, add these as references to the bucket's generated variables using Railway's reference picker, then apply the settings.
    Do not reveal or copy the generated values, put them in a local setup file, or pass them in a command argument.
@@ -120,6 +122,36 @@ Do this once the worker has its bucket variables.
 5. Check **Ostatnia kopia zapasowa się nie udała** only in an isolated setup with invented data and a failure that the worker recorded there; do not break or reschedule the live worker.
 6. After the next planned bootstrap, check that the six variables are still there and repeat the Home check in step 3.
 
+## Cut over the existing PostgreSQL 17 service to pgvector
+
+1. Before merging [#158](https://github.com/DanielDziubecki/household/issues/158), confirm the effective factory deploy targets only `app` from the merged commit, does not apply Railway project configuration, and does not rebuild or restart `postgres`.
+   Daniel must explicitly approve the merge; that is not approval for the database restart.
+2. Before asking Daniel to approve the separate cutover, verify a fresh `last-success.json` and matching archive and manifest from an actual 02:00 UTC scheduled run, confirm a recorded isolated restore `pass` on [#123](https://github.com/DanielDziubecki/household/issues/123), and identify the known-good currently deployed image by digest for rollback.
+   Stop if any prerequisite is missing or any vector migration has run.
+   Privately capture pre-switch references for existing rows and original file bytes, choosing records that will not change during the check.
+3. After Daniel's separate yes, stage only the new source and build settings on the existing `production` → `postgres` service: `main`, root `/.railway/postgres`, Dockerfile `Dockerfile` and watch pattern `/.railway/postgres/**`.
+   Verify the effective watch pattern is scoped to the database directory before deploying, so unrelated pushes to `main` do not rebuild or restart `postgres`.
+   Verify that the Dockerfile's pinned PG17 Alpine runtime and pgvector donor can build for the hosted architecture.
+   Confirm the staged change preserves the private service, region, credentials, database name, attached `postgres-data` volume at `/var/lib/postgresql/data`, and `PGDATA=/var/lib/postgresql/data/pgdata`.
+   Apply only this service change and expect a PostgreSQL restart on the same volume; do not dump and reload, reapply the whole project, or change the 02:00 UTC backup schedule or the worker's PostgreSQL 17 client.
+4. Check PostgreSQL 17 opens the existing database and compare the selected rows and original bytes against the private references.
+   In the same database, connect privately as the role in `app`'s connection settings used by `--migrate`, not as a substitute admin, and run the following in one `psql -X -v ON_ERROR_STOP=1` session without printing credentials.
+   Expect `42|0` with `psql -At` (row 42 at distance zero), then `0` for the number of installed `vector` extensions after rollback.
+
+   ```sql
+   BEGIN;
+   CREATE EXTENSION vector;
+   SELECT i, array_fill(i::real, ARRAY[1024])::vector <-> array_fill(42::real, ARRAY[1024])::vector AS distance
+   FROM generate_series(1, 2000) AS g(i)
+   ORDER BY distance LIMIT 1;
+   ROLLBACK;
+   SELECT count(*) FROM pg_extension WHERE extname = 'vector';
+   ```
+
+5. If any cutover check fails, restore the previous image source on the same service and volume before any vector migration, and recheck the existing database, rows and original bytes.
+   Record only pass or fail without data, credentials or raw output.
+   Keep [#159](https://github.com/DanielDziubecki/household/issues/159) from merging until Daniel records that the hosted data checks and the migration-role distance probe passed.
+
 ## Cut over an existing deployment to private items
 
 1. Before merging the privacy change, Daniel must enter `Authentication__LegacyOwnerEmail` on `app` in Railway and set `Authentication__AllowedEmails` to that owner alone.
@@ -148,7 +180,7 @@ Without all four `GmailProof__` variables the proof has no card, no endpoints an
 4. Under **Audience**, set the publishing status to **In production**.
    In **Testing**, Google ends the consent after seven days, so a consent given there is only a rehearsal; connect again after the change.
 5. Create an OAuth client of type **Web application** with exactly this redirect URI: `https://domownik.up.railway.app/gmail-proof/callback`.
-6. Run `scripts/railway-bootstrap.sh --gmail-proof` in the linked checkout and enter the values at the hidden prompts, then confirm the deployment.
+6. Once the linked setup hold is lifted, run `scripts/railway-bootstrap.sh --gmail-proof` in the linked checkout and enter the values at the hidden prompts, then confirm the deployment.
    It keeps values that Railway already has.
 
    | Railway app variable | Value |
@@ -173,7 +205,7 @@ Without all four `GmailProof__` variables the proof has no card, no endpoints an
 
 ## Verify the first deployment, with invented data only
 
-- Run bootstrap again in the linked checkout and check that it reused the same project, environment, app, HTTPS address, PostgreSQL service and attached volume, backup worker and private bucket, and printed no variable values.
+- Once the linked setup hold is lifted, run bootstrap again in the linked checkout and check that it reused the same project, environment, app, HTTPS address, PostgreSQL service and attached volume, backup worker and private bucket, and printed no variable values.
   Verify the worker still has the same bucket and PostgreSQL variable references without revealing or recording any credential values.
 - In Railway confirm the services, database volume and bucket are in EU West, and neither `postgres` nor `postgres-backup` has a public domain or TCP proxy.
 - Open the app on a phone over HTTPS, and sign in as an approved account.
