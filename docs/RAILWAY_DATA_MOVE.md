@@ -179,12 +179,12 @@ If you don't move the real data right away, [start the hosted app again](#start-
 
 ## Move the real data
 
-**Do not start a real move:** the old #63 rehearsal is withdrawn, and the [isolated restore rehearsal](RAILWAY_RESTORE.md) that replaces it is not available yet.
+**Do not start a real move** without a recorded `pass` of the [isolated restore rehearsal](RAILWAY_RESTORE.md); a missing, `blocked` or `fail` result keeps it closed.
 
 Do this only after all three gates have passed:
 
 1. the [outsider and log checks](SIGN_IN_AND_RAILWAY.md#mandatory-gate-before-real-import) of #62;
-2. the restore rehearsal with invented data of #63;
+2. the [isolated restore rehearsal](RAILWAY_RESTORE.md) of a scheduled copy, with its `pass` recorded on #123;
 3. the whole rehearsal above, over this same path.
 
 `move_begin real` asks about each one and creates no working folder unless you answer `yes` to all, so no later step can run.
@@ -401,7 +401,7 @@ move_begin() {
     [[ $1 == rehearsal && $2 == household-rehearsal || $1 == real && $2 != household-rehearsal ]] ||
         { move_stop 'A rehearsal uses the project household-rehearsal, and a real move never does.'; return 1; }
     if [[ $1 == real ]]; then
-        for gate in 'the #62 outsider and log checks' 'the #63 restore rehearsal with invented data' 'the #64 move and readback of invented data on this path'; do
+        for gate in 'the #62 outsider and log checks' 'the isolated restore rehearsal in docs/RAILWAY_RESTORE.md, with its pass recorded on #123' 'the #64 move and readback of invented data on this path'; do
             read -r -p "Passed: $gate? [yes/no] " answer
             [[ $answer == yes ]] || { move_stop "Pending: $gate. No real data moves."; return 1; }
         done
