@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notatka – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="page-text.css">
+</head>
+<body>
+<div class="page reading">
+  <header class="top">
+    <div>
+      <h1>Notatka</h1>
+      <p class="today">Dodano <time datetime="2026-12-30T18:12">30 grudnia 2026, 18:12</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <a class="back" href="home-unread.html">Wróć do kalendarza</a>
+    </div>
+  </header>
+  <main>
+    <section class="card note-card" aria-labelledby="note-label">
+      <h2 class="label" id="note-label">Treść notatki</h2>
+      <p class="note-text">Zapisać Olę na dzień otwarty, zapytać o &lt;b&gt;gitarę&lt;/b&gt;.
+
+www.szkola-nutka.example/aktualnosci/dzien-otwarty-styczen-2027</p>
+      <p class="note-foot">To oryginalna treść, dokładnie taka, jak została wpisana.</p>
+    </section>
+    <section class="card saved-page" aria-labelledby="page-label">
+      <h2 class="label" id="page-label">Zapisana treść strony</h2>
+      <a class="page-link" href="#page-label" target="_blank" rel="noopener noreferrer">
+        <span><strong>Otwórz stronę<span class="vh"> w nowej karcie</span></strong> <span class="address">www.szkola-nutka.example/aktualnosci/dzien-otwarty-styczen-2027</span></span>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+      </a>
+      <div class="page-lines">
+        <p>title: Dzień otwarty – Szkoła Muzyczna Nutka</p>
+        <p>Dzień otwarty w szkole muzycznej</p>
+        <p>Zapraszamy dzieci w wieku 6–12 lat razem z rodzicami w sobotę 9 stycznia 2027 od 10:00 do 13:00.</p>
+        <p>Program</p>
+        <p>10:00 Powitanie w sali koncertowej</p>
+        <p>10:30 Próbne lekcje: fortepian, skrzypce, gitara, perkusja</p>
+        <p>12:00 Rozmowy z nauczycielami i krótkie badanie słuchu, bez wcześniejszego przygotowania</p>
+        <p>Zapisy</p>
+        <p>Liczba miejsc na próbnych lekcjach jest ograniczona. Zapisy przyjmuje sekretariat do 7 stycznia, wpisowe 50 zł płatne na miejscu.</p>
+        <p>Sekretariat: ul. Klonowa 14, wejście od podwórza</p>
+        <p>&lt;script&gt;alert(1)&lt;/script&gt;</p>
+      </div>
+      <p class="note-foot">To tekst zapisany podczas odczytu. Strona mogła się od tego czasu zmienić.</p>
+    </section>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Komunikaty – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="page-text.css">
+<link rel="stylesheet" href="sheet.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Komunikaty</h1>
+      <p class="today">Arkusz stanów do projektu, nie ekran aplikacji</p>
+    </div>
+  </header>
+  <main class="sheet">
+    <section class="card" aria-labelledby="home-cases">
+      <h2 class="card-title" id="home-cases">Na stronie Dzisiaj, pod formularzem</h2>
+      <div class="case intake-feedback">
+        <h3 class="label">Odczyt trwa</h3>
+        <div class="notice">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
+          <div>
+            <h2>Notatka zapisana</h2>
+            <p>Strona z linku jest jeszcze odczytywana. Wynik pojawi się w zapisanej pozycji.</p>
+            <a href="#home-cases">Otwórz zapisaną pozycję</a>
+          </div>
+        </div>
+      </div>
+      <div class="case intake-feedback">
+        <h3 class="label">Strona nieodczytana, notatka dała wydarzenie</h3>
+        <div class="notice problem">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>
+          <div>
+            <h2>Nie udało się odczytać strony. Wklej jej treść albo dodaj zrzut ekranu.</h2>
+            <p>Notatka jest zapisana. Dodano tylko to, co jest w jej treści.</p>
+            <p>Typ: Szkoła. Wydarzenia: 1. Płatności: 0.</p>
+            <div class="notice-links">
+              <a href="item-unread.html">Zobacz odczytane dane</a>
+              <a href="#home-cases">Przejdź do wydarzenia</a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="case intake-feedback">
+        <h3 class="label">Strona nieodczytana, dane z notatki niepewne</h3>
+        <div class="notice problem">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>
+          <div>
+            <h2>Nie udało się odczytać strony. Wklej jej treść albo dodaj zrzut ekranu.</h2>
+            <p>Notatka jest zapisana. Nie dodano wydarzenia.</p>
+            <p><strong class="outcome">Część danych jest niepewna.</strong> Powody są podane w odczytanych danych.</p>
+            <p>Typ: Szkoła. Wydarzenia: 0. Płatności: 0.</p>
+            <div class="notice-links">
+              <a href="item-unread.html">Zobacz odczytane dane</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="item-cases">
+      <h2 class="card-title" id="item-cases">Nad zapisaną pozycją i nad notatką</h2>
+      <div class="case">
+        <h3 class="label">Pozycja i notatka: odczyt trwa</h3>
+        <div class="notice">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM8 12h.1M12 12h.1M16 12h.1"/></svg>
+          <div>
+            <h2>Odczyt jeszcze trwa</h2>
+            <p>Notatka jest zapisana. Odśwież za chwilę, aby sprawdzić wynik.</p>
+          </div>
+        </div>
+      </div>
+      <div class="case">
+        <h3 class="label">Pozycja: strona nieodczytana, są dane z notatki</h3>
+        <div class="notice problem">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>
+          <div>
+            <h2>Nie udało się odczytać strony. Wklej jej treść albo dodaj zrzut ekranu.</h2>
+            <p>Notatka jest zapisana. Poniżej jest tylko to, co odczytano z jej treści.</p>
+          </div>
+        </div>
+      </div>
+      <div class="case">
+        <h3 class="label">Pozycja: strona nieodczytana, brak danych</h3>
+        <div class="notice problem">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>
+          <div>
+            <h2>Nie udało się odczytać strony. Wklej jej treść albo dodaj zrzut ekranu.</h2>
+            <p>Notatka jest zapisana, ale nie ma z niej żadnych odczytanych danych.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>
