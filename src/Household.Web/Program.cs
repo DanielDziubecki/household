@@ -1,4 +1,5 @@
 using Household.Web.Auth;
+using Household.Web.Backups;
 using Household.Web.Data;
 using Household.Web.Extraction;
 using Household.Web.Mail;
@@ -36,6 +37,7 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
     builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
     builder.Logging.AddFilter("Microsoft.Extensions.Hosting", LogLevel.None);
     builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing
+        .AddSource(BackupStatus.TraceSourceName)
         .AddAspNetCoreInstrumentation(options =>
         {
             options.RecordException = false;
@@ -86,6 +88,12 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
     builder.Services.AddHttpClient(PushSender.ClientName)
         .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
         .AddHttpMessageHandler(() => new PushSender.RedactAddressHandler())
+        .RemoveAllLoggers();
+
+    builder.Services.AddSingleton<BackupStatus>();
+    builder.Services.AddHttpClient(BackupStatus.ClientName)
+        .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+        .AddHttpMessageHandler(() => new BackupStatus.TraceWithoutAddressHandler())
         .RemoveAllLoggers();
 
     var app = builder.Build();

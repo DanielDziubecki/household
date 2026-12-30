@@ -78,7 +78,7 @@ Before that move, wait for the [isolated restore rehearsal and replacement impor
 - `postgres-backup/last-failure.json` contains only `status: failed`, UTC `at` and a fixed `reason`: `configuration`, `snapshot`, `dump`, `counts`, `upload`, `verification` or `publish`.
   A failed run preserves the previous verified success and does not prune.
   Use the newer timestamp to identify the latest recorded outcome, without treating an older success as proof of today's run.
-  For the 02:00 UTC scheduled window, a fresh failure is a recorded failure; after 03:00 UTC without a fresh outcome, the run is overdue, not a recorded failure.
+  For the 02:00 UTC scheduled window, a fresh failure is a recorded failure; after 02:30 UTC without a fresh outcome, Home calls the run overdue, not failed, until its outcome arrives.
 
 ### Verify a scheduled run after deployment
 
@@ -91,6 +91,30 @@ Before that move, wait for the [isolated restore rehearsal and replacement impor
    Privately check the matching manifest and its counts against the invented, unchanged inputs; do not publish artifacts or their contents.
    Request the existing status object with no authorization headers or signed URL and confirm access is denied (HTTP 401 or 403).
    Review bootstrap and worker output for data or credential leaks without copying raw logs; the factory smoke check remains anonymous.
+
+### Show the copy's status on the owner's Home
+
+The app reads only the two status objects above, for the configured owner only, and is off until you enable it.
+Do this once the worker has its bucket variables.
+
+1. In `household` → `production` → `app` → **Variables**, add the values below, using the reference picker for the bucket's variables, without revealing or copying them.
+
+   | App variable | Value |
+   | --- | --- |
+   | `BackupStatus__Enabled` | `true` |
+   | `BackupStatus__DailyStartUtc` | `02:00`, the worker's **Cron Schedule** time in UTC as `HH:mm`; change both together. |
+   | `BackupStatus__Endpoint` | Reference to the bucket's HTTPS S3 endpoint |
+   | `BackupStatus__Bucket` | Reference to the bucket name |
+   | `BackupStatus__AccessKeyId` | Reference to the access key ID |
+   | `BackupStatus__SecretAccessKey` | Reference to the secret access key |
+
+2. Apply the staged variables and deploy `app`; an app-only redeploy and a later bootstrap keep them.
+   Confirm the active deployment lists all six names, without displaying their values.
+3. With invented data, after a scheduled success, open Home as the owner: the last line reads **Kopia zapasowa jest aktualna**, also at 375 px and after an app-only redeploy.
+   **Nie udało się sprawdzić kopii zapasowej** means a variable is missing or wrong, or the bucket did not answer within a second; the result is kept for a minute.
+4. Sign in as the second account and check that Home says nothing about copies.
+5. Check **Ostatnia kopia zapasowa się nie udała** only in an isolated setup with invented data and a failure that the worker recorded there; do not break or reschedule the live worker.
+6. After the next planned bootstrap, check that the six variables and the owner's line are still there.
 
 ## Cut over an existing deployment to private items
 

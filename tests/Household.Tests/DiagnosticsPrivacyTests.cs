@@ -160,6 +160,86 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
     }
 
     [Fact]
+    public async Task BackupStatusKeepsStorageDetailsOutOfDiagnosticsAndPages()
+    {
+        const string bucket = "invented-bucket-marker";
+        const string host = "invented-storage-marker.example.test";
+        const string archive = "invented-archive-marker";
+        const string providerError = "invented-storage-error-marker";
+        var unreachable = true;
+        var fails = false;
+        await using var storage = new LoopbackGoogle((target, _) => target switch
+        {
+            _ when fails => (403, $"<Error><Code>AccessDenied</Code><Message>{providerError}</Message></Error>"),
+            _ when target.Contains("last-success.json", StringComparison.Ordinal) =>
+                (200, $$"""{"status":"succeeded","at":"2026-12-27T02:01:00Z","archive_key":"{{archive}}"}"""),
+            _ => (404, $"<Error><Code>NoSuchKey</Code><Message>{providerError}</Message></Error>"),
+        });
+        var google = new AuthTests.FakeGoogle();
+        var logs = new CaptureLogs();
+        var traces = new CaptureTraces();
+        var clock = new DayBeforeReminderTests.ReminderClock { Now = new(2026, 12, 27, 11, 0, 0, TimeSpan.Zero) };
+        var settings = BackupStatusTests.Settings(bucket, host);
+        settings["BackupStatus:DailyStartUtc"] = "02:00";
+        using var app = OwnerPrivacyTests.CreateHost(postgres.NewDatabase(), google, services =>
+        {
+            services.Configure<HttpClientFactoryOptions>(BackupStatusTests.ClientName, options => options.HttpMessageHandlerBuilderActions.Add(builder =>
+            {
+                // Keeps the storage's host name in the request, where a trace would find it.
+                var transport = Assert.IsType<SocketsHttpHandler>(builder.PrimaryHandler);
+                // A proxy from the environment would stand in for the storage's host name in a connection error.
+                transport.UseProxy = false;
+                transport.ConnectCallback = async (_, token) =>
+                {
+                    if (unreachable)
+                    {
+                        throw new SocketException((int)SocketError.HostNotFound);
+                    }
+                    var connection = new TcpClient();
+                    await connection.ConnectAsync(IPAddress.Loopback, storage.Port, token);
+                    return connection.GetStream();
+                };
+                builder.PrimaryHandler = new WithoutTls { InnerHandler = transport };
+            }));
+            services.AddSingleton<TimeProvider>(clock);
+            services.AddSingleton<ILoggerProvider>(logs);
+            services.AddOpenTelemetry().WithTracing(tracing => tracing.AddProcessor(traces));
+        }, settings);
+        using var owner = new AuthTests.Browser(app);
+        await OwnerPrivacyTests.SignInAsync(google, owner, OwnerPrivacyTests.OwnerSubject, IntakeHost.AllowedEmail);
+
+        var unreached = await owner.ReadAsync("/");
+        Assert.Contains("Nie udało się sprawdzić kopii zapasowej", unreached, StringComparison.Ordinal);
+        unreachable = false;
+        clock.Now += TimeSpan.FromMinutes(1);
+        var current = await owner.ReadAsync("/");
+        Assert.Contains("Kopia zapasowa jest aktualna", current, StringComparison.Ordinal);
+        fails = true;
+        clock.Now += TimeSpan.FromMinutes(1);
+        var unverified = await owner.ReadAsync("/");
+        Assert.Contains("Nie udało się sprawdzić kopii zapasowej", unverified, StringComparison.Ordinal);
+
+        await traces.WaitForServerSpansAsync(owner.RequestsSent, SpanTimeLimit);
+        await traces.WaitForClientSpansAsync(6, SpanTimeLimit);
+        Assert.Contains(traces.Spans, span => span.Contains("error.type=NameResolutionError", StringComparison.Ordinal));
+        foreach (var status in new[] { 200, 403, 404 })
+        {
+            Assert.Contains(traces.Spans, span => span.Contains($"http.response.status_code={status}", StringComparison.Ordinal));
+        }
+        Assert.Contains(logs.Messages, message => message.Contains("Backup status could not be read", StringComparison.Ordinal));
+        var everything = string.Join('\n', logs.Messages.Concat(traces.Spans).Append(unreached).Append(current).Append(unverified));
+        foreach (var marker in new[] { bucket, host, archive, providerError, "last-success.json", "last-failure.json", "AccessDenied",
+            settings["BackupStatus:AccessKeyId"] ?? "", settings["BackupStatus:SecretAccessKey"] ?? "", "exception.message", "exception.stacktrace" })
+        {
+            Assert.DoesNotContain(marker, everything, StringComparison.OrdinalIgnoreCase);
+        }
+        foreach (var term in new[] { "bucket", "cron", "Railway" })
+        {
+            Assert.DoesNotContain(term, unreached + current + unverified, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
     public async Task SuccessfulFailedAndExpiredPushSpansAndLogsNeverContainAlertOrRegistrationData()
     {
         const string endpointMarker = "invented-subscription-endpoint-marker";
@@ -419,6 +499,16 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             request.RequestUri = new UriBuilder(request.RequestUri ?? throw new InvalidOperationException()) { Scheme = "http", Host = "127.0.0.1", Port = port }.Uri;
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    /// <summary>Lets the plain loopback server answer a request for an HTTPS address, which keeps its host name.</summary>
+    private sealed class WithoutTls : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            request.RequestUri = new UriBuilder(request.RequestUri ?? throw new InvalidOperationException()) { Scheme = "http", Port = -1 }.Uri;
             return base.SendAsync(request, cancellationToken);
         }
     }
