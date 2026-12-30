@@ -60,6 +60,8 @@ public sealed class PublicPageFetcher
     private const int MaxRedirects = 3;
     private const int MaxDownloadedBytes = 2 * 1024 * 1024;
     private const int MaxDecodedBytes = 4 * 1024 * 1024;
+    // An address that doesn't answer must leave time in the budget for the next one.
+    private static readonly TimeSpan DialLimitBeforeNextAddress = TimeSpan.FromSeconds(1);
     private readonly PageFetchNetwork _network;
     private readonly TimeSpan _timeLimit;
     private readonly TimeProvider _clock;
@@ -101,16 +103,19 @@ public sealed class PublicPageFetcher
         {
             for (var hop = 0; ; hop++)
             {
-                var (address, failure) = await ResolveAsync(target, cancellationToken);
+                var (addresses, failure) = await ResolveAsync(target, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
-                if (address is null)
+                if (addresses is null)
                 {
                     return Failed(failure ?? PageFetchFailure.ResolutionFailed);
                 }
-                using var handler = CreateHandler(new IPEndPoint(address, target.Port), cancellationToken);
+                using var handler = CreateHandler(addresses, target.Port, cancellationToken);
                 using var client = new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
                 using var request = new HttpRequestMessage(HttpMethod.Get, target);
                 request.Headers.ConnectionClose = true;
+                // Many public sites refuse requests without a User-Agent; this one identifies no person, address or host.
+                request.Headers.UserAgent.ParseAdd("Household/1.0");
+                request.Headers.Accept.ParseAdd("text/html");
                 request.Headers.AcceptEncoding.ParseAdd("gzip");
                 using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
                 if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther or
@@ -164,38 +169,66 @@ public sealed class PublicPageFetcher
         return location.Length > 0 && !MalformedCharacters(location) && Uri.TryCreate(current, location, out var next) ? next : null;
     }
 
-    private SocketsHttpHandler CreateHandler(IPEndPoint endpoint, CancellationToken fetchCancellation) => new()
+    private SocketsHttpHandler CreateHandler(IPAddress[] addresses, int port, CancellationToken fetchCancellation)
     {
-        AllowAutoRedirect = false,
-        AutomaticDecompression = DecompressionMethods.None,
-        UseProxy = false,
-        UseCookies = false,
-        Credentials = null,
-        ActivityHeadersPropagator = null,
-        MaxResponseDrainSize = 0,
-        // Do not let chain building make its own HTTP requests for intermediate certificates.
-        SslOptions = new()
+        var connected = false;
+        return new()
         {
-            CertificateChainPolicy = _network.ChainPolicy ?? new()
+            AllowAutoRedirect = false,
+            AutomaticDecompression = DecompressionMethods.None,
+            UseProxy = false,
+            UseCookies = false,
+            Credentials = null,
+            ActivityHeadersPropagator = null,
+            MaxResponseDrainSize = 0,
+            // Do not let chain building make its own HTTP requests for intermediate certificates.
+            SslOptions = new()
             {
-                DisableCertificateDownloads = true,
-                RevocationMode = X509RevocationMode.NoCheck,
+                CertificateChainPolicy = _network.ChainPolicy ?? new()
+                {
+                    DisableCertificateDownloads = true,
+                    RevocationMode = X509RevocationMode.NoCheck,
+                },
             },
-        },
-        ConnectCallback = async (_, connectCancellation) =>
-        {
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(fetchCancellation, connectCancellation);
-            var socket = await _network.Dial(endpoint, linked.Token);
-            if (socket.RemoteEndPoint is not IPEndPoint peer || !Normalize(peer.Address).Equals(endpoint.Address))
+            ConnectCallback = async (_, connectCancellation) =>
             {
-                socket.Dispose();
-                throw new PeerMismatchException();
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(fetchCancellation, connectCancellation);
+                // The handler retries by itself when a server closes without answering; a hop gets only one connection.
+                if (connected)
+                {
+                    throw new IOException();
+                }
+                var (socket, address) = await DialFirstReachableAsync(addresses, port, linked.Token);
+                connected = true;
+                if (socket.RemoteEndPoint is not IPEndPoint peer || !Normalize(peer.Address).Equals(address))
+                {
+                    socket.Dispose();
+                    throw new PeerMismatchException();
+                }
+                // The handler lets an abandoned TLS handshake run on; the end of the fetch must close it.
+                fetchCancellation.Register(socket.Dispose);
+                return new NetworkStream(socket, ownsSocket: true);
+            },
+        };
+    }
+
+    private async Task<(Socket Socket, IPAddress Address)> DialFirstReachableAsync(IPAddress[] addresses, int port, CancellationToken cancellationToken)
+    {
+        foreach (var address in addresses[..^1])
+        {
+            using var limit = new CancellationTokenSource(DialLimitBeforeNextAddress, _clock);
+            using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+            try
+            {
+                return (await _network.Dial(new IPEndPoint(address, port), attempt.Token), address);
             }
-            // The handler lets an abandoned TLS handshake run on; the end of the fetch must close it.
-            fetchCancellation.Register(socket.Dispose);
-            return new NetworkStream(socket, ownsSocket: true);
-        },
-    };
+            catch (Exception error) when (error is SocketException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+            {
+                // No connection was made: try the next vetted address.
+            }
+        }
+        return (await _network.Dial(new IPEndPoint(addresses[^1], port), cancellationToken), addresses[^1]);
+    }
 
     private sealed class PeerMismatchException : IOException;
 
@@ -283,7 +316,7 @@ public sealed class PublicPageFetcher
         }
     }
 
-    private async Task<(IPAddress? Address, PageFetchFailure? Failure)> ResolveAsync(Uri target, CancellationToken cancellationToken)
+    private async Task<(IPAddress[]? Addresses, PageFetchFailure? Failure)> ResolveAsync(Uri target, CancellationToken cancellationToken)
     {
         IPAddress[] answers;
         try
@@ -301,7 +334,7 @@ public sealed class PublicPageFetcher
             return (null, PageFetchFailure.ResolutionFailed);
         }
         return answers.All(answer => IsPublic(answer) || _network.FixtureAddress?.Invoke(answer) == true)
-            ? (Normalize(answers[0]), null) : (null, PageFetchFailure.RejectedAddress);
+            ? ([.. answers.Select(Normalize)], null) : (null, PageFetchFailure.RejectedAddress);
     }
 
     private static IPAddress Normalize(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;

@@ -506,6 +506,144 @@ public sealed class PublicPageFetcherTests
         Assert.Equal("first second"u8.ToArray(), Assert.IsType<PublicPage>(result.Page).Bytes);
     }
 
+    [Fact]
+    public async Task EveryHopSendsTheSamePlainUserAgentToServersThatRefuseRequestsWithoutOne()
+    {
+        await using var server = new PageServer((request, _) =>
+            !request.Contains("\nUser-Agent: ", StringComparison.Ordinal) ? Reply(403, [])
+            : request.StartsWith("GET /start ", StringComparison.Ordinal) ? Reply(302, [], "Location: /page\r\n")
+            : Reply(200, "readable"u8.ToArray()));
+        var fetcher = new PublicPageFetcher(LocalNetwork(server));
+
+        var result = await fetcher.FetchAsync("http://public.example/start", TestCancellation);
+
+        Assert.Equal("readable"u8.ToArray(), Assert.IsType<PublicPage>(result.Page).Bytes);
+        Assert.Equal(2, server.Requests.Count);
+        Assert.All(server.Requests, request =>
+        {
+            Assert.Contains("\nUser-Agent: Household/1.0\n", request, StringComparison.Ordinal);
+            Assert.Contains("\nAccept: text/html\n", request, StringComparison.Ordinal);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnreachableFirstAddressFallsBackToTheNextVettedOneWithoutResolvingAgain(bool stalls)
+    {
+        await using var server = new PageServer((_, _) => Reply(200, "second address"u8.ToArray()));
+        var unreachable = IPAddress.Parse("2606:4700:4700::1111");
+        var clock = new FetchClock();
+        var stalled = NewSignal();
+        var resolves = 0;
+        var dials = new ConcurrentQueue<IPAddress>();
+        var fetcher = new PublicPageFetcher(LocalNetwork(server, _ =>
+        {
+            resolves++;
+            return [unreachable, IPAddress.Loopback];
+        }, async (endpoint, cancellationToken) =>
+        {
+            dials.Enqueue(endpoint.Address);
+            if (endpoint.Address.Equals(unreachable))
+            {
+                if (!stalls)
+                {
+                    throw new SocketException((int)SocketError.NetworkUnreachable);
+                }
+                await WaitForCancellationAsync(stalled, NewSignal(), cancellationToken);
+            }
+            return await DialLocal(server, endpoint, cancellationToken);
+        }), TimeSpan.FromSeconds(10), clock);
+
+        var fetch = fetcher.FetchAsync("http://public.example/page", TestCancellation);
+        if (stalls)
+        {
+            await stalled.Task.WaitAsync(TimeSpan.FromSeconds(5), TestCancellation);
+            clock.Advance(TimeSpan.FromSeconds(6));
+        }
+        var result = await fetch.WaitAsync(TimeSpan.FromSeconds(5), TestCancellation);
+
+        Assert.Equal("second address"u8.ToArray(), Assert.IsType<PublicPage>(result.Page).Bytes);
+        Assert.Equal([unreachable, IPAddress.Loopback], dials);
+        Assert.Equal(1, resolves);
+    }
+
+    [Fact]
+    public async Task EveryUnreachableAddressIsTriedOnceAndThenTheFetchFails()
+    {
+        IPAddress[] answers = [IPAddress.Parse("2606:4700:4700::1111"), IPAddress.Parse("8.8.8.8"), IPAddress.Parse("1.1.1.1")];
+        var dials = new ConcurrentQueue<IPAddress>();
+        var fetcher = new PublicPageFetcher(new PageFetchNetwork((_, _) => Task.FromResult(answers), (endpoint, _) =>
+        {
+            dials.Enqueue(endpoint.Address);
+            throw new SocketException((int)SocketError.ConnectionRefused);
+        }));
+
+        var result = await fetcher.FetchAsync("http://public.example/page", TestCancellation);
+
+        Assert.Equal(new PageFetchResult(null, PageFetchFailure.NetworkError), result);
+        Assert.Equal(answers, dials);
+    }
+
+    [Fact]
+    public async Task AttemptsOnSeveralAddressesShareTheOriginalDeadline()
+    {
+        var clock = new FetchClock();
+        TaskCompletionSource[] stalled = [NewSignal(), NewSignal()];
+        var dials = 0;
+        var fetcher = new PublicPageFetcher(new PageFetchNetwork(
+            (_, _) => Task.FromResult<IPAddress[]>([IPAddress.Parse("2606:4700:4700::1111"), IPAddress.Parse("8.8.8.8")]),
+            async (_, cancellationToken) =>
+            {
+                await WaitForCancellationAsync(stalled[dials++], NewSignal(), cancellationToken);
+                throw new InvalidOperationException("A stalled dial went on without cancellation");
+            }), TimeSpan.FromSeconds(10), clock);
+        var fetch = fetcher.FetchAsync("http://public.example/page", TestCancellation);
+        await stalled[0].Task.WaitAsync(TimeSpan.FromSeconds(5), TestCancellation);
+        clock.Advance(TimeSpan.FromSeconds(6));
+        await stalled[1].Task.WaitAsync(TimeSpan.FromSeconds(5), TestCancellation);
+
+        clock.Advance(TimeSpan.FromSeconds(4));
+        var result = await fetch.WaitAsync(TimeSpan.FromSeconds(5), TestCancellation);
+
+        Assert.Equal(new PageFetchResult(null, PageFetchFailure.TimedOut), result);
+        Assert.Equal(2, dials);
+    }
+
+    [Theory]
+    [InlineData("8.8.8.8", PageFetchFailure.PeerMismatch)]
+    [InlineData("127.0.0.1", PageFetchFailure.NetworkError)]
+    public async Task NoOtherAddressIsTriedAfterAPeerMismatchOrOnceConnected(string first, PageFetchFailure expected)
+    {
+        // The server closes every connection without an answer.
+        await using var server = new PageServer((_, _) => []);
+        var dials = new ConcurrentQueue<IPAddress>();
+        var fetcher = new PublicPageFetcher(LocalNetwork(server, _ => [IPAddress.Parse(first), IPAddress.Parse("1.1.1.1")],
+            (endpoint, cancellationToken) =>
+            {
+                dials.Enqueue(endpoint.Address);
+                return DialLocal(server, endpoint, cancellationToken);
+            }));
+
+        var result = await fetcher.FetchAsync("http://public.example/page", TestCancellation);
+
+        Assert.Equal(new PageFetchResult(null, expected), result);
+        Assert.Equal(IPAddress.Parse(first), Assert.Single(dials));
+    }
+
+    [Fact]
+    public async Task RedirectLocationWithPolishLettersIsReadAsUtf8()
+    {
+        await using var server = new PageServer((request, _) => request.StartsWith("GET /start ", StringComparison.Ordinal)
+            ? Reply(302, [], "Location: /zaj\u0119cia\r\n") : Reply(200, []));
+        var fetcher = new PublicPageFetcher(LocalNetwork(server));
+
+        var result = await fetcher.FetchAsync("http://public.example/start", TestCancellation);
+
+        Assert.Equal("http://public.example/zaj%C4%99cia", Assert.IsType<PublicPage>(result.Page).FinalUrl.AbsoluteUri);
+        Assert.StartsWith("GET /zaj%C4%99cia HTTP/1.1\n", server.Requests.Last(), StringComparison.Ordinal);
+    }
+
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private static async Task WaitForCancellationAsync(TaskCompletionSource blocked, TaskCompletionSource stopped, CancellationToken cancellationToken)
@@ -542,7 +680,7 @@ public sealed class PublicPageFetcherTests
             lock (_lock)
             {
                 _elapsed += amount;
-                foreach (var timer in _timers.Where(timer => timer.Due <= _elapsed))
+                foreach (var timer in _timers.Where(timer => timer.Due <= _elapsed).ToArray())
                 {
                     timer.Fire();
                 }
@@ -623,7 +761,7 @@ public sealed class PublicPageFetcherTests
     }
 
     internal static byte[] Reply(int status, byte[] body, string headers = "") =>
-        [.. Encoding.ASCII.GetBytes($"HTTP/1.1 {status.ToString(CultureInfo.InvariantCulture)} Fixture\r\nConnection: close\r\nContent-Length: {body.Length.ToString(CultureInfo.InvariantCulture)}\r\n{headers}\r\n"), .. body];
+        [.. Encoding.UTF8.GetBytes($"HTTP/1.1 {status.ToString(CultureInfo.InvariantCulture)} Fixture\r\nConnection: close\r\nContent-Length: {body.Length.ToString(CultureInfo.InvariantCulture)}\r\n{headers}\r\n"), .. body];
 
     internal sealed class PageServer : IAsyncDisposable
     {
