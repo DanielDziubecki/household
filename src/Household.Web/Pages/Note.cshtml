@@ -1,5 +1,6 @@
 @page "/notes/{id:guid}"
 @model Household.Web.Pages.NoteModel
+@using Household.Web.Pages
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 <!doctype html>
 <html lang="pl">
@@ -34,11 +35,38 @@
     </div>
   </header>
   <main>
-    <section class="card" aria-labelledby="note-label">
+    @if (Model.Status is { } status)
+    {
+        <section class="@(status.IsReadingLink ? "notice" : "notice problem")" aria-labelledby="notice-title">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@status.IconPath"/></svg>
+          <div>
+            <h2 id="notice-title">@(status.IsReadingLink ? status.Title : ReadingStatus.PageFailureMessage)</h2>
+            <p>@(status.IsReadingLink ? ReadingStatus.LinkPendingMessage : "Notatka jest zapisana.")</p>
+          </div>
+        </section>
+    }
+    <section class="@(Model.PageAddress is null ? "card" : "card note-card")" aria-labelledby="note-label">
       <h2 class="label" id="note-label">Treść notatki</h2>
       <p class="note-text">@Model.Text</p>
       <p class="note-foot">To oryginalna treść, dokładnie taka, jak została wpisana.</p>
     </section>
+    @if (Model.PageAddress is { } address)
+    {
+        <section class="card saved-page" aria-labelledby="page-label">
+          <h2 class="label" id="page-label">Zapisana treść strony</h2>
+          <a class="page-link" href="@address" target="_blank" rel="noopener noreferrer">
+            <span><strong>Otwórz stronę<span class="vh"> w nowej karcie</span></strong> <span class="address">@address</span></span>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+          </a>
+          <div class="page-lines">
+            @foreach (var line in Model.PageLines)
+            {
+                <p>@line</p>
+            }
+          </div>
+          <p class="note-foot">To tekst zapisany podczas odczytu. Strona mogła się od tego czasu zmienić.</p>
+        </section>
+    }
   </main>
 </div>
 </body>

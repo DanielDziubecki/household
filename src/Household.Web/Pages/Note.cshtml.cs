@@ -11,6 +11,9 @@ public sealed class NoteModel(SourceStore sources) : PageModel
     private static readonly TimeZoneInfo Warsaw = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
 
     public string Text { get; private set; } = "";
+    public ReadingStatus? Status { get; private set; }
+    public string? PageAddress { get; private set; }
+    public string[] PageLines { get; private set; } = [];
     public DateTimeOffset Added { get; private set; }
     public string AddedLabel => Added.ToString("d MMMM yyyy, H:mm", Polish);
     public string AddedIso => Added.ToString("yyyy-MM-dd'T'HH:mmzzz", CultureInfo.InvariantCulture);
@@ -23,6 +26,12 @@ public sealed class NoteModel(SourceStore sources) : PageModel
         }
 
         Text = note;
+        Status = ReadingStatus.ForLinkPage(source.Status, source.PageOutcome);
+        if (source is { PageOutcome: PageOutcome.Read, PageText: { } pageText })
+        {
+            PageAddress = source.LinkAddress;
+            PageLines = pageText.Split('\n');
+        }
         Added = TimeZoneInfo.ConvertTime(source.IntakeAt, Warsaw);
         return Page();
     }

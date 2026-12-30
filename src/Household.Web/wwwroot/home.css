@@ -283,6 +283,32 @@ a { color: inherit; text-underline-offset: 0.2em; }
   font-size: var(--font-size-small);
 }
 
+/* The snapshot is a quieter layer beneath the original note. */
+.note-card { z-index: 1; }
+.reading .saved-page {
+  margin-top: calc(var(--space-peek) * -1);
+  padding-top: calc(var(--space-peek) + var(--space-l));
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  background: var(--color-card-quiet);
+}
+.page-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-m);
+  margin: var(--space-m) 0 var(--space-l);
+  padding: var(--space-m);
+  border-radius: var(--radius-control);
+  background: var(--color-tint);
+  text-decoration: none;
+}
+.page-link strong { display: block; font-weight: var(--font-weight-semibold); }
+.page-link .address { display: block; font-size: var(--font-size-small); text-decoration: underline; overflow-wrap: anywhere; }
+.page-link:hover { background: var(--color-ink); color: var(--color-white); }
+.page-link .icon { width: var(--space-l); height: var(--space-l); }
+.page-lines { margin-bottom: var(--space-l); overflow-wrap: anywhere; }
+.page-lines p + p { margin-top: var(--space-s); }
+
 @media (min-width: 60rem) {
   body { padding: var(--space-xl) var(--space-xl) var(--space-xxl); }
   .top {
@@ -306,6 +332,8 @@ a { color: inherit; text-underline-offset: 0.2em; }
 
   .events .card { padding-right: var(--space-xl); padding-left: var(--space-xl); }
   .reading .card { padding: var(--space-xl); }
+  .reading .saved-page { padding-top: calc(var(--space-peek) + var(--space-xl)); }
+  .page-link { padding: var(--space-m) var(--space-l); }
 }
 
 /* Trouble: a compact strip above the cards. Opaque, so the sky never affects its text. */

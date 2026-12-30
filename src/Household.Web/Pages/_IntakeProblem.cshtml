@@ -4,7 +4,7 @@
   <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@Model.Path"/></svg>
   <div>
     <h2>@Model.Title</h2>
-    @if (!Model.CheckSavedItems)
+    @if (!Model.CheckSavedItems && Model.ShowNoEvent)
     {
         <p class="outcome">Nie dodano wydarzenia.</p>
     }

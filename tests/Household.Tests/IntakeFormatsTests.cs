@@ -169,7 +169,8 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
     {
         var ct = TestContext.Current.CancellationToken;
         var extractor = new InventedExtractor(SourceStatus.Succeeded);
-        await using var host = new IntakeHost(_postgres.ConnectionString, services => services.AddSingleton<IEventExtractor>(extractor));
+        await using var host = new IntakeHost(_postgres.ConnectionString, services => services.AddSingleton<IEventExtractor>(extractor),
+            new Dictionary<string, string?> { ["LinkIntake:Enabled"] = "false" });
         using var client = host.CreateClient();
         var home = await client.GetStringAsync(new Uri("/", UriKind.Relative), ct);
         foreach (var omit in new[] { true, false })
@@ -265,7 +266,7 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
     }
 
     private IntakeHost CreateHost(SourceStatus outcome) => new(_postgres.ConnectionString, services =>
-        services.AddSingleton<IEventExtractor>(new InventedExtractor(outcome)));
+        services.AddSingleton<IEventExtractor>(new InventedExtractor(outcome)), new Dictionary<string, string?> { ["LinkIntake:Enabled"] = "false" });
 
     private sealed class InventedExtractor(SourceStatus outcome) : IEventExtractor
     {

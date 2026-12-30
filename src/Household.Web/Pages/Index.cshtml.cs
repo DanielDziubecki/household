@@ -386,8 +386,8 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
             return null;
         }
         SubmittedSource = id;
-        IsPageUnread = source.PageOutcome == PageOutcome.Failed;
-        IsLinkPending = source.PageOutcome is not null && !IsPageUnread && source.Status == SourceStatus.Pending;
+        IsLinkPending = ReadingStatus.IsLinkPending(source.Status, source.PageOutcome);
+        IsPageUnread = !IsLinkPending && source.PageOutcome == PageOutcome.Failed;
         if (IsLinkPending)
         {
             return source.Status;
@@ -421,8 +421,8 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         return source.Status;
     }
 
-    private static Problem UnreadPageProblem(Guid id) => new(UnreadTitle,
-        "Notatka jest zapisana. Możesz otworzyć zapisaną pozycję, wybrać „Popraw dane” i dodać wydarzenie ręcznie.", UnreadIcon, id, IsNote: true);
+    private static Problem UnreadPageProblem(Guid id) => new(ReadingStatus.PageFailureMessage,
+        "Notatka jest zapisana. Nie dodano wydarzenia.", UnreadIcon, id, IsNote: true, ShowNoEvent: false);
 
     private static Problem Unreadable(string? detail) => new("Nie można odczytać pliku",
         "Plik jest uszkodzony, zabezpieczony hasłem albo ma nieobsługiwany format. Obsługujemy PDF, PNG, JPG i WebP. Nie został zapisany ani nigdzie wysłany. Wybierz inny plik.",
@@ -457,7 +457,7 @@ public sealed record EventJump(EventView Event, int Position)
     public string Href => $"/?month={HomeCalendar.MonthQuery(Event.Date)}&day={HomeCalendar.IsoDate(Event.Date)}&shown={Position}&submitted={Event.SourceId:D}#{HomeCalendar.NewEventAnchor}";
 }
 
-public sealed record Problem(string Title, string Body, string Path, Guid? SourceId = null, string? Detail = null, bool IsNote = false, bool CheckSavedItems = false);
+public sealed record Problem(string Title, string Body, string Path, Guid? SourceId = null, string? Detail = null, bool IsNote = false, bool CheckSavedItems = false, bool ShowNoEvent = true);
 
 public sealed record UpcomingPayments(DateOnly Today, IReadOnlyList<UpcomingPayment> Items, PaidConfirmation? JustPaid = null, bool AnnounceConfirmation = true);
 
