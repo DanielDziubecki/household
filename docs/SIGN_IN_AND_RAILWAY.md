@@ -4,7 +4,7 @@
 Keep only the configured household owner on the allowlist while such a build can serve.
 On the privacy-capable build, each account sees only its own items and those the other account shares, and the configured owner also sees the items saved before cutover.
 Use only invented household data for setup and verification; the existing documents move separately in #64, only after the access and privacy checks below pass.
-Before that move, also rehearse a restore with [the restore checklist](RAILWAY_RESTORE.md).
+Before that move, wait for the [isolated restore rehearsal and replacement import gate](RAILWAY_RESTORE.md).
 
 ## Set up the project and sign-in
 
@@ -12,7 +12,8 @@ Before that move, also rehearse a restore with [the restore checklist](RAILWAY_R
    Work in a checkout with the deployed change on `origin/main`, and give Railway's GitHub app access to `DanielDziubecki/household`.
 2. For the first setup in the intended Railway workspace, run `scripts/railway-bootstrap.sh --create` in a terminal.
    If the dedicated `household` project already exists, use `railway link` to link it to this checkout and run `scripts/railway-bootstrap.sh` without `--create`.
-   Keep only the `production` environment, with `app` and `postgres` in EU West (Amsterdam).
+   If `--create` cannot select your workspace, create the dedicated project in the Railway dashboard and link it before rerunning.
+   Keep only the `production` environment, with `app`, `postgres` and `postgres-backup` in EU West (Amsterdam).
    The script provisions a private PostgreSQL 17 volume and an app shell, and prints the generated HTTPS address and exact Google callback before prompting for any secrets.
    `postgres` is a plain image service, not Railway's own PostgreSQL template: the template starts version 18 in the workspace's default region with a public proxy.
 3. While the script waits, open [Google Auth Platform](https://console.cloud.google.com/auth/clients) and create an OAuth client of type **Web application** for the Railway app.
@@ -39,11 +40,57 @@ Before that move, also rehearse a restore with [the restore checklist](RAILWAY_R
    `AllowedHosts` includes the generated app domain and `healthcheck.railway.app`; do not use a wildcard.
    The plain image service has no public TCP proxy; as a safeguard, the script still checks and removes any it finds before it deploys the app.
    Do not add a public domain or TCP proxy to `postgres`, and do not copy any of its credential values into the app variables.
-5. Once the sign-in settings, OpenRouter key and Web Push pair are in Railway, read the plan the script shows (Railway redacts variable values in it) and confirm the deployment at the final prompt.
+5. Once the sign-in settings, OpenRouter key and Web Push pair are in Railway, review the script's fixed setup summary and confirm the deployment at the final prompt.
+   Bootstrap hides raw plan and apply diagnostics because they can contain sensitive values, and it does not authorize destructive applies.
    Once `app` is connected to GitHub, turn off its automatic GitHub deploys in Railway so only intentional deploys and the factory's post-merge deploy run.
    Create a Railway project token scoped to `production` and enter it in the factory's secret store, not in this checkout.
    Configure the factory's `products/household/deploy.yml` to deploy only `app` from the merged commit, and to run the argument list `["scripts/smoke.sh"]` with `E2E_BASE_URL` set to the HTTPS app address.
    This smoke check makes two anonymous GETs, expecting `200` at `/health` and a redirect to `/sign-in` from `/`; it never signs in or reads source data.
+
+## Set up the daily private backup
+
+1. In `household` → `production`, confirm that bootstrap provisioned one `postgres-backup` service and one private `household-backups` bucket in Amsterdam.
+   If the CLI did not provision the bucket, reuse the existing one or create a private bucket with that name in this environment from the dashboard, then rerun the linked setup if needed.
+   Do not add a public domain or TCP proxy to `postgres-backup` or `postgres`, make bucket objects public, or set a bucket expiry rule; the worker prunes only after publishing a verified copy.
+2. In the worker's **Variables** tab, add these as references to the bucket's generated variables using Railway's reference picker, then apply the settings.
+   Do not reveal or copy the generated values, put them in a local setup file, or pass them in a command argument.
+
+   | Worker variable | Reference to the bucket's |
+   | --- | --- |
+   | `BACKUP_BUCKET` | Bucket name |
+   | `AWS_ENDPOINT_URL_S3` | HTTPS S3 endpoint |
+   | `AWS_DEFAULT_REGION` | S3 signing region |
+   | `AWS_ACCESS_KEY_ID` | Access key ID |
+   | `AWS_SECRET_ACCESS_KEY` | Secret access key |
+
+   The worker calls the bucket on its own host name, so the bucket's **Credentials** tab must show the virtual-hosted URL style, which new buckets have.
+   The `PGHOST`, `PGDATABASE`, `PGUSER` and `PGPASSWORD` references already point to the private `postgres` service; PostgreSQL is reached on port `5432`.
+3. Confirm **Cron Schedule** is `0 2 * * *` (02:00 UTC every day) and restart policy is **Never** on `postgres-backup`.
+   If the cron setting was not applied, set the same schedule in the service's **Settings** tab.
+   It runs once and exits without serving traffic; do not configure a health check or mount the PostgreSQL volume on the worker.
+
+### Backup objects and outcomes
+
+- A run uploads `postgres-backup/runs/<UTC-run-id>/household.dump` (PostgreSQL 17 custom format) and `counts.json` from one read-only database snapshot.
+  The manifest has `run_id`, `archive_key` and `tables`, with `schema`, `table` and integer `rows` for each stored user table, including empty tables.
+- `postgres-backup/last-success.json` contains `status: succeeded`, UTC `at`, `archive_key` and `manifest_key`, and changes only after both objects match their downloads and the full downloaded archive payload is readable.
+  After publication the worker removes only its archive and manifest keys strictly older than 14 days; a retention error is logged separately and does not invalidate the verified copy.
+- `postgres-backup/last-failure.json` contains only `status: failed`, UTC `at` and a fixed `reason`: `configuration`, `snapshot`, `dump`, `counts`, `upload`, `verification` or `publish`.
+  A failed run preserves the previous verified success and does not prune.
+  Use the newer timestamp to identify the latest recorded outcome, without treating an older success as proof of today's run.
+  For the 02:00 UTC scheduled window, a fresh failure is a recorded failure; after 03:00 UTC without a fresh outcome, the run is overdue, not a recorded failure.
+
+### Verify a scheduled run after deployment
+
+1. Use only invented data; save a dummy file and a verbatim note before 02:00 UTC.
+   While the app is idle, navigate to Home in a signed-in browser, and read the document's Navigation Timing `loadEventEnd - startTime` in milliseconds after Load completes.
+2. During an actual Railway cron run (not a manual deploy), repeat the navigation once with the same signed-in browser, URL, network and cache settings.
+   Check the Home document returns HTTP 200 without a sign-in redirect, the calendar and payments widgets render, and the Load time is no more than 500 ms above idle.
+   Confirm Railway did not stop or restart `app`, and record only the two durations and pass/fail.
+3. Confirm the run exits and `last-success.json` has a fresh timestamp and points to both objects for that run.
+   Privately check the matching manifest and its counts against the invented, unchanged inputs; do not publish artifacts or their contents.
+   Request the existing status object with no authorization headers or signed URL and confirm access is denied (HTTP 401 or 403).
+   Review bootstrap and worker output for data or credential leaks without copying raw logs; the factory smoke check remains anonymous.
 
 ## Cut over an existing deployment to private items
 
@@ -98,8 +145,9 @@ Without all four `GmailProof__` variables the proof has no card, no endpoints an
 
 ## Verify the first deployment, with invented data only
 
-- Run bootstrap again in the linked checkout and check that it reused the same project, environment, database, app and HTTPS address and printed no variable values.
-- In Railway confirm both services and the database volume are in EU West, and `postgres` has neither a public domain nor a TCP proxy.
+- Run bootstrap again in the linked checkout and check that it reused the same project, environment, app, HTTPS address, PostgreSQL service and attached volume, backup worker and private bucket, and printed no variable values.
+  Verify the worker still has the same bucket and PostgreSQL variable references without revealing or recording any credential values.
+- In Railway confirm the services, database volume and bucket are in EU West, and neither `postgres` nor `postgres-backup` has a public domain or TCP proxy.
 - Open the app on a phone over HTTPS, and sign in as an approved account.
 - In the browser's network view, check the Google redirect URI is HTTPS, and the session, correlation, antiforgery and payment confirmation cookies carry `Secure`.
 - Check that `X-Robots-Tag: noindex, nofollow` appears on pages, redirects and static files, and on an invented source link.
@@ -150,4 +198,4 @@ Leave the schema in place.
    If the platform records sensitive request details, disable or resolve that logging and repeat the check before importing anything real.
 
 Do not import real household data until the outsider and log checks are both clean.
-Then follow [Move the local household data to Railway](RAILWAY_DATA_MOVE.md), which starts with an invented rehearsal.
+The [isolated restore gate](RAILWAY_RESTORE.md) also remains closed; the [data move guide](RAILWAY_DATA_MOVE.md) is not authorization to import real data.
