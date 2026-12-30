@@ -24,6 +24,7 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
     public DbSet<StoredTypeSuggestion> TypeSuggestions => Set<StoredTypeSuggestion>();
     public DbSet<ApprovedType> ApprovedTypes => Set<ApprovedType>();
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
+    public DbSet<ReminderClaim> ReminderClaims => Set<ReminderClaim>();
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
     public DbSet<StoredMailboxConnection> MailboxConnections => Set<StoredMailboxConnection>();
     public DbSet<GmailProofCheck> GmailProofChecks => Set<GmailProofCheck>();
@@ -54,6 +55,9 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
         // Accounts have no table of their own: AccountKey is the same key as in sources.OwnerKey.
         modelBuilder.Entity<PushSubscription>().ToTable("push_subscriptions").HasKey(subscription => subscription.Endpoint);
         modelBuilder.Entity<PushSubscription>().Property(subscription => subscription.Endpoint).HasMaxLength(PushSubscriptionEndpoints.MaxEndpointLength);
+        // The default lets the previous app version, still running during a deploy, register a browser.
+        modelBuilder.Entity<PushSubscription>().Property(subscription => subscription.RemindersEnabled).HasDefaultValue(true);
+        modelBuilder.Entity<ReminderClaim>().ToTable("reminder_claims").HasKey(claim => new { claim.AccountKey, claim.SendDate });
 
         modelBuilder.Entity<StoredSource>().Property(source => source.OwnerKey).HasDefaultValue(LegacyOwnerKey);
         modelBuilder.Entity<StoredSource>().Property(source => source.IsShared).HasDefaultValue(false);

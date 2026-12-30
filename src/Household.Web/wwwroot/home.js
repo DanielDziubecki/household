@@ -172,17 +172,24 @@ function setUpNotifications() {
   const button = form.querySelector('button');
   const status = document.getElementById('action-status');
   let subscription = null;
+  let reminders = true;
   let pending = false;
 
   function show(state) {
     const template = card.querySelector(`template[data-notify="${state}"]`);
     const content = template.content.cloneNode(true);
     const steps = content.querySelector('.steps');
+    const remind = content.querySelector('.remind');
     const { button: label, busy, buttonClass } = template.dataset;
     const hadFocus = document.activeElement === button;
     card.dataset.state = state;
     card.querySelector(':scope > .steps')?.remove();
     if (steps) text.after(steps);
+    card.querySelector(':scope > .remind')?.remove();
+    if (remind) {
+      form.after(remind);
+      bindReminders(remind);
+    }
     text.replaceChildren(title, ...content.children);
     form.hidden = !label;
     if (label) {
@@ -196,10 +203,38 @@ function setUpNotifications() {
     }
   }
 
-  async function send(operation) {
+  function bindReminders(remind) {
+    const toggle = remind.querySelector('input');
+    toggle.checked = reminders;
+    // The switch stays enabled to keep its focus, so it must ignore a press while another request runs.
+    toggle.addEventListener('click', event => { if (pending) event.preventDefault(); });
+    toggle.addEventListener('change', async () => {
+      pending = true;
+      card.querySelector('.action-problem')?.remove();
+      status.textContent = '';
+      regions.setBusy(toggle, true);
+      try {
+        if (await send('reminders', { reminders: toggle.checked })) {
+          status.textContent = reminders ? 'Przypomnienia włączone' : 'Przypomnienia wyłączone';
+        } else {
+          // The registration is gone, so this browser gets no notifications at all.
+          show(card.dataset.publicKey ? 'off' : 'not-configured');
+          button.focus();
+        }
+      } catch {
+        toggle.checked = reminders;
+        regions.showError(remind, null, 'Nie udało się zmienić przypomnienia', `Przełącznik wrócił do poprzedniego ustawienia. ${retry}`);
+      } finally {
+        pending = false;
+        regions.setBusy(toggle, false);
+      }
+    });
+  }
+
+  async function send(operation, fields) {
     const { endpoint, keys } = subscription.toJSON();
     const body = new URLSearchParams(new FormData(form));
-    for (const [name, value] of Object.entries({ operation, endpoint, ...(operation === 'enable' && keys) })) body.set(name, value);
+    for (const [name, value] of Object.entries({ operation, endpoint, ...(operation === 'enable' && keys), ...fields })) body.set(name, value);
     const response = await fetch(form.action, { method: 'POST', body, cache: 'no-store', signal: AbortSignal.timeout(15_000) });
     if (response.redirected) {
       // The session has ended.
@@ -207,7 +242,9 @@ function setUpNotifications() {
       return new Promise(() => {});
     }
     if (!response.ok) throw Object.assign(new Error('Subscription request failed'), { status: response.status });
-    return (await response.json()).registered;
+    const answer = await response.json();
+    if (answer.registered) reminders = answer.reminders;
+    return answer.registered;
   }
 
   // Restores the card state without asking for permission.
@@ -255,10 +292,10 @@ function setUpNotifications() {
     } catch (error) {
       show(stateOnFailure);
       if (action === enable && error?.status === 409) {
-        regions.showError(card, null, 'W tej przeglądarce powiadomienia ma już inna osoba',
+        regions.showError(card, form, 'W tej przeglądarce powiadomienia ma już inna osoba',
           'Najpierw musi się tu zalogować i wyłączyć swoje. Potem włączysz własne.');
       } else {
-        regions.showError(card, null, problem, detail);
+        regions.showError(card, form, problem, detail);
       }
     } finally {
       pending = false;
