@@ -51,7 +51,7 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
             options.RecordException = false;
             options.EnrichWithHttpRequestMessage = (activity, request) =>
             {
-                if (request.Options.TryGetValue(SharedEventAlerts.RedactAddress, out var redact) && redact)
+                if (request.Options.TryGetValue(PushSender.RedactAddress, out var redact) && redact)
                 {
                     activity.SetTag("url.full", null);
                     activity.SetTag("url.path", null);
@@ -77,10 +77,13 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
         .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
         .RemoveAllLoggers();
 
+    builder.Services.AddScoped<PushSender>();
     builder.Services.AddScoped<SharedEventAlerts>();
-    builder.Services.AddHttpClient(SharedEventAlerts.ClientName)
+    builder.Services.AddScoped<DayBeforeReminders>();
+    builder.Services.AddHostedService<DayBeforeReminderJob>();
+    builder.Services.AddHttpClient(PushSender.ClientName)
         .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
-        .AddHttpMessageHandler(() => new SharedEventAlerts.RedactAddressHandler())
+        .AddHttpMessageHandler(() => new PushSender.RedactAddressHandler())
         .RemoveAllLoggers();
 
     var app = builder.Build();

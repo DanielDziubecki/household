@@ -78,6 +78,7 @@ internal static class NotificationCheck
             }
             await PageNavigationCheck.InNewContextAsync(browser, page => CheckEnableAndDisableAsync(page, home, item, host));
             await PageNavigationCheck.InNewContextAsync(browser, page => CheckFailuresAsync(page, home, host));
+            await PageNavigationCheck.InNewContextAsync(browser, page => CheckRemindersAsync(page, home, host));
             await PageNavigationCheck.InNewContextAsync(browser, page => CheckOtherAccountAsync(page, home, host));
             await PageNavigationCheck.InNewContextAsync(browser, page => CheckRefusalAsync(page, home));
             await PageNavigationCheck.InNewContextAsync(browser, page => CheckExplanationAsync(page, home, "unsupported", "Niedostępne", "delete window.PushManager;"));
@@ -104,7 +105,7 @@ internal static class NotificationCheck
         await page.GetByRole(AriaRole.Link, new() { Name = "Dzisiaj" }).ClickAsync();
         await ExpectStateAsync(page, "off", "Wyłączone");
         await Assertions.Expect(page.Locator("#notifications .notify-about")).ToHaveTextAsync(
-            "Włącz, a damy znać, gdy we wspólnym kalendarzu pojawi się coś nowego. Powiadomienie pokazuje tylko nazwę i datę wydarzenia.");
+            "Włącz, a damy znać o nowościach we wspólnym kalendarzu i przypomnimy dzień wcześniej o wydarzeniach i płatnościach. W powiadomieniu zobaczysz nazwę i datę, nigdy kwotę.");
         Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
         await Assertions.Expect(page.Locator("link[rel=manifest]")).ToHaveAttributeAsync("href", "/manifest.webmanifest");
         await Assertions.Expect(page.Locator("link[rel=apple-touch-icon]")).ToHaveAttributeAsync("href", "/household-192.png");
@@ -116,7 +117,7 @@ internal static class NotificationCheck
         await Button(page, "Włącz powiadomienia").PressAsync("Enter");
         await ExpectStateAsync(page, "on", "Włączone");
         await Assertions.Expect(page.Locator("#notifications .notify-about")).ToHaveTextAsync(
-            "Damy znać, gdy we wspólnym kalendarzu pojawi się coś nowego. Powiadomienie pokazuje tylko nazwę i datę wydarzenia.");
+            "Damy znać, gdy we wspólnym kalendarzu pojawi się coś nowego. W powiadomieniu zobaczysz nazwę i datę, nigdy kwotę.");
         await Assertions.Expect(page.Locator("#action-status")).ToHaveTextAsync("Powiadomienia włączone");
         await Assertions.Expect(Button(page, "Wyłącz powiadomienia")).ToBeFocusedAsync();
         Assert.Equal(1, await page.EvaluateAsync<int>(PermissionAsked));
@@ -180,6 +181,64 @@ internal static class NotificationCheck
         await Button(page, "Wyłącz powiadomienia").ClickAsync();
         await ExpectStateAsync(page, "off", "Wyłączone");
         Assert.False(await page.EvaluateAsync<bool>(BrowserSubscribed));
+        Assert.Empty(await RegistrationsAsync(host));
+    }
+
+    private static async Task CheckRemindersAsync(IPage page, Uri home, IntakeHost host)
+    {
+        const string pattern = "**/push/subscriptions";
+        Func<IRoute, Task> fail = route => route.FulfillAsync(new() { Status = 500 });
+        var reminder = page.GetByRole(AriaRole.Switch, new() { Name = "Przypomnij dzień wcześniej" });
+        var problem = page.Locator("#notifications .remind .action-problem[role=alert]");
+        await page.AddInitScriptAsync(FakePush);
+        await page.GotoAsync(home.AbsoluteUri);
+        await ExpectStateAsync(page, "off", "Wyłączone");
+        await Assertions.Expect(reminder).ToHaveCountAsync(0);
+
+        await Button(page, "Włącz powiadomienia").ClickAsync();
+        await Assertions.Expect(reminder).ToBeCheckedAsync();
+        // The whole row is the target: the label covers the text below it, so Playwright must not wait for the text itself.
+        await page.GetByText("Jedno powiadomienie o 18:00").ClickAsync(new() { Force = true });
+        await Assertions.Expect(page.Locator("#action-status")).ToHaveTextAsync("Przypomnienia wyłączone");
+        await Assertions.Expect(reminder).Not.ToBeCheckedAsync();
+        Assert.False(Assert.Single(await RegistrationsAsync(host)).RemindersEnabled);
+        await page.ReloadAsync();
+        await ExpectStateAsync(page, "on", "Włączone");
+        await Assertions.Expect(reminder).Not.ToBeCheckedAsync();
+
+        await page.RouteAsync(pattern, fail);
+        await reminder.PressAsync("Space");
+        await Assertions.Expect(problem.Locator("strong")).ToHaveTextAsync("Nie udało się zmienić przypomnienia");
+        await Assertions.Expect(problem.Locator("p")).ToHaveTextAsync("Przełącznik wrócił do poprzedniego ustawienia. Sprawdź połączenie z internetem i spróbuj ponownie.");
+        await Assertions.Expect(reminder).Not.ToBeCheckedAsync();
+        await Assertions.Expect(reminder).ToBeFocusedAsync();
+        await AssertNoOverflowAsync(page);
+        await page.UnrouteAsync(pattern, fail);
+
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requests = 0;
+        Func<IRoute, Task> hold = async route =>
+        {
+            requests++;
+            await release.Task;
+            await route.ContinueAsync();
+        };
+        await page.RouteAsync(pattern, hold);
+        await reminder.PressAsync("Space");
+        await Assertions.Expect(reminder).ToHaveAttributeAsync("aria-busy", "true");
+        await reminder.PressAsync("Space");
+        await Button(page, "Wyłącz powiadomienia").ClickAsync();
+        await Assertions.Expect(reminder).ToBeCheckedAsync();
+        await Assertions.Expect(problem).ToHaveCountAsync(0);
+        release.SetResult();
+        await Assertions.Expect(page.Locator("#action-status")).ToHaveTextAsync("Przypomnienia włączone");
+        Assert.Equal(1, requests);
+        Assert.True(Assert.Single(await RegistrationsAsync(host)).RemindersEnabled);
+        await page.UnrouteAsync(pattern, hold);
+
+        await Button(page, "Wyłącz powiadomienia").ClickAsync();
+        await ExpectStateAsync(page, "off", "Wyłączone");
+        await Assertions.Expect(reminder).ToHaveCountAsync(0);
         Assert.Empty(await RegistrationsAsync(host));
     }
 
@@ -284,6 +343,7 @@ internal static class NotificationCheck
         const string id = "0b0e7a52-3c5e-4d0c-9a55-0f1f4f6f2a11";
         var item = new Uri(home, $"/items/{id}").AbsoluteUri;
         var alert = JsonSerializer.Serialize(new { itemUrl = $"/items/{id}", title = "Dentysta Oli", body = "19 stycznia 2027" });
+        var digest = JsonSerializer.Serialize(new { itemUrl = "/", title = "Dentysta Oli", body = "19 stycznia 2027 · jeszcze 2 tego dnia" });
         foreach (var (payload, opened) in new (string?, string?)[]
         {
             (alert, item),
@@ -295,7 +355,11 @@ internal static class NotificationCheck
             (JsonSerializer.Serialize(new { itemUrl = "javascript:alert(1)" }), null),
             (JsonSerializer.Serialize(new { itemUrl = $"/items/{id}/delete" }), null),
             (JsonSerializer.Serialize(new { itemUrl = "/items/not-a-guid" }), null),
-            (JsonSerializer.Serialize(new { itemUrl = "/" }), null),
+            (digest, home.AbsoluteUri),
+            (JsonSerializer.Serialize(new { itemUrl = "https://elsewhere.example.test/" }), null),
+            (JsonSerializer.Serialize(new { itemUrl = "//elsewhere.example.test/" }), null),
+            (JsonSerializer.Serialize(new { itemUrl = "/items" }), null),
+            (JsonSerializer.Serialize(new { itemUrl = "" }), null),
             ("not json", null),
             (null, null),
         })
@@ -324,7 +388,8 @@ internal static class NotificationCheck
                 """, payload);
             Assert.Equal(1, result.GetProperty("count").GetInt32());
             Assert.True(result.GetProperty("closed").GetBoolean());
-            Assert.Equal(payload == alert ? "Dentysta Oli|19 stycznia 2027" : "Nowość we wspólnym kalendarzu|Otwórz Household, aby zobaczyć szczegóły.",
+            Assert.Equal(payload == alert ? "Dentysta Oli|19 stycznia 2027"
+                : payload == digest ? "Dentysta Oli|19 stycznia 2027 · jeszcze 2 tego dnia" : "Nowość we wspólnym kalendarzu|Otwórz Household, aby zobaczyć szczegóły.",
                 result.GetProperty("text").GetString());
             Assert.DoesNotContain("Tajna", result.GetProperty("all").GetString(), StringComparison.Ordinal);
             Assert.Equal(opened is null ? [] : [opened], result.GetProperty("opened").EnumerateArray().Select(url => url.GetString()));
