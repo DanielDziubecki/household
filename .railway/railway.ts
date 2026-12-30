@@ -1,13 +1,13 @@
-import { bucket, defineRailway, empty, github, image, project, service, volume } from "railway/iac";
+import { bucket, defineRailway, empty, github, project, service, volume } from "railway/iac";
 
 const region = "europe-west4-drams3a"; // EU West (Amsterdam)
 
 export default defineRailway(() => {
   const data = volume("postgres-data", { region, sizeMB: 5000 });
-  // A plain image service: Railway's own database template starts PostgreSQL 18 in the workspace's default
-  // region with a public proxy, whatever the file asks for.
+  // Keep the existing private service and volume; do not use Railway's database template.
   const postgres = service("postgres", {
-    source: image("postgres:17-alpine"),
+    source: github("DanielDziubecki/household", { branch: "main", rootDirectory: "/.railway/postgres" }),
+    build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile", watchPatterns: ["/.railway/postgres/**"] },
     regions: { [region]: 1 },
     volumeMounts: { "/var/lib/postgresql/data": data },
     env: {
