@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Popraw dane: Ferie w górach z klubem narciarskim – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="end-doubt.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div class="controls">
+      <a class="back" href="item-reasons.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Szczegóły</a>
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+    </div>
+  </header>
+  <main>
+    <form class="edit" action="item-corrected.html" autocomplete="off">
+      <div class="home">
+        <div class="events">
+          <section class="card lead" aria-labelledby="edit-title">
+            <h1 id="edit-title">Popraw dane</h1>
+            <p class="source"><a href="#edit-title">Pokaż źródło w nowej karcie</a> Dodano 29 grudnia, 17:05</p>
+            <div class="field">
+              <label for="type">Typ</label>
+              <select id="type">
+                <option>Bez typu</option>
+                <option selected>Podróże</option>
+                <option>Szkoła</option>
+              </select>
+            </div>
+            <div class="field"><label for="title">Tytuł</label><textarea class="title-input" id="title" rows="2">Ferie w górach z klubem narciarskim</textarea></div>
+            <div class="field"><label for="summary">Podsumowanie</label><textarea id="summary" rows="4">Wyjazd dla dzieci z noclegiem w schronisku. Przed wyjazdem zebranie dla rodziców.</textarea></div>
+          </section>
+
+          <section class="card under item-events" aria-labelledby="events-label">
+            <h2 class="label" id="events-label">Wydarzenia</h2>
+            <p class="hint" id="events-hint">Daty wpisz jak 19.01.2027, a godzinę jak 10:30. Godzina i ostatni dzień mogą zostać puste.</p>
+            <fieldset class="entry">
+              <legend>Wydarzenie 1</legend>
+              <button class="row-action" type="button">Usuń<span class="vh"> wydarzenie 1</span></button>
+              <div class="entry-fields">
+                <div class="field wide"><label for="event-1-name">Nazwa</label><input id="event-1-name" value="Zebranie dla rodziców"></div>
+                <div class="field date-field"><label for="event-1-date">Data</label><input id="event-1-date" value="05.01.2027" aria-describedby="events-hint"></div>
+                <div class="field"><label for="event-1-time">Godzina</label><input id="event-1-time" value="18:00" aria-describedby="events-hint"></div>
+                <div class="field last-day-field"><label for="event-1-end-date">Ostatni dzień (opcjonalnie)</label><input id="event-1-end-date" value="" aria-describedby="events-hint"></div>
+              </div>
+            </fieldset>
+            <fieldset class="entry">
+              <legend>Wydarzenie 2</legend>
+              <button class="row-action" type="button">Usuń<span class="vh"> wydarzenie 2</span></button>
+              <div>
+                <p class="doubt" id="event-2-date-doubt"><span class="uncertain">Niepewna data</span> Odczytano nieprawidłową godzinę.</p>
+                <div class="entry-fields">
+                  <div class="field wide"><label for="event-2-name">Nazwa</label><input id="event-2-name" value="Ferie w górach"></div>
+                  <div class="field date-field"><label for="event-2-date">Data</label><input id="event-2-date" value="07.01.2027" aria-describedby="events-hint event-2-date-doubt"></div>
+                  <div class="field"><label for="event-2-time">Godzina</label><input id="event-2-time" value="" aria-describedby="events-hint"></div>
+                  <div class="last-day-doubt" id="event-2-end-date-doubt">
+                    <p class="doubt"><span class="uncertain">Niepewny ostatni dzień</span> Odczytano nieprawidłową datę.</p>
+                    <p class="hint">Jeśli wydarzenie trwa jeden dzień, wpisz tu tę samą datę co w polu Data.</p>
+                  </div>
+                  <div class="field last-day-field"><label for="event-2-end-date">Ostatni dzień (opcjonalnie)</label><input id="event-2-end-date" value="" aria-describedby="events-hint event-2-end-date-doubt"></div>
+                </div>
+              </div>
+            </fieldset>
+            <button class="add" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Dodaj wydarzenie</button>
+          </section>
+
+          <section class="card under item-payments" aria-labelledby="payments-label">
+            <h2 class="label" id="payments-label">Płatności</h2>
+            <p class="hint" id="payments-hint">Grosze wpisz po przecinku lub kropce, a walutę trzema wielkimi literami, na przykład PLN.</p>
+            <fieldset class="entry">
+              <legend>Płatność 1</legend>
+              <button class="row-action" type="button">Usuń<span class="vh"> płatność 1</span></button>
+              <div class="entry-fields">
+                <div class="field wide"><label for="payment-1-name">Nazwa</label><input id="payment-1-name" value="Zaliczka za ferie"></div>
+                <div class="field wide due-field"><label for="payment-1-date">Termin</label><input id="payment-1-date" value="04.01.2027"></div>
+                <div class="field"><label for="payment-1-amount">Kwota</label><input id="payment-1-amount" value="400,00" inputmode="decimal" aria-describedby="payments-hint"></div>
+                <div class="field"><label for="payment-1-currency">Waluta</label><input id="payment-1-currency" value="PLN" aria-describedby="payments-hint"></div>
+              </div>
+            </fieldset>
+            <button class="add" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Dodaj płatność</button>
+          </section>
+        </div>
+
+        <div class="side">
+          <section class="card facts" aria-labelledby="facts-label">
+            <h2 class="card-title" id="facts-label">Odczytane dane</h2>
+            <section>
+              <div class="field"><label for="people">Osoby</label><textarea id="people" rows="3" aria-describedby="people-hint">Ola Zielińska</textarea></div>
+              <p class="hint" id="people-hint">Każda osoba w osobnym wierszu.</p>
+            </section>
+            <section aria-labelledby="dates-label">
+              <h3 class="label" id="dates-label">Daty</h3>
+              <p class="hint" id="dates-hint">Zmiana tutaj nie przesuwa wydarzeń ani płatności.</p>
+              <fieldset class="entry">
+                <legend>koniec zapisów</legend>
+                <div class="entry-fields">
+                  <div class="field"><label for="date-1">Data</label><input id="date-1" value="03.01.2027" aria-describedby="dates-hint"></div>
+                  <div class="field"><label for="date-1-time">Godzina</label><input id="date-1-time" value=""></div>
+                </div>
+              </fieldset>
+            </section>
+            <section aria-labelledby="amounts-label">
+              <h3 class="label" id="amounts-label">Kwoty</h3>
+              <p class="hint" id="amounts-hint">Zmiana tutaj nie zmienia kwot do zapłaty.</p>
+              <fieldset class="entry">
+                <legend>koszt ferii</legend>
+                <div class="entry-fields">
+                  <div class="field"><label for="amount-1">Kwota</label><input id="amount-1" value="1 450,00" inputmode="decimal" aria-describedby="amounts-hint"></div>
+                  <div class="field"><label for="amount-1-currency">Waluta</label><input id="amount-1-currency" value="PLN" aria-describedby="amounts-hint"></div>
+                </div>
+              </fieldset>
+            </section>
+          </section>
+        </div>
+      </div>
+
+      <div class="card save">
+        <div class="save-text">
+          <p class="save-title">Wszystko się zgadza?</p>
+          <p>Kalendarz i płatności zmienią się razem z danymi. Oryginał zostaje bez zmian.</p>
+        </div>
+        <div class="save-actions">
+          <button class="button button-main" type="submit">Zapisz poprawki</button>
+          <a class="cancel" href="item-reasons.html">Anuluj</a>
+        </div>
+      </div>
+    </form>
+  </main>
+</div>
+</body>
+</html>
