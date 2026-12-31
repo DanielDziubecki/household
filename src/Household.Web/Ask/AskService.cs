@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Household.Web.Calendar;
 using Household.Web.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,9 +18,11 @@ public sealed record AskResult(AskOutcome Outcome = AskOutcome.Empty, string Que
     public const int QuestionLimit = 300;
 
     public IReadOnlyList<AskCitation> Citations { get; init; } = [];
+    public CalculatedAnswer? Calculation { get; init; }
 }
 
-public sealed class AskService(HouseholdDbContext database, AskUsageStore usage, OpenRouterAnswerReader reader)
+public sealed class AskService(HouseholdDbContext database, AskUsageStore usage, OpenRouterAnswerReader reader,
+    SavedRowAnswers calculations, TimeProvider clock)
 {
     private const int PassageLimit = 8;
     private const int PassageChars = 1200;
@@ -36,24 +39,54 @@ public sealed class AskService(HouseholdDbContext database, AskUsageStore usage,
         {
             return new(AskOutcome.Blank);
         }
-        var unknown = new AskResult(AskOutcome.Unknown, question);
-        var candidates = await SearchAsync(new AskWords(question), cancellationToken);
-        if (candidates.Count == 0)
-        {
-            return unknown;
-        }
+        var today = HomeCalendar.WarsawDay(clock.GetUtcNow());
         if (reader.ConfiguredRoute() is not { } route)
         {
             return new(AskOutcome.Unconfigured, question);
         }
 
+        // Take candidates at submission, but never send them to the intent classifier.
+        var candidates = await SearchAsync(new AskWords(question), cancellationToken);
         var id = await usage.TryClaimAsync(AskOperation.Question, cancellationToken);
         if (id is null)
         {
             return new(AskOutcome.Limit, question);
         }
-        // Claiming quota can wait behind another instance. Re-read from the visibility-filtered source
-        // set after that wait, immediately before sending, not from tracked entities or a cached index.
+        decimal? cost = null;
+        try
+        {
+            var classification = await reader.ClassifyAsync(route, question, today, cancellationToken);
+            cost = classification.Cost;
+            if (classification.Failed)
+            {
+                return new(AskOutcome.Failed, question);
+            }
+            var calculated = classification.Intent is { IsValid: true } intent
+                ? new AskResult(AskOutcome.Answered, question) { Calculation = await calculations.AnswerAsync(intent, today, cancellationToken) }
+                : null;
+            if (calculated is { Calculation.TitleNotFound: false })
+            {
+                return calculated;
+            }
+            var content = await AnswerFromContentAsync(route, question, candidates, charge => cost = (cost ?? 0) + charge, cancellationToken);
+            // When the notes don't know either, the empty calculation at least says what was searched.
+            return content.Outcome == AskOutcome.Unknown && calculated is not null ? calculated : content;
+        }
+        finally
+        {
+            await usage.RecordCostAsync(id.Value, cost, CancellationToken.None);
+        }
+    }
+
+    private async Task<AskResult> AnswerFromContentAsync(OpenRouterAnswerReader.Route route, string question,
+        IReadOnlyList<Candidate> candidates, Action<decimal> recordCharge, CancellationToken cancellationToken)
+    {
+        var unknown = new AskResult(AskOutcome.Unknown, question);
+        if (candidates.Count == 0)
+        {
+            return unknown;
+        }
+        // Re-read from the visibility-filtered source set immediately before sending, not from tracked entities or a cached index.
         var live = await ReadLiveAsync(candidates, cancellationToken);
         var sent = candidates.Where(candidate => FindLive(candidate, live) is not null)
             .Select((candidate, index) => (Reference: (index + 1).ToString(CultureInfo.InvariantCulture), Candidate: candidate))
@@ -64,7 +97,10 @@ public sealed class AskService(HouseholdDbContext database, AskUsageStore usage,
         }
         var reading = await reader.ReadAsync(route, question,
             [.. sent.Select(passage => new OpenRouterAnswerReader.Passage(passage.Key, passage.Value.Text))], cancellationToken);
-        await usage.RecordCostAsync(id.Value, reading.Cost, CancellationToken.None);
+        if (reading.Cost is { } charge)
+        {
+            recordCharge(charge);
+        }
         if (reading.Failed)
         {
             return new(AskOutcome.Failed, question);

@@ -1,0 +1,30 @@
+@using Household.Web.Ask
+@model CalculatedRow
+<li><a class="ask-row" href="@Model.Url">
+  <span><strong>@Model.Title</strong>
+    @foreach (var detail in Model.Details)
+    {
+      <span class="meta">@if (Model.DueIso is { } date)
+        {
+          <time datetime="@date">@detail</time>
+        }
+        else
+        {
+          @detail
+        }
+        @if (Model.Badge is { } badge)
+        {
+          <span class="@(badge == "dzisiaj" ? "now" : "late")">@badge</span>
+        }
+      </span>
+    }
+  </span>
+  @if (Model.Amount is { } amount)
+  {
+    <span class="much@(amount == CalculatedRow.UnknownAmount ? " unknown" : "")">@amount</span>
+  }
+  else
+  {
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg>
+  }
+</a></li>

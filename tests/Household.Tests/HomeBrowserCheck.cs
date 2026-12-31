@@ -541,7 +541,8 @@ internal static class HomeBrowserCheck
             gate.Release.TrySetResult();
         }
         await Assertions.Expect(ask.Locator(".said")).ToHaveTextAsync("Przychodnia na Lipowej jest czynna do 18:00.");
-        Assert.Single(router.Requests);
+        Assert.Equal(2, router.Requests.Count);
+        Assert.Single(router.ContentRequests);
         await Assertions.Expect(input).ToHaveValueAsync("");
         await Assertions.Expect(draft).ToHaveValueAsync("Niedokończona notatka");
         await Assertions.Expect(page).ToHaveURLAsync(home.AbsoluteUri);
@@ -581,7 +582,8 @@ internal static class HomeBrowserCheck
         await submit.ClickAsync();
         await Assertions.Expect(status).ToHaveTextAsync("Limit pytań na dziś jest wykorzystany");
         await Assertions.Expect(ask.GetByText("Zapytaj ponownie po północy.", new() { Exact = false })).ToBeVisibleAsync();
-        Assert.Equal(3, router.Requests.Count);
+        Assert.Equal(6, router.Requests.Count);
+        Assert.Equal(3, router.ContentRequests.Count());
         await AssertNoOverflowAsync(page);
         await context.CloseAsync();
     }
