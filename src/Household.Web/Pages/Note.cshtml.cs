@@ -1,4 +1,5 @@
 using System.Globalization;
+using Household.Web.Ask;
 using Household.Web.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -11,6 +12,8 @@ public sealed class NoteModel(SourceStore sources) : PageModel
     private static readonly TimeZoneInfo Warsaw = TimeZoneInfo.FindSystemTimeZoneById("Europe/Warsaw");
 
     public string Text { get; private set; } = "";
+    public IReadOnlyList<AskCitation> Citations { get; private set; } = [];
+    public int CitationCount { get; private set; }
     public ReadingStatus? Status { get; private set; }
     public string? PageAddress { get; private set; }
     public string[] PageLines { get; private set; } = [];
@@ -26,6 +29,7 @@ public sealed class NoteModel(SourceStore sources) : PageModel
         }
 
         Text = note;
+        (Citations, CitationCount) = await sources.ReadAnswerCitationsAsync(id, cancellationToken);
         Status = ReadingStatus.ForLinkPage(source.Status, source.PageOutcome);
         if (source is { PageOutcome: PageOutcome.Read, PageText: { } pageText })
         {

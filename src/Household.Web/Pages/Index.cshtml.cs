@@ -6,6 +6,7 @@ using Household.Web.Data;
 using Household.Web.Extraction;
 using Household.Web.Mail;
 using Household.Web.Push;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -74,10 +75,29 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
             justPaid: TempData[JustPaidKey] is Guid justPaid ? justPaid : null, shown: shown, sharedHidden: sharedHidden);
     }
 
-    public async Task<IActionResult> OnPostAskAsync([FromForm] string? question, [FromServices] AskService ask, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnPostAskAsync([FromForm] string? question, [FromServices] AskService ask,
+        [FromServices] IDataProtectionProvider protection, CancellationToken cancellationToken)
     {
         Response.Headers.CacheControl = "no-store";
-        return Partial("_Ask", await ask.AnswerAsync(question, cancellationToken));
+        var result = await ask.AnswerAsync(question, cancellationToken);
+        return Partial("_Ask", result with { SavePayload = AnswerSavePayload.Protect(result, database.AccountKey, clock.GetUtcNow(), protection) });
+    }
+
+    public async Task<IActionResult> OnPostSaveAnswerAsync([FromForm] string? payload, [FromServices] IDataProtectionProvider protection,
+        CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var result = AnswerSavePayload.Read(payload, database.AccountKey, protection);
+        var now = clock.GetUtcNow();
+        var keep = result switch
+        {
+            null => new AskKeep(Problem: "Tej odpowiedzi nie można zapisać. Zapytaj jeszcze raz."),
+            _ when result.Expires <= now => new AskKeep(Problem: "Odpowiedź można zapisać przez 10 minut. Zapytaj jeszcze raz i zapisz nową."),
+            _ => await sources.SaveAnswerAsync(result.Answer, result.Citations, now, cancellationToken) is { } id
+                ? new AskKeep(SavedId: id)
+                : new AskKeep(Problem: "Nie wszystkie źródła tej odpowiedzi są nadal dostępne. Zapytaj jeszcze raz."),
+        };
+        return Partial("_AskKeep", keep);
     }
 
     public async Task<IActionResult> OnPostAcceptAsync(Guid id, CancellationToken cancellationToken)

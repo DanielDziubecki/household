@@ -64,6 +64,10 @@
               </a>
             }
           }
+          @if (Model.SavePayload is { } payload)
+          {
+              <partial name="_AskKeep" model="new Household.Web.Pages.AskKeep(Payload: payload)" />
+          }
         </div>
     }
     else if (Model.Outcome == AskOutcome.Unknown)
