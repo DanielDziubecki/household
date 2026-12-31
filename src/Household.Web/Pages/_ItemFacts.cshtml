@@ -1,0 +1,88 @@
+@model Household.Web.Pages.ItemModel
+@using Household.Web.Pages
+<section class="card facts" aria-labelledby="facts-label">
+  <h2 class="card-title" id="facts-label">Odczytane dane</h2>
+  @if (Model.ShowsEmptySections || Model.Facts.People.Count > 0)
+  {
+  <section aria-labelledby="people-label">
+    <h3 class="label" id="people-label">Osoby</h3>
+    @if (Model.Facts.People.Count == 0)
+    {
+        <p class="none">Nie znaleziono osób.</p>
+    }
+    else
+    {
+        <ul>
+          @foreach (var (index, person) in Model.Facts.People.Index())
+          {
+              <li>
+                <span class="value">@person</span>
+                @if (Model.Facts.PeopleReasons?.ElementAtOrDefault(index) is { } reason)
+                {
+                    <p class="reason">@reason</p>
+                }
+              </li>
+          }
+        </ul>
+    }
+  </section>
+  }
+  @if (Model.ShowsEmptySections || Model.Facts.Dates.Count > 0)
+  {
+  <section aria-labelledby="dates-label">
+    <h3 class="label" id="dates-label">Daty</h3>
+    @if (Model.Facts.Dates.Count == 0)
+    {
+        <p class="none">Nie znaleziono dat.</p>
+    }
+    else
+    {
+        <ul>
+          @foreach (var fact in Model.Facts.Dates)
+          {
+              <li>
+                <span class="@(fact.Date.HasValue ? "value" : "value unknown")">@(fact.Date is { } date ? ItemModel.FullDate(date, fact.Time) : "Nie ustalono")</span> <span class="what">@fact.Label</span>
+                @if (fact.Date is null)
+                {
+                    <span class="uncertain">Niepewna data</span>
+                }
+                @if (fact.DateReason is { } reason)
+                {
+                    <p class="reason">@reason</p>
+                }
+              </li>
+          }
+        </ul>
+    }
+  </section>
+  }
+  @if (Model.ShowsEmptySections || Model.Facts.Amounts.Count > 0)
+  {
+  <section aria-labelledby="amounts-label">
+    <h3 class="label" id="amounts-label">Kwoty</h3>
+    @if (Model.Facts.Amounts.Count == 0)
+    {
+        <p class="none">Nie znaleziono kwot.</p>
+    }
+    else
+    {
+        <ul>
+          @foreach (var fact in Model.Facts.Amounts)
+          {
+              <li>
+                <span class="@(fact.Amount.HasValue ? "value" : "value unknown")">@(fact.Amount is { } amount ? ItemModel.Amount(amount, fact.Currency) : "Nie ustalono")</span> <span class="what">@fact.Label</span>
+                @if (fact.Amount is null)
+                {
+                    <span class="uncertain">Niepewna kwota</span>
+                }
+                @if (fact.AmountReason is { } reason)
+                {
+                    <p class="reason">@reason</p>
+                }
+              </li>
+          }
+        </ul>
+    }
+  </section>
+  }
+</section>

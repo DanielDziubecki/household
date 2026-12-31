@@ -7,7 +7,7 @@
 @{
     Layout = "_ItemLayout";
     ViewData["Title"] = Model.IsMissing ? "Nie znaleziono pozycji" : Model.Title;
-    ViewData["Narrow"] = Model.IsMissing || Model.Item is null;
+    ViewData["Narrow"] = Model.IsMissing || Model.IsSimple;
 }
 @if (Model.IsMissing)
 {
@@ -43,9 +43,9 @@
           </div>
         </section>
     }
-    <div class="@(Model.Item is null ? null : "home")">
+    <div class="@(Model.IsSimple ? null : "home")">
       <div class="events">
-        <section class="@(Model.Item is null ? "card lead unread" : "card lead")" aria-labelledby="item-title">
+        <section class="@(Model.IsSimple ? "card lead unread" : "card lead")" aria-labelledby="item-title">
           @if (Model.Item?.TypeRejection is { } rejection)
           {
               <p class="type-rejected"><strong>Typ odrzucony</strong> @rejection Pozostałe dane zachowano.</p>
@@ -53,6 +53,10 @@
           else if (Model.Item?.TypeName is { } type)
           {
               <p class="type"><span class="vh">Typ: </span>@type</p>
+          }
+          else if (Model.IsSavedAnswer)
+          {
+              <p class="type"><span class="vh">Typ: </span>@ItemsModel.SavedAnswer</p>
           }
           else
           {
@@ -62,14 +66,14 @@
                   <p class="type-note">Żaden z dostępnych typów nie pasuje do @(Model.IsNote ? "tej notatki" : "tego pliku").</p>
               }
           }
-          <h1 id="item-title">@Model.Title</h1>
+          <h1 id="item-title" class="@(Model.HasLongTitle ? "title-long" : null)">@Model.Title</h1>
           @if (Model.Item?.Summary is { } summary)
           {
               <p class="summary">@summary</p>
           }
-          @if (Model.Item is null)
+          @if (Model.IsSimple)
           {
-              <p class="meta">@(Model.IsSavedAnswer ? "Zapisana odpowiedź" : Model.IsNote ? "Notatka" : "Plik"), dodano <time datetime="@Model.IntakeAt.ToString("O")">@Model.IntakeLabel</time></p>
+              <p class="meta">@(Model.IsNote ? "Notatka" : "Plik"), dodano <time datetime="@Model.IntakeAt.ToString("O")">@Model.IntakeLabel</time></p>
               <a class="button button-main" href="@Model.SourceLink">Pokaż źródło</a>
               <a class="button button-quiet" href="@Model.EditLink">Popraw dane</a>
           }
@@ -96,7 +100,7 @@
               <p class="remove"><a asp-page="/ItemDelete" asp-route-id="@Model.SourceId"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>Usuń</a></p>
           }
         </section>
-        @if (Model.Item is not null || Model.Events.Count > 0)
+        @if (Model.ShowsEmptySections || Model.Events.Count > 0)
         {
         <section class="card under item-events" aria-labelledby="events-label">
           <h2 class="label" id="events-label">Wydarzenia</h2>
@@ -142,7 +146,7 @@
           }
         </section>
         }
-        @if (Model.Item is not null || Model.Payments.Count > 0)
+        @if (Model.ShowsEmptySections || Model.Payments.Count > 0)
         {
         <section class="card under item-payments" aria-labelledby="payments-label">
           <h2 class="label" id="payments-label">Płatności</h2>
@@ -205,87 +209,15 @@
           }
         </section>
         }
+        @if (Model.IsSavedAnswer && Model.HasFacts)
+        {
+            <partial name="_ItemFacts" model="Model" />
+        }
       </div>
-      @if (Model.Item is not null)
+      @if (!Model.IsSimple)
       {
       <div class="side">
-        <section class="card facts" aria-labelledby="facts-label">
-          <h2 class="card-title" id="facts-label">Odczytane dane</h2>
-          <section aria-labelledby="people-label">
-            <h3 class="label" id="people-label">Osoby</h3>
-            @if (Model.Facts.People.Count == 0)
-            {
-                <p class="none">Nie znaleziono osób.</p>
-            }
-            else
-            {
-                <ul>
-                  @foreach (var (index, person) in Model.Facts.People.Index())
-                  {
-                      <li>
-                        <span class="value">@person</span>
-                        @if (Model.Facts.PeopleReasons?.ElementAtOrDefault(index) is { } reason)
-                        {
-                            <p class="reason">@reason</p>
-                        }
-                      </li>
-                  }
-                </ul>
-            }
-          </section>
-          <section aria-labelledby="dates-label">
-            <h3 class="label" id="dates-label">Daty</h3>
-            @if (Model.Facts.Dates.Count == 0)
-            {
-                <p class="none">Nie znaleziono dat.</p>
-            }
-            else
-            {
-                <ul>
-                  @foreach (var fact in Model.Facts.Dates)
-                  {
-                      <li>
-                        <span class="@(fact.Date.HasValue ? "value" : "value unknown")">@(fact.Date is { } date ? ItemModel.FullDate(date, fact.Time) : "Nie ustalono")</span> <span class="what">@fact.Label</span>
-                        @if (fact.Date is null)
-                        {
-                            <span class="uncertain">Niepewna data</span>
-                        }
-                        @if (fact.DateReason is { } reason)
-                        {
-                            <p class="reason">@reason</p>
-                        }
-                      </li>
-                  }
-                </ul>
-            }
-          </section>
-          <section aria-labelledby="amounts-label">
-            <h3 class="label" id="amounts-label">Kwoty</h3>
-            @if (Model.Facts.Amounts.Count == 0)
-            {
-                <p class="none">Nie znaleziono kwot.</p>
-            }
-            else
-            {
-                <ul>
-                  @foreach (var fact in Model.Facts.Amounts)
-                  {
-                      <li>
-                        <span class="@(fact.Amount.HasValue ? "value" : "value unknown")">@(fact.Amount is { } amount ? ItemModel.Amount(amount, fact.Currency) : "Nie ustalono")</span> <span class="what">@fact.Label</span>
-                        @if (fact.Amount is null)
-                        {
-                            <span class="uncertain">Niepewna kwota</span>
-                        }
-                        @if (fact.AmountReason is { } reason)
-                        {
-                            <p class="reason">@reason</p>
-                        }
-                      </li>
-                  }
-                </ul>
-            }
-          </section>
-        </section>
+        <partial name="_ItemFacts" model="Model" />
       </div>
       }
     </div>
