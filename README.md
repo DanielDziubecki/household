@@ -120,9 +120,9 @@ If no eligible route can handle a request, Household says the file or note was n
 
 Ask on Home first sends only the question and today's date, and the model says whether it asks for a count, dates, a total or what is due.
 Household calculates those answers itself from the saved events and payments you can see; neither the rows nor the result go to the model.
-For any other question, and when no saved event or payment has the title you asked about, Ask on Home sends the question and a bounded set of excerpts from notes and saved pages visible to you, using the same app key and only the configured zero-data-retention route, without fallbacks or tools.
+For any other question, and when no saved event or payment has the title you asked about, Ask on Home sends the question and a bounded set of excerpts from visible notes, saved pages and their current saved fields, using the same app key and only the configured zero-data-retention route, without fallbacks or tools.
 The model then writes the answer and quotes its sources; Household shows it only when every quote and number stands in a source you can still see, and the model does not calculate values.
-Both calls count as one question, and their reported costs are added together.
+All calls for one question count as one question, and their reported costs are added together.
 The household shares a fixed limit of 100 paid question attempts and 50 paid file transcription attempts per Warsaw day.
 A paid attempt uses a slot before it is sent, and reported cost is recorded afterward without reserving money.
 The usage ledger does not store questions, answers, excerpts, accounts, or source identifiers.
