@@ -2,9 +2,11 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Household.Web.Ask;
 using Household.Web.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Xunit;
 
@@ -435,6 +437,179 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
         Assert.Empty(router.ContentRequests);
     }
 
+    internal const string HybridPage = AskEvaluation.WorkshopPage;
+    internal const string HybridQuestion = AskEvaluation.WorkshopQuestion;
+    internal const string HybridDistractor = AskEvaluation.WorkshopDistractor;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnlyHybridAskSelectsTheParaphrasedSnapshotAheadOfTheDistractor(bool hybrid)
+    {
+        var google = new AuthTests.FakeGoogle();
+        var router = new AskTransport
+        {
+            Embed = text => text switch
+            {
+                HybridQuestion or HybridPage => [1, 0],
+                HybridDistractor => [0.2f, 1],
+                _ => [0, 1],
+            },
+            EmbeddingReplyModel = "BAAI/bge-m3",
+        };
+        var observation = new AskObservation();
+        var settings = RouterSettings();
+        AddFixtureEmbeddingRoute(settings, hybrid);
+        var database = postgres.NewDatabase();
+        await using var app = ObservedHost(database, google, router, observation, settings);
+        using var owner = new AuthTests.Browser(app);
+        await SignInAsync(google, owner);
+        var source = await SeedAsync(database, OwnerPrivacyTests.OwnerSubject, false, "Zapisane godziny", HybridPage);
+        var distractor = await SeedAsync(database, OwnerPrivacyTests.OwnerSubject, false, HybridDistractor);
+        await IndexForAskAsync(app);
+
+        var html = await AskAsync(owner, HybridQuestion);
+
+        var expected = new AskEvaluation.ExpectedEvidence(source, EvidenceField.Page, HybridPage);
+        Assert.NotNull(observation.Selected);
+        if (hybrid)
+        {
+            Assert.Collection(observation.Selected, candidate => Assert.Equal(source, candidate.SourceId), candidate => Assert.Equal(distractor, candidate.SourceId));
+            var request = AskTransport.Data(Assert.Single(router.ContentRequests));
+            Assert.Equal(HybridPage, request.GetProperty("passages")[0].GetProperty("text").GetString());
+            Assert.Contains(HybridPage, html, StringComparison.Ordinal);
+            Assert.Contains($"href=\"/notes/{source}#page-label\"", html, StringComparison.Ordinal);
+            Assert.Collection(router.EmbeddingRequests, indexing => Assert.Contains(HybridPage, Inputs(indexing)), query => Assert.Equal(HybridQuestion, Assert.Single(Inputs(query))));
+            Assert.All(router.EmbeddingRequests, request =>
+            {
+                Assert.Equal("baai/bge-m3", request.GetProperty("model").GetString());
+                var provider = request.GetProperty("provider");
+                Assert.True(provider.GetProperty("zdr").GetBoolean());
+                Assert.True(provider.GetProperty("require_parameters").GetBoolean());
+                Assert.False(provider.GetProperty("allow_fallbacks").GetBoolean());
+                Assert.Equal("deepinfra", Assert.Single(provider.GetProperty("only").EnumerateArray()).GetString());
+            });
+        }
+        else
+        {
+            Assert.Empty(observation.Selected);
+            Assert.Empty(router.EmbeddingRequests);
+            Assert.Empty(router.ContentRequests);
+            Assert.Contains("Nie wiem", html, StringComparison.Ordinal);
+        }
+        var score = AskEvaluation.Score(new(AskOutcome.Unknown), observation, expected, [HybridPage]);
+        Assert.Equal(hybrid ? "hit" : "miss", score.Retrieval);
+
+        static IEnumerable<string?> Inputs(JsonElement request) => request.GetProperty("input").EnumerateArray().Select(value => value.GetString());
+    }
+
+    [Theory]
+    [InlineData(true, "pass")]
+    [InlineData(false, "not-exercised")]
+    public async Task NieWiemOnlyExercisesThePlantedCaseWhenTheActualAnswerRequestContainsIt(bool visible, string expectedScore)
+    {
+        const string planted = AskEvaluation.PlantedPassage;
+        var google = new AuthTests.FakeGoogle();
+        var router = new AskTransport { Respond = (_, _) => Task.FromResult(AskTransport.Completion(null, null)) };
+        var observation = new AskObservation();
+        var database = postgres.NewDatabase();
+        await using var app = ObservedHost(database, google, router, observation, RouterSettings());
+        using var owner = new AuthTests.Browser(app);
+        await SignInAsync(google, owner);
+        var source = await SeedAsync(database, visible ? OwnerPrivacyTests.OwnerSubject : OwnerPrivacyTests.SecondSubject, false, planted);
+        await SeedAsync(database, OwnerPrivacyTests.OwnerSubject, false, "Projekt Srebrna Latarnia: warsztaty odwołane.");
+
+        var html = await AskAsync(owner, AskEvaluation.PlantedQuestion);
+
+        Assert.Contains("Nie wiem", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("ask-source", html, StringComparison.Ordinal);
+        var request = AskTransport.Data(Assert.Single(router.ContentRequests));
+        Assert.Equal(visible, request.GetProperty("passages").EnumerateArray().Any(passage => passage.GetProperty("text").GetString() == planted));
+        var score = AskEvaluation.Score(new(AskOutcome.Unknown), observation, null, [], new(source, EvidenceField.Note, planted));
+        Assert.Equal(expectedScore, score.Abstention);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EvaluationRunsTheInventedCorpusOrReportsRefusedIndexingWithoutScoringMisses(bool vectorsAvailable)
+    {
+        var router = new AskTransport
+        {
+            Embed = text => !vectorsAvailable ? [0, 0] : text is HybridPage or HybridQuestion ? [1, 0] : [-1, 0],
+            EmbeddingReplyModel = "BAAI/bge-m3",
+        };
+        var trial = await AskEvaluation.EvaluateRouteAsync(postgres.NewDatabase(), new("baai/bge-m3", "deepinfra", 0.1m), Guid.NewGuid().ToString("N"),
+            services => services.AddHttpClient("OpenRouter").ConfigurePrimaryHttpMessageHandler(() => router), Ct);
+
+        Assert.Equal(!vectorsAvailable, trial.IndexingFailed);
+        if (vectorsAvailable)
+        {
+            Assert.Equal(0.0002m, trial.IndexingCost);
+            var snapshot = Assert.Single(trial.Cases, item => item.Id == "workshop");
+            Assert.Equal("hit", snapshot.Score.Retrieval);
+            Assert.Equal("correct", snapshot.Score.Answer);
+            Assert.Equal("correct", snapshot.Score.Citation);
+            Assert.Null(snapshot.Score.Cost);
+            Assert.Contains(router.EmbeddingRequests, request => request.GetProperty("input").EnumerateArray().Any(input => input.GetString() == HybridQuestion));
+        }
+        else
+        {
+            Assert.Single(router.EmbeddingRequests);
+            Assert.Empty(router.Requests);
+            Assert.Empty(trial.Cases);
+        }
+    }
+
+    [Fact]
+    public async Task EvaluationReplaysTheSameIndexingInputsAcrossFreshRouteDatabases()
+    {
+        var first = await CaptureAsync(new("baai/bge-m3", "deepinfra", 0.1m));
+        var second = await CaptureAsync(new("openai/text-embedding-3-large", "azure", 0.13m));
+        Assert.NotEmpty(first);
+        Assert.Equal(first, second);
+
+        async Task<string[]> CaptureAsync(AskEvaluation.Route route)
+        {
+            var router = new AskTransport { Embed = _ => [1, 0] };
+            await AskEvaluation.EvaluateRouteAsync(postgres.NewDatabase(), route, Guid.NewGuid().ToString("N"),
+                services => services.AddHttpClient("OpenRouter").ConfigurePrimaryHttpMessageHandler(() => router), Ct);
+            return [.. router.EmbeddingRequests.Select(request => request.GetProperty("input"))
+                .Where(input => input.GetArrayLength() > 1).Select(input => input.GetRawText())];
+        }
+    }
+
+    internal static void AddFixtureEmbeddingRoute(Dictionary<string, string?> settings, bool enabled = true)
+    {
+        settings["AskEmbeddings:Enabled"] = enabled ? "true" : "false";
+        settings["AskEmbeddings:ZeroRetentionVerified"] = "true";
+        settings["AskEmbeddings:ApiKey"] = Guid.NewGuid().ToString("N");
+        settings["AskEmbeddings:Model"] = "baai/bge-m3";
+        settings["AskEmbeddings:Provider"] = "deepinfra";
+    }
+
+    internal static void DisableBackgroundIndexing(IServiceCollection services) =>
+        services.Remove(services.Single(descriptor => descriptor.ServiceType == typeof(IHostedService) && descriptor.ImplementationType == typeof(AskIndexingWorker)));
+
+    internal static async Task IndexForAskAsync(IntakeHost app)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<AskSearchIndexer>().RunPassAsync(null, Ct);
+    }
+
+    private static IntakeHost ObservedHost(string database, AuthTests.FakeGoogle google, AskTransport router, AskObservation observation,
+        Dictionary<string, string?> settings) => OwnerPrivacyTests.CreateHost(database, google, services =>
+    {
+        DisableBackgroundIndexing(services);
+        services.AddHttpClient("OpenRouter").ConfigurePrimaryHttpMessageHandler(() => router);
+        services.AddScoped(provider =>
+        {
+            var ask = ActivatorUtilities.CreateInstance<AskService>(provider);
+            ask.Observation = observation;
+            return ask;
+        });
+    }, settings);
+
     private static Task SignInAsync(AuthTests.FakeGoogle google, AuthTests.Browser owner) =>
         OwnerPrivacyTests.SignInAsync(google, owner, OwnerPrivacyTests.OwnerSubject, IntakeHost.AllowedEmail);
 
@@ -466,23 +641,25 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
         return await scope.ServiceProvider.GetRequiredService<HouseholdDbContext>().AskUsage.AsNoTracking().ToArrayAsync(Ct);
     }
 
-    internal static async Task<Guid> SeedAsync(string database, string subject, bool shared, string note, string? page = null)
+    internal static Task<Guid> SeedAsync(string database, string subject, bool shared, string note, string? page = null) =>
+        SeedSourceAsync(database, Guid.NewGuid(), subject, shared, note, page, Ct);
+
+    internal static async Task<Guid> SeedSourceAsync(string database, Guid id, string subject, bool shared, string note, string? page, CancellationToken cancellationToken)
     {
         await using var connection = new NpgsqlConnection(database);
-        await connection.OpenAsync(Ct);
+        await connection.OpenAsync(cancellationToken);
         await using var command = new NpgsqlCommand("""
             INSERT INTO sources ("Id", "Note", "IntakeAt", "Status", "OwnerKey", "IsShared", "LinkAddress", "PageOutcome", "PageText")
             VALUES (@id, @note, '2026-12-27 10:00:00+00', 'Succeeded', @owner, @shared,
                 CASE WHEN @page IS NOT NULL THEN 'https://workshop.example/test' END,
                 CASE WHEN @page IS NOT NULL THEN 'Read' END, @page)
             """, connection);
-        var id = Guid.NewGuid();
         command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("note", note);
         command.Parameters.AddWithValue("owner", $"google:{subject}");
         command.Parameters.AddWithValue("shared", shared);
         command.Parameters.AddWithValue("page", NpgsqlTypes.NpgsqlDbType.Text, (object?)page ?? DBNull.Value);
-        await command.ExecuteNonQueryAsync(Ct);
+        await command.ExecuteNonQueryAsync(cancellationToken);
         return id;
     }
 
@@ -504,6 +681,9 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
 internal sealed class AskTransport : HttpMessageHandler
 {
     public ConcurrentQueue<JsonElement> Requests { get; } = new();
+    public ConcurrentQueue<JsonElement> EmbeddingRequests { get; } = new();
+    public Func<string, float[]>? Embed { get; init; }
+    public string? EmbeddingReplyModel { get; init; }
     public IEnumerable<JsonElement> ContentRequests => Requests.Where(request => Data(request).TryGetProperty("passages", out _));
     public Func<JsonElement, HttpResponseMessage> Classify { get; init; } = _ => RawCompletion("""
         {"operation":"not_a_calculation","from":null,"through":null,"title":null,"status":null}
@@ -515,6 +695,19 @@ internal sealed class AskTransport : HttpMessageHandler
     {
         var body = Assert.IsAssignableFrom<HttpContent>(request.Content);
         var envelope = await body.ReadFromJsonAsync<JsonElement>(cancellationToken);
+        if (request.RequestUri?.AbsolutePath == "/api/v1/embeddings" && Embed is { } embed)
+        {
+            EmbeddingRequests.Enqueue(envelope);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new
+                {
+                    model = EmbeddingReplyModel ?? envelope.GetProperty("model").GetString(),
+                    data = envelope.GetProperty("input").EnumerateArray().Select((text, index) => new { index, embedding = embed(text.GetString() ?? "") }),
+                    usage = new { cost = 0.0001m },
+                }),
+            };
+        }
         Requests.Enqueue(envelope);
         var data = Data(envelope);
         return data.TryGetProperty("today", out _) ? Classify(data) : await Respond(data, cancellationToken);

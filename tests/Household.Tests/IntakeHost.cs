@@ -23,6 +23,7 @@ internal sealed class IntakeHost(string connectionString, Action<IServiceCollect
     bool realSignIn = false) : WebApplicationFactory<Program>
 {
     public const string AllowedEmail = "ola@example.test";
+    internal const string InventedSubject = "invented-subject";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -77,10 +78,12 @@ internal sealed class IntakeHost(string connectionString, Action<IServiceCollect
 
     internal static HouseholdDbContext OpenDatabaseAsInventedAccount(IServiceProvider services) => new(
         services.GetRequiredService<DbContextOptions<HouseholdDbContext>>(),
-        new FixtureRequest { HttpContext = new DefaultHttpContext { User = InventedPrincipal(), RequestServices = services } });
+        new FixtureRequest { HttpContext = InventedRequest(services) });
+
+    internal static DefaultHttpContext InventedRequest(IServiceProvider services) => new() { User = InventedPrincipal(), RequestServices = services };
 
     private static ClaimsPrincipal InventedPrincipal() => new(new ClaimsIdentity(
-        [new Claim(ClaimTypes.NameIdentifier, "invented-subject"), new Claim(ClaimTypes.Email, AllowedEmail)], InventedIdentityHandler.Scheme));
+        [new Claim(ClaimTypes.NameIdentifier, InventedSubject), new Claim(ClaimTypes.Email, AllowedEmail)], InventedIdentityHandler.Scheme));
 
     private sealed class FixtureRequest : IHttpContextAccessor
     {

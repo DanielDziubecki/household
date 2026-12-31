@@ -30,6 +30,7 @@ internal static class HomeBrowserCheck
         await database.InitializeAsync();
         var clock = new CalendarClock();
         await CheckAskAsync(browser, database.NewDatabase(), clock);
+        await CheckHybridAskAsync(browser, database.NewDatabase(), clock);
         await CheckPastedImageSubmitAsync(browser, clock);
         await CheckClipboardButtonAndKeyboardAsync(browser, database.ConnectionString, clock);
         await CheckPastedImageRecoveryAsync(browser, clock);
@@ -586,6 +587,43 @@ internal static class HomeBrowserCheck
         Assert.Equal(3, router.ContentRequests.Count());
         await AssertNoOverflowAsync(page);
         await context.CloseAsync();
+    }
+
+    private static async Task CheckHybridAskAsync(IBrowser browser, string database, TimeProvider clock)
+    {
+        var router = new AskTransport
+        {
+            Embed = text => text is AskEvaluation.WorkshopQuestion or AskEvaluation.WorkshopPage ? [1, 0] : [0, 1],
+        };
+        var settings = HomeAskTests.RouterSettings();
+        HomeAskTests.AddFixtureEmbeddingRoute(settings);
+        await using var host = new IntakeHost(database, services =>
+        {
+            services.AddSingleton(clock);
+            HomeAskTests.DisableBackgroundIndexing(services);
+            services.AddHttpClient("OpenRouter").ConfigurePrimaryHttpMessageHandler(() => router);
+        }, settings);
+        host.UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
+        using var client = host.CreateClient();
+        var source = await HomeAskTests.SeedAsync(database, IntakeHost.InventedSubject, false, "Zapisane godziny", AskEvaluation.WorkshopPage);
+        await HomeAskTests.SeedAsync(database, IntakeHost.InventedSubject, false, AskEvaluation.WorkshopDistractor);
+        await HomeAskTests.IndexForAskAsync(host);
+
+        await using var context = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 375, Height = 800 } });
+        var page = await context.NewPageAsync();
+        var home = Assert.IsType<Uri>(client.BaseAddress);
+        await page.GotoAsync(home.AbsoluteUri);
+        await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
+        var ask = page.GetByRole(AriaRole.Region, new() { Name = "Zapytaj" });
+        await ask.GetByLabel("Twoje pytanie").FillAsync(AskEvaluation.WorkshopQuestion);
+        await ask.GetByRole(AriaRole.Button, new() { Name = "Zapytaj" }).ClickAsync();
+        await Assertions.Expect(ask.Locator(".said")).ToHaveTextAsync(AskEvaluation.WorkshopPage);
+        Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
+        await Assertions.Expect(page).ToHaveURLAsync(home.AbsoluteUri);
+        await ask.Locator(".ask-source").ClickAsync();
+        await Assertions.Expect(page).ToHaveURLAsync(new Uri(home, $"/notes/{source}#page-label").AbsoluteUri);
+        await Assertions.Expect(page.Locator(".saved-page")).ToContainTextAsync(AskEvaluation.WorkshopPage);
+        await AssertNoOverflowAsync(page);
     }
 
     private static async Task CheckPastedImageSubmitAsync(IBrowser browser, TimeProvider clock)
