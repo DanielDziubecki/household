@@ -192,7 +192,9 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
     public async Task PrivateListsAndDirectActionsCoverTheRegisteredSavedDataEndpoints()
     {
         var google = new AuthTests.FakeGoogle();
-        using var app = CreateHost(TestDatabase(), google);
+        var router = new AskTransport();
+        using var app = CreateHost(TestDatabase(), google,
+            services => services.AddHttpClient("OpenRouter").ConfigurePrimaryHttpMessageHandler(() => router), HomeAskTests.RouterSettings());
         using var owner = new AuthTests.Browser(app);
         using var second = new AuthTests.Browser(app);
         var covered = new HashSet<string>(StringComparer.Ordinal);
@@ -343,12 +345,15 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
             using var outsiderAsk = await PostAsync(outsider, "/?handler=Ask", "ask", new() { ["question"] = question });
             Assert.Equal(HttpStatusCode.OK, ownAsk.StatusCode);
             Assert.Equal(HttpStatusCode.OK, outsiderAsk.StatusCode);
-            Assert.Contains("Odpowiadanie nie jest skonfigurowane", WebUtility.HtmlDecode(await ownAsk.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+            var visible = WebUtility.HtmlDecode(await ownAsk.Content.ReadAsStringAsync(Ct));
+            Assert.Contains($"Przegląd {marker} jest o 10:37.", visible, StringComparison.Ordinal);
+            Assert.Contains($"href=\"/notes/{privateNote}\"", visible, StringComparison.Ordinal);
             var hidden = WebUtility.HtmlDecode(await outsiderAsk.Content.ReadAsStringAsync(Ct));
             Assert.Contains("Nie wiem", hidden, StringComparison.Ordinal);
             Assert.DoesNotContain("10:37", hidden, StringComparison.Ordinal);
             Assert.DoesNotContain(privateNote.ToString(), hidden, StringComparison.Ordinal);
         }
+        Assert.Equal(2, router.ContentRequests.Count());
         covered.Add("POST /Index Ask");
         await AssertInventoryAsync(app, covered);
     }
