@@ -73,6 +73,10 @@ public sealed class OpenRouterAnswerReader(IHttpClientFactory clients, IConfigur
         For other questions, ambiguous requests or requests with unsupported constraints, use not_a_calculation and null filters.
         Resolve relative periods using today in Europe/Warsaw. Give both inclusive endpoints as YYYY-MM-DD,
         even for a single day; otherwise leave both null. Weeks are Monday to Sunday.
+        A day or month given without a year means the nearest such period that has not ended before today.
+        Only when the question is clearly about the past (“było”, “zapłaciliśmy”, “w zeszłym”) does it mean the most recent one.
+        For example, when today is 2026-12-31, “od 18 do 31 stycznia” is 2027-01-18 to 2027-01-31,
+        but “ile wydarzeń było w styczniu?” is 2026-01-01 to 2026-01-31.
         Events overlap the period; bills are filtered by due date.
         The system has no payment date, only a due date and whether a bill is paid now.
         For example, “Ile zapłaciłem w tym miesiącu?” is not_a_calculation unless the period explicitly refers to due dates.

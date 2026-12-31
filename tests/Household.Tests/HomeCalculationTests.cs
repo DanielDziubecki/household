@@ -15,7 +15,7 @@ public sealed class HomeCalculationTests(PostgresFixture postgres) : IClassFixtu
     private static readonly DateOnly Today = new(2027, 1, 18);
 
     [Fact]
-    public async Task CountsLiteralTitleMatchesIncludingTheLastDayAndLinksTheItemOnce()
+    public async Task CountsTitleMatchesIncludingTheLastDayAndLinksTheItemOnce()
     {
         var google = new AuthTests.FakeGoogle();
         var router = new AskTransport
@@ -195,6 +195,149 @@ public sealed class HomeCalculationTests(PostgresFixture postgres) : IClassFixtu
         Assert.Single(router.Requests);
     }
 
+    [Theory]
+    [InlineData("count_events")]
+    [InlineData("event_dates")]
+    [InlineData("total_payments")]
+    [InlineData("due_payments")]
+    public async Task TitleThatNoVisibleRowHasIsAnsweredFromTheNoteAsOneQuestion(string operation)
+    {
+        const string note = "Wywóz choinek będzie 9 stycznia rano.";
+        var google = new AuthTests.FakeGoogle();
+        var router = new AskTransport
+        {
+            Classify = _ => Intent(operation, title: "wywóz choinka", cost: 0.004m),
+            Respond = (data, _) => Task.FromResult(AskTransport.Completion(note, 0.011m, (AskTransport.Reference(data, note), note))),
+        };
+        await using var app = Host(google, router);
+        using var owner = new AuthTests.Browser(app);
+        await SignInAsync(google, owner);
+        var source = await OwnerPrivacyTests.SaveAsync(owner, note);
+        await SeedAsync(app, [new(Guid.NewGuid(), source, "Wizyta u dentysty", Today, null, null)], [Bill(source, "Rachunek za prąd", Today, 5m)]);
+
+        var html = await HomeAskTests.AskAsync(owner, "kiedy jest wywóz choinek?");
+
+        Assert.Contains($"<p class=\"said\">{note}</p>", html, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/notes/{source}\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("ask-scope", html, StringComparison.Ordinal);
+        Assert.Single(router.ContentRequests);
+        Assert.Equal(0.015m, Assert.Single(await HomeAskTests.ClaimsAsync(app)).ReportedCost);
+    }
+
+    [Theory]
+    [InlineData("count_events", "Wydarzenia z „przegląd kominiarski” w tytule", "0 wydarzeń")]
+    [InlineData("event_dates", "Wydarzenia z „przegląd kominiarski” w tytule", "Nie ma zapisanej daty")]
+    [InlineData("total_payments", "Wszystkie rachunki z „przegląd kominiarski” w tytule", "Nie ma takich rachunków")]
+    [InlineData("due_payments", "Niezapłacone rachunki z „przegląd kominiarski” w tytule", "Nie ma takich rachunków")]
+    public async Task TitleFoundNeitherInRowsNorInNotesShowsWhatWasSearched(string operation, string scope, string result)
+    {
+        var google = new AuthTests.FakeGoogle();
+        var router = new AskTransport
+        {
+            Classify = _ => Intent(operation, title: "przegląd kominiarski", cost: 0.004m),
+            Respond = (_, _) => Task.FromResult(AskTransport.Completion(null, 0.011m)),
+        };
+        await using var app = Host(google, router);
+        using var owner = new AuthTests.Browser(app);
+        await SignInAsync(google, owner);
+        await OwnerPrivacyTests.SaveAsync(owner, "Przegląd samochodu trzeba umówić.");
+
+        var html = await HomeAskTests.AskAsync(owner, "kiedy był przegląd kominiarski?");
+
+        Assert.Contains($"class=\"ask-scope\">{scope}", html, StringComparison.Ordinal);
+        Assert.Contains($">{result}</p>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nie wiem", html, StringComparison.Ordinal);
+        Assert.Empty(Links(html));
+        Assert.Single(router.ContentRequests);
+        Assert.Equal(0.015m, Assert.Single(await HomeAskTests.ClaimsAsync(app)).ReportedCost);
+    }
+
+    [Fact]
+    public async Task FailedNoteReadingAfterAnUnmatchedTitleStaysAFailure()
+    {
+        var google = new AuthTests.FakeGoogle();
+        var router = new AskTransport
+        {
+            Classify = _ => Intent("event_dates", title: "choinka"),
+            Respond = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadGateway)),
+        };
+        await using var app = Host(google, router);
+        using var owner = new AuthTests.Browser(app);
+        await SignInAsync(google, owner);
+        await OwnerPrivacyTests.SaveAsync(owner, "Wywóz choinek będzie 9 stycznia.");
+
+        var html = await HomeAskTests.AskAsync(owner, "kiedy jest wywóz choinek?");
+
+        Assert.Contains("Nie udało się uzyskać odpowiedzi", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("ask-scope", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TitleWithAnotherPolishEndingFindsEveryMatchingRowAndNoUnrelatedOne()
+    {
+        var google = new AuthTests.FakeGoogle();
+        var router = new AskTransport
+        {
+            Classify = data => Question(data) switch
+            {
+                "kiedy mam dentystę?" => Intent("event_dates", title: "dentysta"),
+                "kiedy kontrola u dentysty?" => Intent("event_dates", title: "DENTYSTA kontrolna"),
+                "ile kosztuje prąd?" => Intent("total_payments", title: "prądu"),
+                _ => Intent("due_payments", title: "prądu"),
+            },
+        };
+        await using var app = Host(google, router);
+        using var owner = new AuthTests.Browser(app);
+        await SignInAsync(google, owner);
+        var visits = await OwnerPrivacyTests.SaveAsync(owner, "Wizyty");
+        var check = await OwnerPrivacyTests.SaveAsync(owner, "Kontrola");
+        var bills = await OwnerPrivacyTests.SaveAsync(owner, "Opłaty");
+        await SeedAsync(app,
+            [new(Guid.NewGuid(), visits, "Wizyta u dentysty", Today, null, null),
+             new(Guid.NewGuid(), check, "Dentystka, kontrola Oli", Today.AddDays(1), null, null),
+             new(Guid.NewGuid(), bills, "Wizyta u okulisty", Today, null, null)],
+            [Bill(bills, "Rachunek za prąd", Today, 90m) with { IsPaid = true }, Bill(bills, "Rachunek za wodę", Today, 110m)]);
+
+        var dentist = await HomeAskTests.AskAsync(owner, "kiedy mam dentystę?");
+        Assert.Contains("Wydarzenia z „dentysta” w tytule", dentist, StringComparison.Ordinal);
+        Assert.Contains(">2 wydarzenia</p>", dentist, StringComparison.Ordinal);
+        Assert.Contains("<strong>Wizyta u dentysty</strong>", dentist, StringComparison.Ordinal);
+        Assert.Equal([visits, check], Links(dentist));
+
+        var both = await HomeAskTests.AskAsync(owner, "kiedy kontrola u dentysty?");
+        Assert.Contains(">19 stycznia 2027</p>", both, StringComparison.Ordinal);
+        Assert.Equal([check], Links(both));
+
+        var power = await HomeAskTests.AskAsync(owner, "ile kosztuje prąd?");
+        Assert.Contains(">90,00\u00a0zł</p>", power, StringComparison.Ordinal);
+        Assert.Contains("<strong>Rachunek za prąd</strong>", power, StringComparison.Ordinal);
+        Assert.DoesNotContain("Rachunek za wodę", power, StringComparison.Ordinal);
+
+        // The bill exists and is paid, so its old note must not present it as still due.
+        var due = await HomeAskTests.AskAsync(owner, "czy mam do zapłaty prąd?");
+        Assert.Contains(">Nie ma takich rachunków</p>", due, StringComparison.Ordinal);
+        Assert.Empty(router.ContentRequests);
+    }
+
+    [Fact]
+    public async Task IntentInstructionsSayWhichYearADateWithoutAYearMeans()
+    {
+        var google = new AuthTests.FakeGoogle();
+        var router = new AskTransport { Classify = _ => Intent("count_events", "2027-01-18", "2027-01-31") };
+        await using var app = Host(google, router);
+        using var owner = new AuthTests.Browser(app);
+        await SignInAsync(google, owner);
+
+        var html = await HomeAskTests.AskAsync(owner, "ile wydarzeń mamy w ferie od 18 do 31 stycznia");
+
+        Assert.Contains("18–31 stycznia 2027", html, StringComparison.Ordinal);
+        Assert.Contains(">0 wydarzeń</p>", html, StringComparison.Ordinal);
+        var system = Assert.Single(router.Requests).GetProperty("messages")[0].GetProperty("content").GetString() ?? "";
+        Assert.Contains("without a year means the nearest such period that has not ended before today", system, StringComparison.Ordinal);
+        Assert.Contains("clearly about the past", system, StringComparison.Ordinal);
+        Assert.Contains("when today is 2026-12-31", system, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ResubmissionReadsCorrectionsAndPaidAndUndoneMarks()
     {
@@ -268,6 +411,7 @@ public sealed class HomeCalculationTests(PostgresFixture postgres) : IClassFixtu
                 "Ile kosztują rachunki?" => Intent("total_payments"),
                 _ => Intent("due_payments"),
             },
+            Respond = (_, _) => Task.FromResult(AskTransport.Completion(null, null)),
         };
         await using var app = Host(google, router);
         using var owner = new AuthTests.Browser(app);
@@ -295,6 +439,7 @@ public sealed class HomeCalculationTests(PostgresFixture postgres) : IClassFixtu
             Assert.Contains(">2 wydarzenia</p>", count, StringComparison.Ordinal);
             Assert.Contains(isOwner ? ">18 stycznia 2027</p>" : ">Nie ma zapisanej daty</p>", date, StringComparison.Ordinal);
             Assert.Equal(isOwner ? [own] : [], Links(date));
+            Assert.Contains("Wydarzenia z „koncert” w tytule", date, StringComparison.Ordinal);
             Assert.Contains(isOwner ? ">10,00\u00a0zł</p>" : ">35,00\u00a0zł</p>", total, StringComparison.Ordinal);
             Assert.Equal(isOwner, total.Contains("Suma częściowa", StringComparison.Ordinal));
             Assert.Equal(isOwner, due.Contains("Nie ustalono", StringComparison.Ordinal));
