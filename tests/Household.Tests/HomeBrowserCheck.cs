@@ -29,6 +29,7 @@ internal static class HomeBrowserCheck
         await using var database = new PostgresFixture();
         await database.InitializeAsync();
         var clock = new CalendarClock();
+        await CheckAskAsync(browser, database.NewDatabase(), clock);
         await CheckPastedImageSubmitAsync(browser, clock);
         await CheckClipboardButtonAndKeyboardAsync(browser, database.ConnectionString, clock);
         await CheckPastedImageRecoveryAsync(browser, clock);
@@ -202,7 +203,10 @@ internal static class HomeBrowserCheck
             var desktopPayments = await BoxAsync(paymentsCard);
             var desktopMonth = await BoxAsync(month);
             Assert.True(desktopPayments.X >= desktopMonth.X + desktopMonth.Width);
-            Assert.Equal(desktopMonth.Y, desktopPayments.Y);
+            var desktopAsk = await BoxAsync(page.GetByRole(AriaRole.Region, new() { Name = "Zapytaj" }));
+            Assert.Equal(desktopMonth.Y, desktopAsk.Y);
+            Assert.Equal(desktopAsk.X, desktopPayments.X);
+            Assert.True(desktopPayments.Y >= desktopAsk.Y + desktopAsk.Height);
             await AssertNoOverflowAsync(page);
             await page.SetViewportSizeAsync(375, 800);
             var itemUrl = new Uri(Assert.IsType<Uri>(client.BaseAddress),
@@ -359,7 +363,7 @@ internal static class HomeBrowserCheck
         await PageNavigationCheck.RunAsync(browser, clock);
         await PageActionCheck.RunAsync(browser, clock);
         await NotificationCheck.RunAsync(browser, clock);
-        Console.WriteLine("Passed: the single calendar with many events, none and a past day selected in both themes at 375/1280 px; in-place month history, payment updates, announcements and failures by keyboard in both themes at 375 px; delayed intake, event notice links and no-JavaScript fallback; responsive item layout, type decisions, keyboard corrections, saved item search and filters, original file and note readback, sign-out, sign-in and refusal pages at 375/1280 px, sign-in after the session ends during in-place actions, page navigation, history and return state, saved corrections and confirmed deletions without a document reload, and install metadata, notification controls and the notification worker.");
+        Console.WriteLine("Passed: in-place Ask from a note and saved page at 375 px in both themes, progress and quota; the single calendar with many events, none and a past day selected in both themes at 375/1280 px; in-place month history, payment updates, announcements and failures by keyboard in both themes at 375 px; delayed intake, event notice links and no-JavaScript fallback; responsive item layout, type decisions, keyboard corrections, saved item search and filters, original file and note readback, sign-out, sign-in and refusal pages at 375/1280 px, sign-in after the session ends during in-place actions, page navigation, history and return state, saved corrections and confirmed deletions without a document reload, and install metadata, notification controls and the notification worker.");
         return 0;
     }
 
@@ -455,6 +459,8 @@ internal static class HomeBrowserCheck
         Assert.False(Assert.Single(posts).IsNavigationRequest);
 
         await page.GetByRole(AriaRole.Link, new() { Name = "Zapisane" }).ClickAsync();
+        // Home links to items too: read the first link only after the list has replaced it.
+        await Assertions.Expect(page).ToHaveURLAsync(new Uri(home, "/items").AbsoluteUri);
         var item = page.Locator("main a[href^='/items/']").First;
         var path = Assert.IsType<string>(await item.GetAttributeAsync("href"));
         var itemUrl = new Uri(home, path).AbsoluteUri;
@@ -480,6 +486,104 @@ internal static class HomeBrowserCheck
             page.Request -= RecordItemRequest;
         }
         await SignInAsync(path);
+    }
+
+    private static async Task CheckAskAsync(IBrowser browser, string database, TimeProvider clock)
+    {
+        var gate = new BrowserReviewHost.ReadingGate();
+        var router = new AskTransport
+        {
+            Respond = async (data, cancellationToken) =>
+            {
+                await gate.HoldAsync(cancellationToken);
+                return AskTransport.QuoteFirst(data);
+            },
+        };
+        await using var host = new IntakeHost(database, services =>
+        {
+            services.AddSingleton(clock);
+            services.AddHttpClient("OpenRouter").ConfigurePrimaryHttpMessageHandler(() => router);
+        }, HomeAskTests.RouterSettings());
+        host.UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
+        using var client = host.CreateClient();
+        var note = await HomeAskTests.SeedAsync(database, "invented-subject", false, "Przychodnia na Lipowej jest czynna do 18:00.");
+        const string pageFact = "Zapisy na półkolonie zimowe w hali przy ulicy Szkolnej przyjmujemy do 12 stycznia 2027 do godziny 15:00.";
+        var savedPage = await HomeAskTests.SeedAsync(database, "invented-subject", false, "Zachowaj stronę o feriach", pageFact);
+        var context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new() { Width = 375, Height = 800 } });
+        var page = await context.NewPageAsync();
+        var home = Assert.IsType<Uri>(client.BaseAddress);
+        await page.GotoAsync(home.AbsoluteUri);
+        var ask = page.GetByRole(AriaRole.Region, new() { Name = "Zapytaj" });
+        var input = ask.GetByLabel("Twoje pytanie");
+        var submit = ask.GetByRole(AriaRole.Button, new() { Name = "Zapytaj" });
+        var draft = page.GetByLabel("Wpisz notatkę");
+        var status = ask.GetByRole(AriaRole.Status);
+        var source = ask.Locator(".ask-source");
+        Assert.True((await BoxAsync(ask)).Y < (await BoxAsync(page.Locator("#month"))).Y);
+        await draft.FillAsync("Niedokończona notatka");
+        await page.EvaluateAsync("() => window.askHomeControls = ['#month', '#payments', '#note'].map(s => document.querySelector(s))");
+        try
+        {
+            await input.FillAsync("Do której jest przychodnia?");
+            await submit.ClickAsync();
+            await gate.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await Assertions.Expect(ask.GetByText("Szukam odpowiedzi…", new() { Exact = true }).Filter(new() { Visible = true }).Last).ToBeVisibleAsync();
+            await Assertions.Expect(status).ToHaveTextAsync("Szukam odpowiedzi…");
+            await Assertions.Expect(input).ToHaveAttributeAsync("readonly", "");
+            await Assertions.Expect(submit).ToHaveAttributeAsync("aria-busy", "true");
+            await submit.DispatchEventAsync("click");
+            await ask.Locator("form").EvaluateAsync("form => form.requestSubmit()");
+            await page.GetByRole(AriaRole.Radio, new() { Name = "Ciemny" }).CheckAsync();
+            await page.GetByRole(AriaRole.Radio, new() { Name = "Jasny" }).CheckAsync();
+        }
+        finally
+        {
+            gate.Release.TrySetResult();
+        }
+        await Assertions.Expect(ask.Locator(".said")).ToHaveTextAsync("Przychodnia na Lipowej jest czynna do 18:00.");
+        Assert.Single(router.Requests);
+        await Assertions.Expect(input).ToHaveValueAsync("");
+        await Assertions.Expect(draft).ToHaveValueAsync("Niedokończona notatka");
+        await Assertions.Expect(page).ToHaveURLAsync(home.AbsoluteUri);
+        Assert.True(await page.EvaluateAsync<bool>("() => window.askHomeControls?.every((node, i) => node === document.querySelector(['#month', '#payments', '#note'][i]))"));
+        await AssertNoOverflowAsync(page);
+        await source.ClickAsync();
+        await Assertions.Expect(page).ToHaveURLAsync(new Uri(home, $"/notes/{note}").AbsoluteUri);
+        await Assertions.Expect(page.Locator(".note-text")).ToContainTextAsync("18:00");
+
+        await page.GotoAsync(home.AbsoluteUri);
+        await page.GetByRole(AriaRole.Radio, new() { Name = "Ciemny" }).CheckAsync();
+        const string pageQuestion = "Do kiedy są zapisy na półkolonie zimowe w hali przy ulicy Szkolnej?";
+        await input.FillAsync(pageQuestion);
+        await input.PressAsync("Enter");
+        await Assertions.Expect(ask.Locator(".said")).ToHaveTextAsync(pageFact);
+        await Assertions.Expect(input).ToBeFocusedAsync();
+        await Assertions.Expect(status).ToContainTextAsync("Jest odpowiedź:");
+        await AssertNoOverflowAsync(page);
+        await source.ClickAsync();
+        await Assertions.Expect(page).ToHaveURLAsync(new Uri(home, $"/notes/{savedPage}#page-label").AbsoluteUri);
+        await Assertions.Expect(page.Locator(".saved-page")).ToContainTextAsync(pageFact);
+
+        await page.GotoAsync(home.AbsoluteUri);
+        router.Respond = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        await input.FillAsync(pageQuestion);
+        await submit.ClickAsync();
+        await Assertions.Expect(ask.GetByRole(AriaRole.Alert)).ToContainTextAsync("Nie udało się uzyskać odpowiedzi");
+        await Assertions.Expect(input).ToHaveValueAsync(pageQuestion);
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var usage = scope.ServiceProvider.GetRequiredService<AskUsageStore>();
+            for (var i = 3; i < 100; i++)
+            {
+                Assert.NotNull(await usage.TryClaimAsync(AskOperation.Question, CancellationToken.None));
+            }
+        }
+        await submit.ClickAsync();
+        await Assertions.Expect(status).ToHaveTextAsync("Limit pytań na dziś jest wykorzystany");
+        await Assertions.Expect(ask.GetByText("Zapytaj ponownie po północy.", new() { Exact = false })).ToBeVisibleAsync();
+        Assert.Equal(3, router.Requests.Count);
+        await AssertNoOverflowAsync(page);
+        await context.CloseAsync();
     }
 
     private static async Task CheckPastedImageSubmitAsync(IBrowser browser, TimeProvider clock)

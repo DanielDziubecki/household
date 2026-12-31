@@ -24,6 +24,7 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         var tables = await TablesAsync(database);
         Assert.Contains("sources", tables);
         Assert.Contains("mailbox_connections", tables);
+        Assert.Contains("ask_usage", tables);
         var history = await MigrationHistoryAsync(database);
         Assert.Contains(history, id => id.EndsWith("_PersistDataProtectionKeys", StringComparison.Ordinal));
         Assert.Contains(history, id => id.EndsWith("_AddSourceOwnership", StringComparison.Ordinal));
@@ -414,7 +415,7 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         var ownership = await OwnershipAsync(connection);
         var columns = await ColumnsAsync(connection);
 
-        await migrator.MigrateAsync(null, Ct);
+        await migrator.MigrateAsync("20261230094500_AddLinkNotePageSnapshot", Ct);
 
         Assert.False(context.Database.HasPendingModelChanges());
         Assert.Equal(["sources.LinkAddress text YES", "sources.PageFailure text YES", "sources.PageOutcome text YES", "sources.PageText text YES"],
@@ -442,6 +443,45 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal(columns, await ColumnsAsync(connection));
         Assert.Equal(content, await ContentAsync(connection));
         Assert.Equal(ownership, await OwnershipAsync(connection));
+    }
+
+    [Fact]
+    public async Task AskUsageMigrationAddsOnlyTheContentFreeLedgerAndPreservesSavedPages()
+    {
+        const string previous = "20261230094500_AddLinkNotePageSnapshot";
+        var database = postgres.NewDatabase();
+        await using var context = new HouseholdDbContext(new DbContextOptionsBuilder<HouseholdDbContext>().UseNpgsql(database).Options);
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync(previous, Ct);
+        await using var connection = new NpgsqlConnection(database);
+        await connection.OpenAsync(Ct);
+        await using (var seed = new NpgsqlCommand("""
+            INSERT INTO sources ("Id", "Note", "IntakeAt", "Status", "OwnerKey", "IsShared", "LinkAddress", "PageOutcome", "PageText")
+            VALUES (gen_random_uuid(), 'Wymyślona notatka', '2026-12-01 10:00:00+00', 'Succeeded', 'google:invented-owner', true,
+                'https://workshop.example/test', 'Read', 'Wymyślony zapis strony');
+            """, connection))
+        {
+            Assert.Equal(1, await seed.ExecuteNonQueryAsync(Ct));
+        }
+        await using var read = new NpgsqlCommand("SELECT to_jsonb(s)::text FROM sources s", connection);
+        var source = Assert.IsType<string>(await read.ExecuteScalarAsync(Ct));
+        var columns = await ColumnsAsync(connection);
+        var added = Assert.Single(context.Database.GetMigrations(), id => id.EndsWith("_AddAskUsage", StringComparison.Ordinal));
+
+        await migrator.MigrateAsync(added, Ct);
+        await migrator.MigrateAsync(added, Ct);
+
+        Assert.Single(await MigrationHistoryAsync(database), id => id == added);
+        var upgraded = await ColumnsAsync(connection);
+        Assert.Empty(columns.Except(upgraded));
+        Assert.Equal(["ask_usage.Day date NO", "ask_usage.Id uuid NO", "ask_usage.Operation integer NO", "ask_usage.ReportedCost numeric YES"],
+            upgraded.Except(columns).Order(StringComparer.Ordinal));
+        Assert.Equal(source, Assert.IsType<string>(await read.ExecuteScalarAsync(Ct)));
+
+        await migrator.MigrateAsync(previous, Ct);
+
+        Assert.Equal(columns, await ColumnsAsync(connection));
+        Assert.Equal(source, Assert.IsType<string>(await read.ExecuteScalarAsync(Ct)));
     }
 
     private static async Task<string?> OwnershipAsync(NpgsqlConnection connection)

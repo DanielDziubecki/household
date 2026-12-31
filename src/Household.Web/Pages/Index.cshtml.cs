@@ -1,4 +1,5 @@
 using System.Text;
+using Household.Web.Ask;
 using Household.Web.Backups;
 using Household.Web.Calendar;
 using Household.Web.Data;
@@ -71,6 +72,12 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         }
         await LoadHomeAsync(cancellationToken, month, day, submitted, tooLarge,
             justPaid: TempData[JustPaidKey] is Guid justPaid ? justPaid : null, shown: shown, sharedHidden: sharedHidden);
+    }
+
+    public async Task<IActionResult> OnPostAskAsync([FromForm] string? question, [FromServices] AskService ask, CancellationToken cancellationToken)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return Partial("_Ask", await ask.AnswerAsync(question, cancellationToken));
     }
 
     public async Task<IActionResult> OnPostAcceptAsync(Guid id, CancellationToken cancellationToken)
