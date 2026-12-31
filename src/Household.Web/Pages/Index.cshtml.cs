@@ -93,7 +93,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         {
             null => new AskKeep(Problem: "Tej odpowiedzi nie można zapisać. Zapytaj jeszcze raz."),
             _ when result.Expires <= now => new AskKeep(Problem: "Odpowiedź można zapisać przez 10 minut. Zapytaj jeszcze raz i zapisz nową."),
-            _ => await sources.SaveAnswerAsync(result.Answer, result.Citations, now, cancellationToken) is { } id
+            _ => await sources.SaveAnswerAsync(result.Question, result.Answer, result.Citations, now, cancellationToken) is { } id
                 ? new AskKeep(SavedId: id)
                 : new AskKeep(Problem: "Nie wszystkie źródła tej odpowiedzi są nadal dostępne. Zapytaj jeszcze raz."),
         };
@@ -317,7 +317,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
     {
         var untyped = await (from item in database.Items
                              join source in database.Sources on item.SourceId equals source.Id
-                             where item.TypeName == null && item.TypeRejection == null
+                             where item.TypeName == null && item.TypeRejection == null && !source.SavedAnswerCitations.Any()
                              orderby source.IntakeAt descending, source.Id
                              select new UntypedItem(item.SourceId, item.Title, source.IntakeAt, source.Note != null,
                                  database.Events.Count(e => e.SourceId == item.SourceId && e.Date != null),
@@ -496,5 +496,6 @@ public sealed record SavedItemNotice(ItemFacts Item, bool IsUncertain, int Event
 {
     public string TypeLabel => LabelFor(Item);
 
-    internal static string LabelFor(ItemFacts? item) => item?.TypeRejection is not null ? "Typ odrzucony" : item?.TypeName ?? ItemsModel.NoType;
+    internal static string LabelFor(ItemFacts? item, bool isSavedAnswer = false) => item?.TypeRejection is not null ? "Typ odrzucony"
+        : item?.TypeName ?? (isSavedAnswer ? ItemsModel.SavedAnswer : ItemsModel.NoType);
 }

@@ -762,6 +762,12 @@ public sealed class AskHybridSearchTests(PostgresFixture postgres) : IClassFixtu
         var db = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
         var chunk = Assert.Single(await db.AskSearchChunks.IgnoreQueryFilters().ToArrayAsync(Ct));
         Assert.Equal(original, chunk.SourceId);
+
+        await AskSavedAnswerTests.CorrectAsync(owner, saved, new() { ["title"] = "Klucz awaryjny" });
+        transport.Embeddings.Clear();
+        await IndexAsync(app);
+        Assert.Empty(transport.Embeddings);
+        Assert.Equal(original, Assert.Single(await db.AskSearchChunks.IgnoreQueryFilters().ToArrayAsync(Ct)).SourceId);
     }
 
     [Theory]
@@ -781,22 +787,37 @@ public sealed class AskHybridSearchTests(PostgresFixture postgres) : IClassFixtu
         var result = await AskSavedAnswerTests.AskAsync(owner, "Gdzie jest zapasowy klucz?");
         var saved = AskSavedAnswerTests.SavedId(await AskSavedAnswerTests.SaveAsync(owner, AskSavedAnswerTests.Payload(result)));
         Assert.Contains($"href=\"/notes/{original}\"", await owner.ReadAsync($"/notes/{saved}"), StringComparison.Ordinal);
-        // Both notes contain the same text, so the copied chunk has both the right vector and the right freshness.
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
-        Assert.Equal(1, await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO ask_search_chunks ("SourceId", "Field", "Ordinal", "Freshness", "Model", "Embedding")
-            SELECT {saved}, "Field", "Ordinal", "Freshness", "Model", "Embedding"
-            FROM ask_search_chunks WHERE "SourceId" = {original}
-            """, Ct));
-        transport.Answers.Clear();
 
-        var html = await AskAsync(owner, question);
+        await AssertOnlyOriginalIsFoundAsync();
+        await AskSavedAnswerTests.CorrectAsync(owner, saved, new() { ["title"] = "Zapasowy klucz, wejście awaryjne" });
+        await AssertOnlyOriginalIsFoundAsync();
 
-        Assert.Contains($"href=\"/notes/{original}\"", html, StringComparison.Ordinal);
-        Assert.DoesNotContain($"href=\"/notes/{saved}\"", html, StringComparison.Ordinal);
-        var evidence = Assert.Single(Assert.Single(transport.Answers).GetProperty("passages").EnumerateArray());
-        Assert.Equal(note, evidence.GetProperty("text").GetString());
+        async Task AssertOnlyOriginalIsFoundAsync()
+        {
+            // Leave the chunks the titled answer would have if it were eligible: the original's vector and its own current freshness.
+            await db.AskSearchChunks.IgnoreQueryFilters().Where(chunk => chunk.SourceId == saved).ExecuteDeleteAsync(Ct);
+            var answer = Assert.Single(await new AskEvidence(db).BatchAsync(null, 64, forIndexing: true, Ct), row => row.Id == saved);
+            var leftovers = AskEvidence.Candidates(answer with { IsSavedAnswer = false }).ToArray();
+            Assert.Equal(2, leftovers.Length);
+            foreach (var leftover in leftovers)
+            {
+                Assert.Equal(1, await db.Database.ExecuteSqlAsync($"""
+                    INSERT INTO ask_search_chunks ("SourceId", "Field", "Ordinal", "Freshness", "Model", "Embedding")
+                    SELECT {saved}, "Field", {leftover.Ordinal}, {leftover.Freshness()}, "Model", "Embedding"
+                    FROM ask_search_chunks WHERE "SourceId" = {original}
+                    """, Ct));
+            }
+            transport.Answers.Clear();
+
+            var html = await AskAsync(owner, question);
+
+            Assert.Contains($"href=\"/notes/{original}\"", html, StringComparison.Ordinal);
+            Assert.DoesNotContain($"href=\"/notes/{saved}\"", html, StringComparison.Ordinal);
+            var evidence = Assert.Single(Assert.Single(transport.Answers).GetProperty("passages").EnumerateArray());
+            Assert.Equal(note, evidence.GetProperty("text").GetString());
+        }
     }
 
     private static string[] EmbeddingWarnings(CaptureLogs logs) =>
