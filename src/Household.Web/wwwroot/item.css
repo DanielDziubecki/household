@@ -77,6 +77,8 @@
   line-height: var(--line-height-tight);
   overflow-wrap: break-word;
 }
+/* A saved question over 80 characters is shown whole, one step smaller than a short title. */
+.lead h1.title-long { font-size: var(--font-size-title); overflow-wrap: anywhere; }
 .summary { margin-bottom: var(--space-m); overflow-wrap: break-word; }
 
 /* Events and payments */
@@ -168,6 +170,7 @@
 @media (min-width: 60rem) {
   .lead { padding-top: var(--space-xl); padding-bottom: var(--space-xl); }
   .lead h1 { margin-top: var(--space-xl); font-size: var(--font-size-hero); }
+  .lead h1.title-long { font-size: var(--font-size-display); }
   .summary { font-size: var(--font-size-title); }
 
   .item-payments .row { grid-template-columns: var(--space-date) minmax(0, 1fr) auto; }

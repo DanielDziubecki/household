@@ -6,7 +6,7 @@ namespace Household.Web.Ask;
 
 internal sealed record AnswerCitationKey(Guid SourceId, EvidenceField Field, bool CurrentFields);
 
-internal sealed record AnswerSavePayload(string Account, DateTimeOffset Expires, string Answer, AnswerCitationKey[] Citations)
+internal sealed record AnswerSavePayload(string Account, DateTimeOffset Expires, string Question, string Answer, AnswerCitationKey[] Citations)
 {
     private const string Purpose = "Household.Ask.SaveAnswer.v1";
 
@@ -16,7 +16,7 @@ internal sealed record AnswerSavePayload(string Account, DateTimeOffset Expires,
         {
             return null;
         }
-        var payload = new AnswerSavePayload(account, now.AddMinutes(10), result.Answer,
+        var payload = new AnswerSavePayload(account, now.AddMinutes(10), result.Question, result.Answer,
             [.. result.Citations.Select(citation => new AnswerCitationKey(citation.SourceId, citation.Field, citation.CurrentFields))]);
         return protection.CreateProtector(Purpose).Protect(JsonSerializer.Serialize(payload));
     }
@@ -30,7 +30,7 @@ internal sealed record AnswerSavePayload(string Account, DateTimeOffset Expires,
         try
         {
             var json = protection.CreateProtector(Purpose).Unprotect(submitted);
-            return JsonSerializer.Deserialize<AnswerSavePayload>(json) is { Answer.Length: > 0, Citations.Length: > 0 } payload
+            return JsonSerializer.Deserialize<AnswerSavePayload>(json) is { Question.Length: > 0, Answer.Length: > 0, Citations.Length: > 0 } payload
                 && payload.Account == account ? payload : null;
         }
         catch (Exception exception) when (exception is CryptographicException or JsonException or FormatException)

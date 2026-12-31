@@ -85,9 +85,18 @@
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-text);
   overflow-wrap: anywhere;
+  /* At most three lines; the full title stays in the HTML. Never add "position": it would clip the ::after below. */
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 .entry h3 a { text-decoration-thickness: 1px; }
 .entry h3 a::after { content: ""; position: absolute; inset: 0; } /* the whole row opens the item */
+/* The clamp would cut the link's own focus ring, so the ring goes around the row that opens. */
+.entry h3 a:focus-visible { outline: none; }
+.entry h3 a:focus-visible::after { border-radius: var(--space-s); outline: 3px solid var(--color-ink); outline-offset: 0; }
 .entry:hover h3 a { text-decoration-thickness: 3px; }
 .entry .untitled { color: var(--color-ink-soft); font-weight: var(--font-weight-regular); }
 .entry .meta { color: var(--color-ink-soft); font-size: var(--font-size-small); }

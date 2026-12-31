@@ -29,6 +29,12 @@ public sealed class ItemModel(HouseholdDbContext database, SourceStore sources, 
     public bool IsPageUnread { get; private set; }
     public bool HasUncertainFacts { get; private set; }
     public bool IsMissing { get; private set; }
+    /// <summary>A saved answer, or an item whose reading left no facts, keeps the narrow page led by its original.</summary>
+    public bool IsSimple => Item is null || IsSavedAnswer;
+    /// <summary>An ordinary item also says what was not found; a saved answer shows only what was added by hand.</summary>
+    public bool ShowsEmptySections => !IsSimple;
+    public bool HasFacts => Facts.People.Count + Facts.Dates.Count + Facts.Amounts.Count > 0;
+    public bool HasLongTitle => IsSavedAnswer && Title.Length > 80;
     public string Title => Item?.Title ?? "Bez tytułu";
     public Guid SourceId { get; private set; }
     public string SourceLink { get; private set; } = "";
