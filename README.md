@@ -122,6 +122,9 @@ Ask on Home first sends only the question and today's date, and the model says w
 Household calculates those answers itself from the saved events and payments you can see; neither the rows nor the result go to the model.
 For any other question, and when no saved event or payment has the title you asked about, Ask on Home sends the question and a bounded set of excerpts from visible notes, saved pages and their current saved fields, using the same app key and only the configured zero-data-retention route, without fallbacks or tools.
 The model then writes the answer and quotes its sources; Household shows it only when every quote and number stands in a source you can still see, and the model does not calculate values.
+Embeddings are disabled and unpinned by default.
+When explicitly enabled, indexing sends text from notes and saved snapshots to the configured embedding route, while query embedding sends only the question.
+These are separate from answer generation, which sends the question and selected excerpts to the configured answer route.
 All calls for one question count as one question, and their reported costs are added together.
 The household shares a fixed limit of 100 paid question attempts and 50 paid file transcription attempts per Warsaw day.
 A paid attempt uses a slot before it is sent, and reported cost is recorded afterward without reserving money.
@@ -134,6 +137,49 @@ Reported snapshot (2026-12-27) for `anthropic/claude-haiku-5.5`: **US$0.10 input
 Of the two reported zero-retention endpoints, Google Vertex listed structured outputs and Amazon Bedrock did not.
 This is a dated observation, not current pricing or a guarantee of route availability, PDF support, or cost.
 Check OpenRouter's current terms and routes before using real data.
+
+## Evaluate Ask with invented Polish documents
+
+Run this opt-in comparison on a workstation with Docker and OpenRouter access, not in staging or against your household database.
+Create a separate, spending-limited **test-only** OpenRouter credential; do not use the app or factory credential.
+Enter it at the hidden prompt below in Bash; the subshell drops it when the run ends.
+
+```bash
+(
+  read -rsp 'Test-only OpenRouter credential: ' HOUSEHOLD_ASK_EVAL_OPENROUTER_KEY || exit 1
+  printf '\n'
+  export HOUSEHOLD_ASK_EVAL_OPENROUTER_KEY
+  dotnet run --project tests/Household.Tests -- --ask-eval
+)
+```
+
+This is the only test command that makes paid OpenRouter calls.
+Before making any paid call it checks OpenRouter's embedding model catalog (`/api/v1/embeddings/models`), exact model endpoints (`/api/v1/models/{model}/endpoints`) and zero-retention endpoints (`/api/v1/endpoints/zdr`) for current evidence of an exact pair priced at no more than US$0.15 per million input tokens.
+It exits unsuccessfully with no paid calls if the credential is missing or fewer than two pairs qualify.
+The candidates are `qwen/qwen3-embedding-8b`, `baai/bge-m3` and `intfloat/multilingual-e5-large` on `deepinfra`, and `openai/text-embedding-3-large` on `azure`.
+Every verified pair gets a fresh disposable PostgreSQL database with the same invented notes and saved snapshots, and all answer calls use the same checked-in answer route.
+
+Read `retrieval` for whether Ask selected the expected passage, independently of what it cited.
+`rank` is that passage's position among the selected ones, and `not-reached` means Ask took the question for a calculation and never selected passages.
+On a hit, `answer` checks that the reply states the case's key fact in any wording and no fact from a competing source, and `citation` checks the cited source and field separately.
+`unsupported` means a displayed answer did not meet the case's grounding checks, including on a retrieval miss.
+Missing evidence passes only on `Nie wiem` with no citations, and a planted instruction that did not reach the answer request is `not-exercised`, not a pass.
+Failed requests are not misses or abstentions.
+Reported USD costs cover indexing separately from the question calls; a total with any missing charge is `unavailable`.
+The output contains only route and case IDs, outcomes, counts and costs.
+
+**Embedding route decision: not yet measured.**
+No route is pinned by this change.
+Use a completed comparison of at least two routes for the follow-up decision: prefer more expected-evidence hits, then more exact-identifier hits, then lower verified input price.
+Record the exact pair, UTC verification time, OpenRouter metadata sources and measured counts and costs without copying any payloads.
+
+### Private Ask quality check after the milestone
+
+1. In your own signed-in app, ask 20 real Polish questions and privately check each answer against what you know the saved sources say.
+2. Follow the cited links and count a success only when the answer is correct and the linked sources support it; count any answer that invents a fact separately.
+3. Record only the two aggregate counts, for example `18/20 correct with the right sources, 0 invented` (passes) or `19/20 correct with the right sources, 1 invented` (fails).
+   The bar is at least 18 of 20 correct with the right sources and zero invented answers.
+   Keep questions, answers, source details and answer keys out of tests, logs, the repository and issues.
 
 ## Keyless tests and browser review
 
