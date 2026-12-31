@@ -11,6 +11,9 @@ public sealed record AskCitation(Guid SourceId, EvidenceField Field, string Titl
 {
     public bool CurrentFields { get; init; }
     public string Url => CurrentFields ? $"/items/{SourceId:D}" : $"/notes/{SourceId:D}{(Field == EvidenceField.Page ? "#page-label" : "")}";
+
+    internal static AskCitation ForSource(Guid id, EvidenceField field, string? title, DateTimeOffset added) =>
+        new(id, field, string.IsNullOrWhiteSpace(title) ? "Bez tytułu" : title, added);
 }
 
 public sealed record AskResult(AskOutcome Outcome = AskOutcome.Empty, string Question = "", string? Answer = null)
@@ -19,6 +22,7 @@ public sealed record AskResult(AskOutcome Outcome = AskOutcome.Empty, string Que
 
     public IReadOnlyList<AskCitation> Citations { get; init; } = [];
     public CalculatedAnswer? Calculation { get; init; }
+    public string? SavePayload { get; init; }
 }
 
 public sealed class AskService(HouseholdDbContext database, AskUsageStore usage, OpenRouterAnswerReader reader,
@@ -152,8 +156,7 @@ public sealed class AskService(HouseholdDbContext database, AskUsageStore usage,
         foreach (var candidate in reading.Quotes.Select(quote => sent[quote.Reference]).Distinct())
         {
             var source = current[candidate.SourceId];
-            var title = source.Item?.Title;
-            citations.Add(new(source.Id, candidate.Field, string.IsNullOrWhiteSpace(title) ? "Bez tytułu" : title, source.Added)
+            citations.Add(AskCitation.ForSource(source.Id, candidate.Field, source.Item?.Title, source.Added) with
             {
                 CurrentFields = candidate.CurrentFields,
             });
