@@ -29,6 +29,7 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
     public DbSet<StoredMailboxConnection> MailboxConnections => Set<StoredMailboxConnection>();
     public DbSet<GmailProofCheck> GmailProofChecks => Set<GmailProofCheck>();
     public DbSet<AskUsageClaim> AskUsage => Set<AskUsageClaim>();
+    public DbSet<AskSearchChunk> AskSearchChunks => Set<AskSearchChunk>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -71,6 +72,10 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
         modelBuilder.Entity<ItemFacts>().HasQueryFilter(row => Sources.Any(source => source.Id == row.SourceId));
         modelBuilder.Entity<StoredTypeSuggestion>().HasQueryFilter(row => Sources.Any(source => source.Id == row.SourceId));
 
+        modelBuilder.HasPostgresExtension("vector");
+        modelBuilder.Entity<AskSearchChunk>().ToTable("ask_search_chunks").HasKey(chunk => new { chunk.SourceId, chunk.Field, chunk.Ordinal });
+        modelBuilder.Entity<AskSearchChunk>().HasOne<StoredSource>().WithMany().HasForeignKey(chunk => chunk.SourceId);
+        modelBuilder.Entity<AskSearchChunk>().HasQueryFilter(chunk => Sources.Any(source => source.Id == chunk.SourceId));
         modelBuilder.Entity<AskUsageClaim>().ToTable("ask_usage").HasIndex(claim => new { claim.Operation, claim.Day });
         modelBuilder.Entity<StoredMailboxConnection>().ToTable("mailbox_connections");
         modelBuilder.Entity<StoredMailboxConnection>().Property(connection => connection.Owner).HasMaxLength(255);

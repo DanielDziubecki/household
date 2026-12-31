@@ -47,7 +47,12 @@ public sealed class OpenRouterAnswerReader(IHttpClientFactory clients, IConfigur
         In quotes, copy word for word the parts of the passages that support the answer, each with the reference of its passage.
         Every number, time, date and amount in the answer must stand in a quote, written exactly as it is there.
         Do not add up, count, convert or work out anything: give no sum, count or date that the passages do not state.
-        If passages disagree, say so and quote both.
+        Passages with the same source label come from the same saved item.
+        Passages disagree only when both state the same fact with different values.
+        A different fact, amount or label is not a disagreement: answer from the passage that states the fact in question and ignore the other one.
+        If an original passage disagrees with a current passage from the same source, use the current value for present-day questions.
+        Otherwise, if passages disagree, give both values and quote both.
+        Never mention passages, sources, or original, current or saved data in the answer. Do not explain where a fact comes from: just answer the question.
         If the passages do not answer the question, return null as the answer and an empty list of quotes.
         """;
 
@@ -89,7 +94,7 @@ public sealed class OpenRouterAnswerReader(IHttpClientFactory clients, IConfigur
         """;
 
     internal sealed record Route(AuthenticationHeaderValue Authorization, string Model, string Provider);
-    internal sealed record Passage(string Reference, string Text);
+    internal sealed record Passage(string Reference, string Text, string Source, string Kind);
     internal sealed record Quote(string Reference, string Text);
     internal sealed record Reading(bool Failed, decimal? Cost, string? Answer = null)
     {

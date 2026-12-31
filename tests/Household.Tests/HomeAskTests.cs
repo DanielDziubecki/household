@@ -223,6 +223,32 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
         }
     }
 
+    [Fact]
+    public async Task TheModelIsToldWhatCountsAsADisagreementAndNotToMentionItsPassages()
+    {
+        var google = new AuthTests.FakeGoogle();
+        var router = new AskTransport();
+        await using var app = Host(postgres.NewDatabase(), google, router);
+        using var owner = new AuthTests.Browser(app);
+        await SignInAsync(google, owner);
+        await OwnerPrivacyTests.SaveAsync(owner, Fact);
+
+        await AskAsync(owner, Question);
+
+        // Only a real model can show the effect; this guards the rules it is given.
+        var system = Assert.Single(router.ContentRequests).GetProperty("messages")[0].GetProperty("content").GetString() ?? "";
+        foreach (var rule in new[]
+        {
+            "disagree only when both state the same fact with different values",
+            "A different fact, amount or label is not a disagreement",
+            "use the current value",
+            "Never mention passages, sources, or original, current or saved data in the answer",
+        })
+        {
+            Assert.Contains(rule, system, StringComparison.Ordinal);
+        }
+    }
+
     [Theory]
     [InlineData("configuration", "Odpowiadanie nie jest skonfigurowane")]
     [InlineData("rejected", "Nie udało się uzyskać odpowiedzi")]

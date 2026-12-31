@@ -21,6 +21,7 @@ namespace Household.Web.Data.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "vector");
 
             modelBuilder.Entity("Household.Web.Data.ApprovedType", b =>
                 {
@@ -41,6 +42,17 @@ namespace Household.Web.Data.Migrations
                     b.HasKey("NameKey");
 
                     b.ToTable("approved_types", (string)null);
+                });
+
+            modelBuilder.Entity("Household.Web.Data.AskSearchChunk", b =>
+                {
+                    b.Property<Guid>("SourceId").HasColumnType("uuid");
+                    b.Property<int>("Field").HasColumnType("integer");
+                    b.Property<int>("Ordinal").HasColumnType("integer");
+                    b.Property<byte[]>("Freshness").IsRequired().HasColumnType("bytea");
+                    b.Property<string>("Model").IsRequired().HasColumnType("text");
+                    b.HasKey("SourceId", "Field", "Ordinal");
+                    b.ToTable("ask_search_chunks", (string)null);
                 });
 
             modelBuilder.Entity("Household.Web.Data.AskUsageClaim", b =>
@@ -356,6 +368,15 @@ namespace Household.Web.Data.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("data_protection_keys", (string)null);
+                });
+
+            modelBuilder.Entity("Household.Web.Data.AskSearchChunk", b =>
+                {
+                    b.HasOne("Household.Web.Data.StoredSource", null)
+                        .WithMany()
+                        .HasForeignKey("SourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Household.Web.Data.CalendarEvent", b =>

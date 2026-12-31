@@ -417,7 +417,6 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
 
         await migrator.MigrateAsync("20261230094500_AddLinkNotePageSnapshot", Ct);
 
-        Assert.False(context.Database.HasPendingModelChanges());
         Assert.Equal(["sources.LinkAddress text YES", "sources.PageFailure text YES", "sources.PageOutcome text YES", "sources.PageText text YES"],
             (await ColumnsAsync(connection)).Except(columns).Order(StringComparer.Ordinal));
         Assert.Equal(content, await ContentAsync(connection));
@@ -482,6 +481,66 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
 
         Assert.Equal(columns, await ColumnsAsync(connection));
         Assert.Equal(source, Assert.IsType<string>(await read.ExecuteScalarAsync(Ct)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PgvectorUpgradeAndRerunPreserveOriginalTextAndRollbackKeepsTheExtension(bool preinstalled)
+    {
+        const string previous = "20261230174907_AddAskUsage";
+        var database = postgres.NewDatabase();
+        await using var context = new HouseholdDbContext(new DbContextOptionsBuilder<HouseholdDbContext>().UseNpgsql(database).Options);
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync(previous, Ct);
+        await using var connection = new NpgsqlConnection(database);
+        await connection.OpenAsync(Ct);
+        if (preinstalled)
+        {
+            await using var install = new NpgsqlCommand("CREATE EXTENSION vector", connection);
+            await install.ExecuteNonQueryAsync(Ct);
+        }
+        var id = Guid.NewGuid();
+        await using var seed = new NpgsqlCommand("""
+            INSERT INTO sources ("Id", "Note", "IntakeAt", "Status", "LinkAddress", "PageOutcome", "PageText")
+            VALUES (@id, 'Notatka: żółta łódź', now(), 'Succeeded', 'https://workshop.example/test', 'Read', E'Rozkład\nPoniedziałek');
+            """, connection);
+        seed.Parameters.AddWithValue("id", id);
+        await seed.ExecuteNonQueryAsync(Ct);
+        await using var read = new NpgsqlCommand("""SELECT "Note", "PageText" FROM sources WHERE "Id" = @id""", connection);
+        read.Parameters.AddWithValue("id", id);
+        async Task AssertOriginalAsync()
+        {
+            await using var rows = await read.ExecuteReaderAsync(Ct);
+            Assert.True(await rows.ReadAsync(Ct));
+            Assert.Equal("Notatka: żółta łódź", rows.GetString(0));
+            Assert.Equal("Rozkład\nPoniedziałek", rows.GetString(1));
+        }
+        await using var extension = new NpgsqlCommand("SELECT EXISTS (SELECT FROM pg_extension WHERE extname = 'vector')", connection);
+        await AssertOriginalAsync();
+        var before = await MigrationHistoryAsync(database);
+
+        Assert.Equal(0, (await RunAppAsync(database, migrate: true)).ExitCode);
+
+        Assert.Contains("ask_search_chunks", await TablesAsync(database));
+        Assert.Equal(true, await extension.ExecuteScalarAsync(Ct));
+        Assert.False(context.Database.HasPendingModelChanges());
+        var upgraded = await MigrationHistoryAsync(database);
+        Assert.EndsWith("_AddPgvectorSearchChunks", Assert.Single(upgraded.Except(before)), StringComparison.Ordinal);
+        await AssertOriginalAsync();
+        Assert.Equal(0, (await RunAppAsync(database, migrate: true)).ExitCode);
+        Assert.Equal(upgraded, await MigrationHistoryAsync(database));
+        await AssertOriginalAsync();
+
+        await migrator.MigrateAsync(previous, Ct);
+
+        Assert.DoesNotContain("ask_search_chunks", await TablesAsync(database));
+        Assert.Equal(before, await MigrationHistoryAsync(database));
+        if (preinstalled)
+        {
+            Assert.Equal(true, await extension.ExecuteScalarAsync(Ct));
+        }
+        await AssertOriginalAsync();
     }
 
     private static async Task<string?> OwnershipAsync(NpgsqlConnection connection)
