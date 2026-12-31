@@ -4,8 +4,11 @@ using System.Text.RegularExpressions;
 
 namespace Household.Web.Ask;
 
-/// <summary>The words of a question or a title filter, compared with a text by their beginnings, so Polish endings, case and accents don't matter.</summary>
-internal sealed partial class AskWords
+/// <summary>
+/// The words of a question or a title filter, without those that say nothing about the subject.
+/// PostgreSQL text search takes them exact and as optional Polish word beginnings; a title is compared here by the beginnings.
+/// </summary>
+internal sealed partial class AskWords(string question)
 {
     // Words that say nothing about the subject and stand in almost every note. Written the way Fold writes them.
     private static readonly HashSet<string> Common = new(StringComparer.Ordinal)
@@ -17,29 +20,29 @@ internal sealed partial class AskWords
         "na", "do", "od", "po", "za", "ze", "we", "dla", "bez", "pod", "nad", "przy", "przez", "przed", "oraz", "albo", "lub", "ale", "juz", "tu", "tam",
     };
 
-    private readonly string[] _beginnings;
+    public string[] Exact { get; } = [.. Word().Matches(Fold(question)).Select(match => match.Value)
+        .Where(word => (word.Length > 1 || char.IsDigit(word[0])) && !Common.Contains(word)).Distinct()];
 
-    public AskWords(string question) => _beginnings = [.. Split(question).Where(word => word.Length > 1 && !Common.Contains(word)).Select(Beginning).Distinct()];
+    public string[] Prefixes => [.. Exact.Select(word => word.Length > 2 && word.All(char.IsLetter)
+        ? word[..Math.Clamp(word.Length - 2, 3, 5)] : "")];
 
-    public bool IsEmpty => _beginnings.Length == 0;
+    private readonly string[] _beginnings = [.. Split(question).Where(word => word.Length > 1 && !Common.Contains(word)).Select(Beginning).Distinct()];
 
-    public (int Words, int Letters) Score(string text)
+    /// <summary>Whether a title has every word, whatever its Polish ending, case and accents; no words at all match nothing.</summary>
+    public bool AllIn(string title)
     {
-        var words = Split(text);
+        var words = Split(title);
         // A two-letter word ("OC") is only itself, never the beginning of another one.
-        var found = _beginnings.Where(beginning => beginning.Length < 3 ? words.Contains(beginning)
-            : words.Any(word => word.StartsWith(beginning, StringComparison.Ordinal))).ToArray();
-        return (found.Length, found.Sum(beginning => beginning.Length));
+        return _beginnings.Length > 0 && _beginnings.All(beginning => beginning.Length < 3 ? words.Contains(beginning)
+            : words.Any(word => word.StartsWith(beginning, StringComparison.Ordinal)));
     }
-
-    /// <summary>Whether the text has every word; no words at all match nothing.</summary>
-    public bool AllIn(string text) => !IsEmpty && Score(text).Words == _beginnings.Length;
 
     private static string Beginning(string word) => word[..Math.Min(word.Length, Math.Clamp(word.Length - 2, 3, 5))];
 
-    private static HashSet<string> Split(string text) => [.. Word().Matches(Fold(text)).Select(match => match.Value)];
+    // Unlike an exact search word, a title's number is split at its punctuation: "2026" finds "12/2026".
+    private static HashSet<string> Split(string text) => [.. PlainWord().Matches(Fold(text)).Select(match => match.Value)];
 
-    private static string Fold(string text)
+    public static string Fold(string text)
     {
         var folded = new StringBuilder(text.Length);
         foreach (var character in text.Normalize(NormalizationForm.FormD))
@@ -50,9 +53,39 @@ internal sealed partial class AskWords
                 folded.Append(char.ToLowerInvariant(character) is var lower && lower == 'ł' ? 'l' : lower);
             }
         }
-        return folded.ToString();
+        var ungrouped = GroupedDecimal().Replace(folded.ToString(), match =>
+            match.Value.Replace(" ", "", StringComparison.Ordinal).Replace("\u00a0", "", StringComparison.Ordinal).Replace("\u202f", "", StringComparison.Ordinal));
+        return DecimalComma().Replace(ungrouped, ".");
     }
 
+    /// <summary>Folded text without the punctuation PostgreSQL would read as part of a path, an address or a negative number.</summary>
+    public static string Searchable(string text) => Punctuation().Replace(Fold(text), " ");
+
+    /// <summary>Searchable text of a passage, plus the parts of its dotted numbers, so "12.05" finds "12.05.2026" and "129" finds "129,75".</summary>
+    public static string Document(string text)
+    {
+        var searchable = Searchable(text);
+        var parts = DottedNumber().Matches(searchable).Select(match => match.Value.Split('.'))
+            .SelectMany(number => number.Concat(number.Zip(number.Skip(1), (left, right) => $"{left}.{right}")));
+        return string.Join(' ', parts.Prepend(searchable));
+    }
+
+    [GeneratedRegex(@"\p{Nd}+(?:\.\p{Nd}+)+")]
+    private static partial Regex DottedNumber();
+
+    // A dot between digits stays: it belongs to an amount or a date.
+    [GeneratedRegex(@"[^\p{L}\p{Nd}.]|(?<!\p{Nd})\.|\.(?!\p{Nd})")]
+    private static partial Regex Punctuation();
+
     [GeneratedRegex(@"[\p{L}\p{Nd}]+")]
+    private static partial Regex PlainWord();
+
+    [GeneratedRegex(@"[\p{L}\p{Nd}]+(?:[-./]\p{Nd}[\p{L}\p{Nd}]*)*")]
     private static partial Regex Word();
+
+    [GeneratedRegex(@"(?<![\p{L}\p{Nd}])\p{Nd}{1,3}(?:[ \u00a0\u202f]\p{Nd}{3})+(?=[,.]\p{Nd})")]
+    private static partial Regex GroupedDecimal();
+
+    [GeneratedRegex(@"(?<=\p{Nd}),(?=\p{Nd})")]
+    private static partial Regex DecimalComma();
 }
