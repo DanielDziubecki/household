@@ -427,6 +427,24 @@
   .unread .button + .button { margin-top: var(--space-l); margin-left: var(--space-s); }
 }
 
+/* File text for Ask is separate from the saved facts and their reading status. */
+.ask-unread {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-m);
+  margin-top: var(--space-l);
+  padding: var(--space-m);
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 0 0 1px var(--color-ink-soft);
+}
+.ask-unread h2 { font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); line-height: var(--line-height-text); text-wrap: pretty; }
+.ask-unread p { font-size: var(--font-size-small); text-wrap: pretty; }
+.ask-unread p + p { margin-top: var(--space-xs); color: var(--color-ink-soft); }
+.ask-unread .icon { width: var(--space-l); height: var(--space-l); }
+@media (min-width: 60rem) {
+  .ask-unread { padding: var(--space-m) var(--space-l); }
+}
+
 /* Who sees the item. */
 /* One panel in the lead card: picture, sentence, one button. Feedback always sits below the button. */
 .sharing {

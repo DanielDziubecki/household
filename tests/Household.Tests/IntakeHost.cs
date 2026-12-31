@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -20,7 +21,7 @@ namespace Household.Tests;
 /// <paramref name="realSignIn"/> leaves the app's own sign-in in place.
 /// </summary>
 internal sealed class IntakeHost(string connectionString, Action<IServiceCollection>? replaceServices = null, IReadOnlyDictionary<string, string?>? settings = null,
-    bool realSignIn = false) : WebApplicationFactory<Program>
+    bool realSignIn = false, bool fileIndexing = false) : WebApplicationFactory<Program>
 {
     public const string AllowedEmail = "ola@example.test";
     internal const string InventedSubject = "invented-subject";
@@ -56,6 +57,12 @@ internal sealed class IntakeHost(string connectionString, Action<IServiceCollect
         if (!realSignIn)
         {
             builder.ConfigureTestServices(UseInventedIdentity);
+        }
+        if (!fileIndexing)
+        {
+            // Intake-focused tests share the reading transport but are not testing background Ask traffic.
+            builder.ConfigureTestServices(services => services.Remove(services.Single(descriptor =>
+                descriptor.ServiceType == typeof(IHostedService) && descriptor.ImplementationType?.Name == "FileTextWorker")));
         }
         if (replaceServices is not null)
         {
