@@ -16,6 +16,8 @@
     var answered = Model.Outcome == AskOutcome.Answered;
     var announcement = Model.Outcome switch
     {
+        AskOutcome.Answered when Model.Calculation is { } calculation =>
+            $"{calculation.Scope}: {(calculation.Partial ? "Suma częściowa: " : "")}{string.Join("; ", calculation.Figures)}. {calculation.Start?.Prefix}{calculation.Start?.Label} {calculation.Note}".TrimEnd(),
         AskOutcome.Answered => $"Jest odpowiedź: {Model.Answer}",
         AskOutcome.Unknown => "Nie wiem",
         AskOutcome.Limit => limit,
@@ -24,7 +26,7 @@
 }
 <section class="card ask" id="ask" aria-labelledby="ask-label">
   <h2 class="card-title" id="ask-label">Zapytaj</h2>
-  <p class="ask-hint" id="ask-hint">Odpowiedzi z notatek i zapisanych stron, które widzisz.</p>
+  <p class="ask-hint" id="ask-hint">Odpowiedzi z notatek, zapisanych stron, wydarzeń i rachunków, które widzisz.</p>
   <p class="vh" role="status" id="ask-status">@announcement</p>
   <div class="ask-body">
     <form method="post" asp-page="/Index" asp-page-handler="Ask" data-ask>
@@ -47,13 +49,20 @@
     {
         <div class="ask-answer" data-ask-result>
           <h3 class="asked">@Model.Question</h3>
-          <p class="said">@Model.Answer</p>
-          @foreach (var source in Model.Citations)
+          @if (Model.Calculation is { } receipt)
           {
-            <a class="ask-source" href="@source.Url">
-              <span><span class="vh">Źródło: </span><strong>@source.Title</strong> <span class="meta">@(source.Field == EvidenceField.Page ? "Zapisana strona" : "Notatka"), dodano @HomeCalendar.IntakeLabel(source.Added)</span></span>
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg>
-            </a>
+            <partial name="_CalculatedAnswer" model="receipt" />
+          }
+          else
+          {
+            <p class="said">@Model.Answer</p>
+            @foreach (var source in Model.Citations)
+            {
+              <a class="ask-source" href="@source.Url">
+                <span><span class="vh">Źródło: </span><strong>@source.Title</strong> <span class="meta">@(source.Field == EvidenceField.Page ? "Zapisana strona" : "Notatka"), dodano @HomeCalendar.IntakeLabel(source.Added)</span></span>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg>
+              </a>
+            }
           }
         </div>
     }

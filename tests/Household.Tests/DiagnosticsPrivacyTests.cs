@@ -172,9 +172,12 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
         await using var router = new LoopbackGoogle((_, body) =>
         {
             payloads.Enqueue(body);
-            return payloads.Count == 1
-                ? (200, """{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{\"answer\":\"Szeptomierz o 16:41.\",\"quotes\":[{\"reference\":\"1\",\"text\":\"Przegląd Szeptomierz jest o 16:41.\"}]}"}}],"usage":{"cost":0.01}}""")
-                : (403, $$$"""{"error":{"message":"{{{upstream}}}"}}""");
+            return payloads.Count switch
+            {
+                1 => (200, """{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{\"operation\":\"not_a_calculation\"}"}}],"usage":{"cost":0.002}}"""),
+                2 => (200, """{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{\"answer\":\"Szeptomierz o 16:41.\",\"quotes\":[{\"reference\":\"1\",\"text\":\"Przegląd Szeptomierz jest o 16:41.\"}]}"}}],"usage":{"cost":0.01}}"""),
+                _ => (403, $$$"""{"error":{"message":"{{{upstream}}}"}}"""),
+            };
         });
         var google = new AuthTests.FakeGoogle();
         var logs = new CaptureLogs();
@@ -198,16 +201,15 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
         Assert.Contains("Szeptomierz o 16:41.", shown, StringComparison.Ordinal);
         Assert.Contains("Nie udało się uzyskać odpowiedzi", failure, StringComparison.Ordinal);
         Assert.DoesNotContain(upstream, failure, StringComparison.Ordinal);
-        Assert.Equal(2, payloads.Count);
-        Assert.All(payloads, payload =>
-        {
-            var data = AskTransport.Data(System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(payload));
-            Assert.Equal(question, data.GetProperty("question").GetString());
-            Assert.NotNull(AskTransport.Reference(data, answer));
-            Assert.NotNull(AskTransport.Reference(data, source));
-        });
+        var requests = payloads.Select(payload => AskTransport.Data(System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(payload))).ToArray();
+        Assert.Equal(3, requests.Length);
+        Assert.All(requests, data => Assert.Equal(question, data.GetProperty("question").GetString()));
+        Assert.False(requests[0].TryGetProperty("passages", out _));
+        Assert.False(requests[2].TryGetProperty("passages", out _));
+        Assert.NotNull(AskTransport.Reference(requests[1], answer));
+        Assert.NotNull(AskTransport.Reference(requests[1], source));
         await traces.WaitForServerSpansAsync(owner.RequestsSent, SpanTimeLimit);
-        await traces.WaitForClientSpansAsync(2, SpanTimeLimit);
+        await traces.WaitForClientSpansAsync(3, SpanTimeLimit);
         Assert.Contains(traces.Spans, span => span.Contains("http.response.status_code=403", StringComparison.Ordinal));
         var diagnostics = string.Join('\n', logs.Messages.Concat(traces.Spans));
         foreach (var marker in new[] { question, answer, source, "Szeptomierz", upstream, settings["OpenRouter:ApiKey"] ?? "", "exception.message", "exception.stacktrace" })

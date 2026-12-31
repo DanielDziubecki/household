@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Braki i puste wyniki – arkusz</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="answer.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Braki i puste wyniki</h1>
+      <p class="today">Arkusz do porównania, nie ekran aplikacji. Tylko część karty pod polem pytania.</p>
+    </div>
+  </header>
+  <main class="sheet">
+    <section class="card" aria-labelledby="g1">
+      <h2 class="label state-name" id="g1">Brakuje części kwot</h2>
+      <div class="ask-answer">
+        <h3 class="asked">ile mam do zapłaty w tym tygodniu?</h3>
+        <p class="ask-scope">Niezapłacone rachunki z terminem 4–10 stycznia 2027</p>
+        <span class="ask-partial">Suma częściowa</span>
+        <div class="ask-figures"><p class="ask-figure">1&nbsp;336,00&nbsp;zł</p></div>
+        <p class="ask-note">Nie doliczono rachunków bez kwoty lub waluty: 1.</p>
+        <ul class="ask-rows" aria-label="Z czego to wynika">
+          <li><a class="ask-row" href="#g1"><span><strong>Wywóz śmieci, pierwszy kwartał</strong> <span class="meta">5 stycznia <span class="late">po terminie</span></span></span> <span class="much">96,00&nbsp;zł</span></a></li>
+          <li><a class="ask-row" href="#g1"><span><strong>Obóz narciarski Kuby, druga rata</strong> <span class="meta">9 stycznia <span class="now">dzisiaj</span></span></span> <span class="much">1&nbsp;240,00&nbsp;zł</span></a></li>
+          <li><a class="ask-row" href="#g1"><span><strong>Składka na komitet rodzicielski</strong> <span class="meta">10 stycznia, niedziela</span></span> <span class="much unknown">Nie ustalono</span></a></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="g2">
+      <h2 class="label state-name" id="g2">Nie ma żadnej kwoty</h2>
+      <div class="ask-answer">
+        <h3 class="asked">ile zapłacimy za warsztaty?</h3>
+        <p class="ask-scope">Niezapłacone rachunki z „warsztaty” w tytule</p>
+        <div class="ask-figures"><p class="ask-figure words">Nie da się policzyć sumy</p></div>
+        <p class="ask-note">Nie doliczono rachunków bez kwoty lub waluty: 2.</p>
+        <ul class="ask-rows" aria-label="Rachunki bez kwoty lub waluty">
+          <li><a class="ask-row" href="#g2"><span><strong>Warsztaty ceramiczne Oli</strong> <span class="meta">22 stycznia, piątek</span></span> <span class="much unknown">Nie ustalono</span></a></li>
+          <li><a class="ask-row" href="#g2"><span><strong>Warsztaty robotyki, wpisowe</strong> <span class="meta">bez terminu</span></span> <span class="much unknown">Nie ustalono</span></a></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="g3">
+      <h2 class="label state-name" id="g3">Zero wydarzeń</h2>
+      <div class="ask-answer">
+        <h3 class="asked">ile mamy wydarzeń w pierwszym tygodniu marca?</h3>
+        <p class="ask-scope">Wydarzenia w dniach 1–7 marca 2027</p>
+        <div class="ask-figures"><p class="ask-figure">0 wydarzeń</p></div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="g4">
+      <h2 class="label state-name" id="g4">Brak pasujących rachunków</h2>
+      <div class="ask-answer">
+        <h3 class="asked">czy mam coś po terminie</h3>
+        <p class="ask-scope">Niezapłacone rachunki z terminem przed 9 stycznia 2027</p>
+        <div class="ask-figures"><p class="ask-figure words">Nie ma takich rachunków</p></div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="g5">
+      <h2 class="label state-name" id="g5">Brak daty</h2>
+      <div class="ask-answer">
+        <h3 class="asked">kiedy jest wywiadówka?</h3>
+        <p class="ask-scope">Wydarzenia z „wywiadówka” w tytule</p>
+        <div class="ask-figures"><p class="ask-figure words">Nie ma zapisanej daty</p></div>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>

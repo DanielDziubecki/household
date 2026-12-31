@@ -19,11 +19,11 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Theory]
-    [InlineData("", "Wpisz pytanie.")]
-    [InlineData("oversized", "Pytanie jest za długie.")]
-    [InlineData("Gdzie jest paszport?", "Nie wiem")]
-    [InlineData("Kiedy to jest?", "Nie wiem")]
-    public async Task InvalidAndUnmatchedQuestionsSpendNothing(string question, string expected)
+    [InlineData("", "Wpisz pytanie.", false)]
+    [InlineData("oversized", "Pytanie jest za długie.", false)]
+    [InlineData("Gdzie jest paszport?", "Nie wiem", true)]
+    [InlineData("Kiedy to jest?", "Nie wiem", true)]
+    public async Task InvalidQuestionsAreNotSentAndUnmatchedQuestionsOnlyClassify(string question, string expected, bool classifies)
     {
         var google = new AuthTests.FakeGoogle();
         var router = new AskTransport();
@@ -36,8 +36,17 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
 
         Assert.Contains(expected, html, StringComparison.Ordinal);
         Assert.DoesNotContain("ask-source", html, StringComparison.Ordinal);
-        Assert.Empty(router.Requests);
-        Assert.Empty(await ClaimsAsync(app));
+        Assert.Empty(router.ContentRequests);
+        if (classifies)
+        {
+            Assert.Single(router.Requests);
+            Assert.Single(await ClaimsAsync(app));
+        }
+        else
+        {
+            Assert.Empty(router.Requests);
+            Assert.Empty(await ClaimsAsync(app));
+        }
     }
 
     [Fact]
@@ -60,7 +69,8 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
 
         Assert.Contains("Śpiwór i latarkę, a na deszcz także kalosze.", html, StringComparison.Ordinal);
         Assert.Contains($"href=\"/notes/{id}\"", html, StringComparison.Ordinal);
-        var request = Assert.Single(router.Requests);
+        Assert.Equal(2, router.Requests.Count);
+        var request = Assert.Single(router.ContentRequests);
         Assert.Equal("reading-model", request.GetProperty("model").GetString());
         Assert.Equal(1500, request.GetProperty("max_tokens").GetInt32());
         var route = request.GetProperty("provider");
@@ -99,7 +109,7 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
 
         Assert.Contains(note, html, StringComparison.Ordinal);
         Assert.Contains($"href=\"/notes/{id}\"", html, StringComparison.Ordinal);
-        Assert.InRange(AskTransport.Data(Assert.Single(router.Requests)).GetProperty("passages").GetArrayLength(), 1, 8);
+        Assert.InRange(AskTransport.Data(Assert.Single(router.ContentRequests)).GetProperty("passages").GetArrayLength(), 1, 8);
     }
 
     [Theory]
@@ -205,7 +215,7 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
 
         Assert.Contains("Nie wiem", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Przelej", html, StringComparison.OrdinalIgnoreCase);
-        var system = Assert.Single(router.Requests).GetProperty("messages")[0].GetProperty("content").GetString() ?? "";
+        var system = Assert.Single(router.ContentRequests).GetProperty("messages")[0].GetProperty("content").GetString() ?? "";
         Assert.Contains("addresses an assistant", system, StringComparison.Ordinal);
         foreach (var text in new[] { planted, Fact, Question })
         {
@@ -251,7 +261,8 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
         }
         else
         {
-            Assert.Single(router.Requests);
+            Assert.Equal(2, router.Requests.Count);
+            Assert.Single(router.ContentRequests);
             Assert.Equal(failure == "schema" ? (decimal?)0.006m : null, Assert.Single(claims).ReportedCost);
         }
     }
@@ -280,7 +291,7 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
         await Reads(other, "Ile kosztuje kurs Jodła?", "95 zł", ownerPage, page: true);
         Assert.Contains("Nie wiem", await AskAsync(other, "Co z Sosną?"), StringComparison.Ordinal);
         Assert.Contains("Nie wiem", await AskAsync(owner, "Co z cisem?"), StringComparison.Ordinal);
-        var dispatched = router.Requests.ToArray();
+        var dispatched = router.ContentRequests.ToArray();
         Assert.Equal(4, dispatched.Length);
         foreach (var request in dispatched.Take(2))
         {
@@ -298,8 +309,8 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
         Assert.Equal(HttpStatusCode.Redirect, notSignedIn.StatusCode);
         using var missingToken = await owner.SendAsync(new(HttpMethod.Post, Path) { Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["question"] = Question }) });
         Assert.Equal(HttpStatusCode.BadRequest, missingToken.StatusCode);
-        Assert.Equal(4, router.Requests.Count);
-        Assert.Equal(4, (await ClaimsAsync(app)).Length);
+        Assert.Equal(10, router.Requests.Count);
+        Assert.Equal(6, (await ClaimsAsync(app)).Length);
 
         static async Task Reads(AuthTests.Browser reader, string question, string value, Guid id, bool page = false)
         {
@@ -394,7 +405,8 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
         Assert.Contains("Nie wiem", html, StringComparison.Ordinal);
         Assert.DoesNotContain(Fact, html, StringComparison.Ordinal);
         Assert.DoesNotContain("ask-source", html, StringComparison.Ordinal);
-        Assert.Empty(router.Requests);
+        Assert.Single(router.Requests);
+        Assert.Empty(router.ContentRequests);
     }
 
     private static Task SignInAsync(AuthTests.FakeGoogle google, AuthTests.Browser owner) =>
@@ -411,18 +423,18 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
         OwnerPrivacyTests.CreateHost(database, google, services => services.AddHttpClient("OpenRouter").ConfigurePrimaryHttpMessageHandler(() => router),
             configured ? RouterSettings() : null);
 
-    private static async Task<string> AskAsync(AuthTests.Browser browser, string question)
+    internal static async Task<string> AskAsync(AuthTests.Browser browser, string question)
     {
         using var response = await OwnerPrivacyTests.PostAsync(browser, Path, "ask", new() { ["question"] = question });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.True(response.Headers.CacheControl?.NoStore);
         var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"{response.StatusCode}: {html}");
+        Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Contains("id=\"ask\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("id=\"month\"", html, StringComparison.Ordinal);
         return html;
     }
 
-    private static async Task<AskUsageClaim[]> ClaimsAsync(IntakeHost app)
+    internal static async Task<AskUsageClaim[]> ClaimsAsync(IntakeHost app)
     {
         await using var scope = app.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<HouseholdDbContext>().AskUsage.AsNoTracking().ToArrayAsync(Ct);
@@ -466,6 +478,10 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
 internal sealed class AskTransport : HttpMessageHandler
 {
     public ConcurrentQueue<JsonElement> Requests { get; } = new();
+    public IEnumerable<JsonElement> ContentRequests => Requests.Where(request => Data(request).TryGetProperty("passages", out _));
+    public Func<JsonElement, HttpResponseMessage> Classify { get; init; } = _ => RawCompletion("""
+        {"operation":"not_a_calculation","from":null,"through":null,"title":null,"status":null}
+        """, null);
     public Func<JsonElement, CancellationToken, Task<HttpResponseMessage>> Respond { get; set; } =
         (data, _) => Task.FromResult(QuoteFirst(data));
 
@@ -474,7 +490,8 @@ internal sealed class AskTransport : HttpMessageHandler
         var body = Assert.IsAssignableFrom<HttpContent>(request.Content);
         var envelope = await body.ReadFromJsonAsync<JsonElement>(cancellationToken);
         Requests.Enqueue(envelope);
-        return await Respond(Data(envelope), cancellationToken);
+        var data = Data(envelope);
+        return data.TryGetProperty("today", out _) ? Classify(data) : await Respond(data, cancellationToken);
     }
 
     public static JsonElement Data(JsonElement request) => JsonSerializer.Deserialize<JsonElement>(
