@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages.Infrastructure;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.StaticAssets;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -355,7 +356,112 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         }
         Assert.Equal(2, router.ContentRequests.Count());
         covered.Add("POST /Index Ask");
+        var invalidSave = await AskSavedAnswerTests.SaveAsync(second, null);
+        Assert.Contains("Nie zapisano notatki", WebUtility.HtmlDecode(invalidSave), StringComparison.Ordinal);
+        covered.Add("POST /Index SaveAnswer");
         await AssertInventoryAsync(app, covered);
+    }
+
+    [Fact]
+    public async Task ASharedOriginalDoesNotLetAnotherAccountSaveOrOpenThePrivateAnswer()
+    {
+        var database = TestDatabase();
+        var google = new AuthTests.FakeGoogle();
+        await using var app = AskSavedAnswerTests.Host(database, google, new AskTransport());
+        using var owner = new AuthTests.Browser(app);
+        using var second = new AuthTests.Browser(app);
+        await AskSavedAnswerTests.SignInOwnerAsync(google, owner);
+        await SignInAsync(google, second, SecondSubject, SecondEmail);
+        var original = await HomeAskTests.SeedAsync(database, OwnerSubject, true, HomeAskTests.Fact);
+        Assert.Equal(HomeAskTests.Fact, await second.ReadAsync($"/sources/{original}"));
+        var payload = AskSavedAnswerTests.Payload(await AskSavedAnswerTests.AskAsync(owner));
+
+        var refused = await AskSavedAnswerTests.SaveAsync(second, payload);
+        Assert.Contains("Tej odpowiedzi nie można zapisać", WebUtility.HtmlDecode(refused), StringComparison.Ordinal);
+        Assert.Contains("Wszystkie zapisane: 1", await second.ReadAsync("/items"), StringComparison.Ordinal);
+        var saved = AskSavedAnswerTests.SavedId(await AskSavedAnswerTests.SaveAsync(owner, payload));
+        var item = await owner.ReadAsync($"/items/{saved}");
+        Assert.Contains("Widzisz to tylko Ty", item, StringComparison.Ordinal);
+        Assert.DoesNotContain("handler=Share", item, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/items/{saved}/delete\"", item, StringComparison.Ordinal);
+        using var share = await PostAsync(owner, $"/items/{saved}?handler=Share", "sharing", new() { ["shared"] = "true" });
+        Assert.Equal(HttpStatusCode.NotFound, share.StatusCode);
+        Assert.Contains("Wszystkie zapisane: 1", await second.ReadAsync("/items"), StringComparison.Ordinal);
+        Assert.DoesNotContain($"/items/{saved}", await second.ReadAsync("/items"), StringComparison.Ordinal);
+        foreach (var route in new[] { "notes", "items", "sources" })
+        {
+            using var unavailable = await second.GetAsync($"/{route}/{saved}");
+            Assert.Equal(HttpStatusCode.NotFound, unavailable.StatusCode);
+        }
+        using var deleted = await PostAsync(owner, $"/items/{saved}/delete");
+        Assert.Equal(HttpStatusCode.Redirect, deleted.StatusCode);
+        using var missing = await owner.GetAsync($"/notes/{saved}");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal(HomeAskTests.Fact, await owner.ReadAsync($"/sources/{original}"));
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
+        Assert.Empty(await db.Set<SavedAnswerCitation>().ToArrayAsync(Ct));
+    }
+
+    [Fact]
+    public async Task ReopeningAnAnswerUsesCurrentCitationVisibilityWithoutChangingTheSnapshot()
+    {
+        const string answer = "Przegląd komina trzeba potwierdzić w warsztacie.";
+        const string ownFact = "Na przegląd komina przynieś protokół.";
+        const string sharedFact = "Na przegląd komina zapisz się w warsztacie.";
+        var database = TestDatabase();
+        var google = new AuthTests.FakeGoogle();
+        var router = new AskTransport
+        {
+            Respond = (data, _) => Task.FromResult(AskTransport.Completion(answer, null,
+                (AskTransport.Reference(data, ownFact), ownFact), (AskTransport.Reference(data, sharedFact), sharedFact))),
+        };
+        await using var app = AskSavedAnswerTests.Host(database, google, router,
+            services => services.AddSingleton<IEventExtractor, AskSavedAnswerTests.TitledNoteReading>());
+        using var owner = new AuthTests.Browser(app);
+        using var second = new AuthTests.Browser(app);
+        await AskSavedAnswerTests.SignInOwnerAsync(google, owner);
+        await SignInAsync(google, second, SecondSubject, SecondEmail);
+        var ownOriginal = await SaveAsync(owner, ownFact);
+        var sharedOriginal = await SaveAsync(second, sharedFact);
+        await CorrectTitleAsync(second, sharedOriginal, "Dane wspólnego warsztatu");
+        using var shared = await PostAsync(second, $"/items/{sharedOriginal}?handler=Share", fields: new() { ["shared"] = "true" });
+        Assert.Equal(HttpStatusCode.Redirect, shared.StatusCode);
+        var result = await AskSavedAnswerTests.AskAsync(owner);
+        var saved = AskSavedAnswerTests.SavedId(await AskSavedAnswerTests.SaveAsync(owner, AskSavedAnswerTests.Payload(result)));
+        var notePath = $"/notes/{saved}";
+
+        await CorrectTitleAsync(owner, ownOriginal, "Zmienione dane przeglądu");
+        var corrected = await owner.ReadAsync(notePath);
+        Assert.Contains(answer, corrected, StringComparison.Ordinal);
+        Assert.Contains("Zmienione dane przeglądu", corrected, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/notes/{ownOriginal}\"", corrected, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/notes/{sharedOriginal}\"", corrected, StringComparison.Ordinal);
+        Assert.Contains("Dane wspólnego warsztatu", corrected, StringComparison.Ordinal);
+
+        using var unshared = await PostAsync(second, $"/items/{sharedOriginal}?handler=Share", fields: new() { ["shared"] = "false" });
+        Assert.Equal(HttpStatusCode.Redirect, unshared.StatusCode);
+        var partlyVisible = await owner.ReadAsync(notePath);
+        Assert.Contains(answer, partlyVisible, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/notes/{ownOriginal}\"", partlyVisible, StringComparison.Ordinal);
+        Assert.Contains("Część źródeł nie jest już dostępna.", partlyVisible, StringComparison.Ordinal);
+        Assert.DoesNotContain(sharedOriginal.ToString(), partlyVisible, StringComparison.Ordinal);
+        Assert.DoesNotContain("Dane wspólnego warsztatu", partlyVisible, StringComparison.Ordinal);
+
+        using var deleted = await PostAsync(owner, $"/items/{ownOriginal}/delete");
+        Assert.Equal(HttpStatusCode.Redirect, deleted.StatusCode);
+        var noneVisible = await owner.ReadAsync(notePath);
+        Assert.Contains(answer, noneVisible, StringComparison.Ordinal);
+        Assert.Contains("Źródła tej odpowiedzi nie są już dostępne.", noneVisible, StringComparison.Ordinal);
+        Assert.DoesNotContain("class=\"ask-source\"", noneVisible, StringComparison.Ordinal);
+        Assert.DoesNotContain("Zmienione dane przeglądu", noneVisible, StringComparison.Ordinal);
+
+        static async Task CorrectTitleAsync(AuthTests.Browser browser, Guid id, string title)
+        {
+            var path = $"/items/{id}/edit";
+            using var edit = await browser.SendAsync(HomeClient.CorrectionRequest(path, await browser.ReadAsync(path), new() { ["title"] = title }));
+            Assert.Equal(HttpStatusCode.Redirect, edit.StatusCode);
+        }
     }
 
     [Fact]

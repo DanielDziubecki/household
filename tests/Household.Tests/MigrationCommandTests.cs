@@ -486,9 +486,11 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task PgvectorUpgradeAndRerunPreserveOriginalTextAndRollbackKeepsTheExtension(bool preinstalled)
+    public async Task PgvectorAndSavedAnswerUpgradeAndRerunPreserveOriginalTextAndRollbackKeepsTheExtension(bool preinstalled)
     {
         const string previous = "20261230174907_AddAskUsage";
+        const string vector = "20261231120000_AddPgvectorSearchChunks";
+        const string savedAnswers = "20261231130000_AddSavedAnswers";
         var database = postgres.NewDatabase();
         await using var context = new HouseholdDbContext(new DbContextOptionsBuilder<HouseholdDbContext>().UseNpgsql(database).Options);
         var migrator = context.GetService<IMigrator>();
@@ -522,14 +524,25 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
 
         Assert.Equal(0, (await RunAppAsync(database, migrate: true)).ExitCode);
 
-        Assert.Contains("ask_search_chunks", await TablesAsync(database));
+        var tables = await TablesAsync(database);
+        Assert.Contains("ask_search_chunks", tables);
+        Assert.Contains("saved_answer_citations", tables);
         Assert.Equal(true, await extension.ExecuteScalarAsync(Ct));
         Assert.False(context.Database.HasPendingModelChanges());
         var upgraded = await MigrationHistoryAsync(database);
-        Assert.EndsWith("_AddPgvectorSearchChunks", Assert.Single(upgraded.Except(before)), StringComparison.Ordinal);
+        Assert.Equal([.. before, vector, savedAnswers], upgraded);
         await AssertOriginalAsync();
         Assert.Equal(0, (await RunAppAsync(database, migrate: true)).ExitCode);
         Assert.Equal(upgraded, await MigrationHistoryAsync(database));
+        await AssertOriginalAsync();
+
+        await migrator.MigrateAsync(vector, Ct);
+
+        tables = await TablesAsync(database);
+        Assert.Contains("ask_search_chunks", tables);
+        Assert.DoesNotContain("saved_answer_citations", tables);
+        var withoutSavedAnswers = await MigrationHistoryAsync(database);
+        Assert.Equal([.. before, vector], withoutSavedAnswers);
         await AssertOriginalAsync();
 
         await migrator.MigrateAsync(previous, Ct);
