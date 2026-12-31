@@ -29,7 +29,9 @@ public sealed class AskSearchIndexer(HouseholdDbContext database, AskEmbeddingCl
     private const int EmbeddingBatch = 16;
 
     /// <summary>Advance a bounded scan of committed sources. Null starts a new sweep on the next pass.</summary>
-    public async Task<Guid?> RunPassAsync(Guid? after, CancellationToken cancellationToken)
+    public Task<Guid?> RunPassAsync(Guid? after, CancellationToken cancellationToken) => RunPassAsync(after, null, cancellationToken);
+
+    internal async Task<Guid?> RunPassAsync(Guid? after, Action<AskProviderCall>? observe, CancellationToken cancellationToken)
     {
         if (embeddings.ConfiguredRoute() is not { } route)
         {
@@ -56,6 +58,7 @@ public sealed class AskSearchIndexer(HouseholdDbContext database, AskEmbeddingCl
         {
             var work = pending.Take(EmbeddingBatch).ToArray();
             var response = await embeddings.ReadAsync(route, [.. work.Select(chunk => chunk.Candidate.Text)], AskEmbeddingUse.Indexing, cancellationToken);
+            observe?.Invoke(new(response.Vectors is null, response.Cost));
             if (response.Vectors is not { } vectors)
             {
                 pause.Refused();
