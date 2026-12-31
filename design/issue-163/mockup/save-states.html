@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stany zapisywania odpowiedzi – arkusz</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="save.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Stany zapisywania</h1>
+      <p class="today">Arkusz do porównania, nie ekran aplikacji.</p>
+    </div>
+  </header>
+  <main class="sheet">
+    <section class="card" aria-labelledby="s1">
+      <h2 class="label state-name" id="s1">Zapisywanie trwa</h2>
+      <div class="ask-answer">
+        <h3 class="asked">Do której jest przychodnia?</h3>
+        <p class="said">Przychodnia na Lipowej jest czynna do 18:00.</p>
+        <a class="ask-source" href="#s1">
+          <span><span class="vh">Źródło: </span><strong>Przychodnia na Lipowej, godziny i rejestracja</strong> <span class="meta">Notatka, dodano 18 grudnia, 20:14</span></span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg>
+        </a>
+        <div class="ask-keep">
+          <form>
+            <button class="undo ask-save" type="submit" data-busy="Zapisuję…" aria-busy="true" aria-disabled="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z"/></svg><span>Zapisz jako notatkę</span></button>
+            <p class="ask-keep-hint">Zobaczysz ją tylko Ty.</p>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="s2">
+      <h2 class="label state-name" id="s2">Brak połączenia, wynik nieznany</h2>
+      <div class="ask-answer">
+        <h3 class="asked">Do której jest przychodnia?</h3>
+        <p class="said">Przychodnia na Lipowej jest czynna do 18:00.</p>
+        <a class="ask-source" href="#s2">
+          <span><span class="vh">Źródło: </span><strong>Przychodnia na Lipowej, godziny i rejestracja</strong> <span class="meta">Notatka, dodano 18 grudnia, 20:14</span></span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg>
+        </a>
+        <div class="ask-keep">
+          <form>
+            <button class="undo ask-save" type="submit" data-busy="Zapisuję…"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z"/></svg><span>Zapisz jako notatkę</span></button>
+            <p class="ask-keep-hint">Zobaczysz ją tylko Ty.</p>
+            <div class="action-problem">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.800 20h18.400zM12 10v4.500M12 17.200v.1"/></svg>
+              <div><strong>Nie udało się potwierdzić zapisu</strong><p>Sprawdź w Zapisanych, czy notatka już tam jest. Jeśli nie, spróbuj jeszcze raz.</p></div>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="s3">
+      <h2 class="label state-name" id="s3">Minęło 10 minut</h2>
+      <div class="ask-answer">
+        <h3 class="asked">Do której jest przychodnia?</h3>
+        <p class="said">Przychodnia na Lipowej jest czynna do 18:00.</p>
+        <a class="ask-source" href="#s3">
+          <span><span class="vh">Źródło: </span><strong>Przychodnia na Lipowej, godziny i rejestracja</strong> <span class="meta">Notatka, dodano 18 grudnia, 20:14</span></span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg>
+        </a>
+        <div class="ask-keep">
+          <div class="ask-strip failed">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.800 20h18.400zM12 10v4.500M12 17.200v.1"/></svg>
+            <div><strong>Nie zapisano notatki</strong><p>Odpowiedź można zapisać przez 10 minut. Zapytaj jeszcze raz i zapisz nową.</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="s4">
+      <h2 class="label state-name" id="s4">Źródło przestało być dostępne</h2>
+      <div class="ask-answer">
+        <h3 class="asked">Do której jest przychodnia?</h3>
+        <p class="said">Przychodnia na Lipowej jest czynna do 18:00.</p>
+        <a class="ask-source" href="#s4">
+          <span><span class="vh">Źródło: </span><strong>Przychodnia na Lipowej, godziny i rejestracja</strong> <span class="meta">Notatka, dodano 18 grudnia, 20:14</span></span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg>
+        </a>
+        <div class="ask-keep">
+          <div class="ask-strip failed">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.800 20h18.400zM12 10v4.500M12 17.200v.1"/></svg>
+            <div><strong>Nie zapisano notatki</strong><p>Nie wszystkie źródła tej odpowiedzi są nadal dostępne. Zapytaj jeszcze raz.</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="s5">
+      <h2 class="label state-name" id="s5">Nieprawidłowe dane zapisu</h2>
+      <div class="ask-answer">
+        <h3 class="asked">Do której jest przychodnia?</h3>
+        <p class="said">Przychodnia na Lipowej jest czynna do 18:00.</p>
+        <a class="ask-source" href="#s5">
+          <span><span class="vh">Źródło: </span><strong>Przychodnia na Lipowej, godziny i rejestracja</strong> <span class="meta">Notatka, dodano 18 grudnia, 20:14</span></span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg>
+        </a>
+        <div class="ask-keep">
+          <div class="ask-strip failed">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.800 20h18.400zM12 10v4.500M12 17.200v.1"/></svg>
+            <div><strong>Nie zapisano notatki</strong><p>Tej odpowiedzi nie można zapisać. Zapytaj jeszcze raz.</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="s6">
+      <h2 class="label state-name" id="s6">Strona notatki: nie ma już żadnego źródła</h2>
+      <h3 class="label">Źródła</h3>
+      <p class="sources-gone">Źródła tej odpowiedzi nie są już dostępne.</p>
+    </section>
+  </main>
+</div>
+</body>
+</html>
