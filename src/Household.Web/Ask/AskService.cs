@@ -1,8 +1,7 @@
 using System.Globalization;
-using System.Text;
 using Household.Web.Calendar;
 using Household.Web.Data;
-using Microsoft.EntityFrameworkCore;
+using static Household.Web.Ask.AskEvidence;
 
 namespace Household.Web.Ask;
 
@@ -10,7 +9,8 @@ public enum AskOutcome { Empty, Blank, TooLong, Unknown, Unconfigured, Limit, Fa
 
 public sealed record AskCitation(Guid SourceId, EvidenceField Field, string Title, DateTimeOffset Added)
 {
-    public string Url => $"/notes/{SourceId:D}{(Field == EvidenceField.Page ? "#page-label" : "")}";
+    public bool CurrentFields { get; init; }
+    public string Url => CurrentFields ? $"/items/{SourceId:D}" : $"/notes/{SourceId:D}{(Field == EvidenceField.Page ? "#page-label" : "")}";
 }
 
 public sealed record AskResult(AskOutcome Outcome = AskOutcome.Empty, string Question = "", string? Answer = null)
@@ -22,10 +22,9 @@ public sealed record AskResult(AskOutcome Outcome = AskOutcome.Empty, string Que
 }
 
 public sealed class AskService(HouseholdDbContext database, AskUsageStore usage, OpenRouterAnswerReader reader,
-    SavedRowAnswers calculations, TimeProvider clock)
+    SavedRowAnswers calculations, AskEmbeddingClient embeddings, TimeProvider clock)
 {
-    private const int PassageLimit = 8;
-    private const int PassageChars = 1200;
+    private AskEvidence Evidence => new(database);
 
     internal async Task<AskResult> AnswerAsync(string? submitted, CancellationToken cancellationToken)
     {
@@ -46,17 +45,19 @@ public sealed class AskService(HouseholdDbContext database, AskUsageStore usage,
         }
 
         // Take candidates at submission, but never send them to the intent classifier.
-        var candidates = await SearchAsync(new AskWords(question), cancellationToken);
+        var search = new AskSearch(database, Evidence);
+        var candidates = await search.SearchAsync(question, cancellationToken);
         var id = await usage.TryClaimAsync(AskOperation.Question, cancellationToken);
         if (id is null)
         {
             return new(AskOutcome.Limit, question);
         }
         decimal? cost = null;
+        void AddCharge(decimal? charge) => cost = charge is null ? cost : (cost ?? 0) + charge;
         try
         {
             var classification = await reader.ClassifyAsync(route, question, today, cancellationToken);
-            cost = classification.Cost;
+            AddCharge(classification.Cost);
             if (classification.Failed)
             {
                 return new(AskOutcome.Failed, question);
@@ -68,7 +69,17 @@ public sealed class AskService(HouseholdDbContext database, AskUsageStore usage,
             {
                 return calculated;
             }
-            var content = await AnswerFromContentAsync(route, question, candidates, charge => cost = (cost ?? 0) + charge, cancellationToken);
+            // Only a question that needs the notes is embedded.
+            if (embeddings.ConfiguredRoute() is { } embeddingRoute)
+            {
+                var embedded = await embeddings.ReadAsync(embeddingRoute, [question], AskEmbeddingUse.Question, cancellationToken);
+                AddCharge(embedded.Cost);
+                if (embedded.Vectors is [var vector])
+                {
+                    candidates = AskSearch.Combine(candidates, await search.SemanticAsync(embeddingRoute.Model, vector, cancellationToken));
+                }
+            }
+            var content = await AnswerFromContentAsync(route, question, candidates, AddCharge, cancellationToken);
             // When the notes don't know either, the empty calculation at least says what was searched.
             return content.Outcome == AskOutcome.Unknown && calculated is not null ? calculated : content;
         }
@@ -78,29 +89,35 @@ public sealed class AskService(HouseholdDbContext database, AskUsageStore usage,
         }
     }
 
-    private async Task<AskResult> AnswerFromContentAsync(OpenRouterAnswerReader.Route route, string question,
-        IReadOnlyList<Candidate> candidates, Action<decimal> recordCharge, CancellationToken cancellationToken)
+    private async Task<AskResult> AnswerFromContentAsync(OpenRouterAnswerReader.Route route, string question, IReadOnlyList<Candidate> candidates,
+        Action<decimal?> recordCharge, CancellationToken cancellationToken)
     {
         var unknown = new AskResult(AskOutcome.Unknown, question);
         if (candidates.Count == 0)
         {
             return unknown;
         }
-        // Re-read from the visibility-filtered source set immediately before sending, not from tracked entities or a cached index.
-        var live = await ReadLiveAsync(candidates, cancellationToken);
-        var sent = candidates.Where(candidate => FindLive(candidate, live) is not null)
+        // The calls before this one take time. Re-read from the visibility-filtered source set
+        // immediately before sending, not from tracked entities or a cached index.
+        var live = await Evidence.ReadLiveAsync(candidates, cancellationToken);
+        var selected = candidates.Where(candidate => FindLive(candidate, live) is not null).ToArray();
+        // A question can match only the original words of a corrected source, so its current fields always go along.
+        var currentFields = selected.Select(candidate => candidate.SourceId).Distinct()
+            .SelectMany(source => Candidates(live[source])).Where(candidate => candidate.CurrentFields);
+        var sent = selected.Union(currentFields)
             .Select((candidate, index) => (Reference: (index + 1).ToString(CultureInfo.InvariantCulture), Candidate: candidate))
             .ToDictionary(passage => passage.Reference, passage => passage.Candidate);
         if (sent.Count == 0)
         {
             return unknown;
         }
+        var sourceAliases = sent.Values.Select(candidate => candidate.SourceId).Distinct()
+            .Select((source, index) => (source, alias: (index + 1).ToString(CultureInfo.InvariantCulture)))
+            .ToDictionary(pair => pair.source, pair => pair.alias);
         var reading = await reader.ReadAsync(route, question,
-            [.. sent.Select(passage => new OpenRouterAnswerReader.Passage(passage.Key, passage.Value.Text))], cancellationToken);
-        if (reading.Cost is { } charge)
-        {
-            recordCharge(charge);
-        }
+            [.. sent.Select(passage => new OpenRouterAnswerReader.Passage(passage.Key, passage.Value.Text, sourceAliases[passage.Value.SourceId],
+                passage.Value.CurrentFields ? "current" : "original"))], cancellationToken);
+        recordCharge(reading.Cost);
         if (reading.Failed)
         {
             return new(AskOutcome.Failed, question);
@@ -111,94 +128,22 @@ public sealed class AskService(HouseholdDbContext database, AskUsageStore usage,
             return unknown;
         }
 
-        var cited = reading.Quotes.Select(quote => sent[quote.Reference]).Distinct().ToArray();
-        var current = await ReadLiveAsync(cited, cancellationToken);
-        var citations = new List<AskCitation>();
-        foreach (var candidate in cited)
+        // Even an uncited passage could have influenced the answer. Reject the generated text if any sent evidence was revoked.
+        var current = await Evidence.ReadLiveAsync(sent.Values, cancellationToken);
+        if (sent.Values.Any(candidate => FindLive(candidate, current) is null))
         {
-            if (FindLive(candidate, current) is not { } source)
+            return unknown;
+        }
+        var citations = new List<AskCitation>();
+        foreach (var candidate in reading.Quotes.Select(quote => sent[quote.Reference]).Distinct())
+        {
+            var source = current[candidate.SourceId];
+            var title = source.Item?.Title;
+            citations.Add(new(source.Id, candidate.Field, string.IsNullOrWhiteSpace(title) ? "Bez tytułu" : title, source.Added)
             {
-                return unknown;
-            }
-            citations.Add(new(source.Id, candidate.Field, string.IsNullOrWhiteSpace(source.Title) ? "Bez tytułu" : source.Title, source.Added));
+                CurrentFields = candidate.CurrentFields,
+            });
         }
         return new(AskOutcome.Answered, question, answer) { Citations = [.. citations.Distinct()] };
     }
-
-    /// <summary>The passages that share most words with the question; between equals, longer shared words and then newer sources win.</summary>
-    private async Task<IReadOnlyList<Candidate>> SearchAsync(AskWords words, CancellationToken cancellationToken)
-    {
-        var best = new List<(Candidate Candidate, (int Words, int Letters) Score)>();
-        if (words.IsEmpty)
-        {
-            return [];
-        }
-        // Streamed, so only the best passages stay in memory. The words are compared here because the database can't ignore accents.
-        await foreach (var row in Project(database.Sources.AsNoTracking().Where(source => source.Note != null || source.PageText != null)
-            .OrderByDescending(source => source.IntakeAt).ThenBy(source => source.Id)).AsAsyncEnumerable().WithCancellation(cancellationToken))
-        {
-            var matches = Candidates(row).Select(candidate => (Candidate: candidate, Score: words.Score(candidate.Text))).Where(match => match.Score.Words > 0);
-            best = [.. best.Concat(matches).OrderByDescending(match => match.Score).Take(PassageLimit)];
-        }
-        return [.. best.Select(match => match.Candidate)];
-    }
-
-    private IQueryable<SourceText> Project(IQueryable<StoredSource> sources) => sources.Select(source => new SourceText(
-        source.Id, source.IntakeAt, source.Note, source.PageText, source.PageOutcome,
-        database.Items.Where(item => item.SourceId == source.Id).Select(item => item.Title).FirstOrDefault()));
-
-    private Task<Dictionary<Guid, SourceText>> ReadLiveAsync(IEnumerable<Candidate> candidates, CancellationToken cancellationToken)
-    {
-        var wanted = candidates.Select(candidate => candidate.SourceId).Distinct().ToArray();
-        return Project(database.Sources.AsNoTracking().Where(source => wanted.Contains(source.Id)))
-            .ToDictionaryAsync(source => source.Id, cancellationToken);
-    }
-
-    private static SourceText? FindLive(Candidate candidate, Dictionary<Guid, SourceText> live) =>
-        live.TryGetValue(candidate.SourceId, out var source) && Candidates(source).Contains(candidate) ? source : null;
-
-    private static IEnumerable<Candidate> Candidates(SourceText row) =>
-        from field in new[] { EvidenceField.Note, EvidenceField.Page }
-        let text = field == EvidenceField.Note ? row.Note : row.Page
-        // This release has no persisted saved-answer provenance; the saving caller supplies it when introduced.
-        where EvidenceEligibility.Allows(field, text, row.Outcome, isSavedAnswer: false)
-        from passage in Passages(text)
-        select new Candidate(row.Id, field, passage);
-
-    /// <summary>A short text is one passage; a longer one is cut between lines, so what belongs together mostly stays together.</summary>
-    private static IEnumerable<string> Passages(string text)
-    {
-        if (text.Trim() is { Length: <= PassageChars } whole)
-        {
-            yield return whole;
-            yield break;
-        }
-        var passage = new StringBuilder();
-        foreach (var line in text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).SelectMany(Pieces))
-        {
-            if (passage.Length > 0 && passage.Length + 1 + line.Length > PassageChars)
-            {
-                yield return passage.ToString();
-                passage.Clear();
-            }
-            passage.Append(passage.Length > 0 ? "\n" : "").Append(line);
-        }
-        yield return passage.ToString();
-    }
-
-    private static IEnumerable<string> Pieces(string line)
-    {
-        while (line.Length > PassageChars)
-        {
-            var sentence = line.LastIndexOf(". ", PassageChars - 1, StringComparison.Ordinal);
-            var end = sentence > 0 ? sentence + 1 : line.LastIndexOf(' ', PassageChars - 1);
-            end = end > 0 ? end : PassageChars;
-            yield return line[..end];
-            line = line[end..].TrimStart();
-        }
-        yield return line;
-    }
-
-    private sealed record SourceText(Guid Id, DateTimeOffset Added, string? Note, string? Page, PageOutcome? Outcome, string? Title);
-    private sealed record Candidate(Guid SourceId, EvidenceField Field, string Text);
 }
