@@ -26,6 +26,8 @@ public sealed class AskService(HouseholdDbContext database, AskUsageStore usage,
 {
     private AskEvidence Evidence => new(database);
 
+    internal AskObservation? Observation { get; set; }
+
     internal async Task<AskResult> AnswerAsync(string? submitted, CancellationToken cancellationToken)
     {
         if (submitted?.Length > AskResult.QuestionLimit)
@@ -53,11 +55,15 @@ public sealed class AskService(HouseholdDbContext database, AskUsageStore usage,
             return new(AskOutcome.Limit, question);
         }
         decimal? cost = null;
-        void AddCharge(decimal? charge) => cost = charge is null ? cost : (cost ?? 0) + charge;
+        void RecordCall(AskProviderCall call)
+        {
+            cost = call.Cost is { } charge ? (cost ?? 0) + charge : cost;
+            Observation?.Calls.Add(call);
+        }
         try
         {
             var classification = await reader.ClassifyAsync(route, question, today, cancellationToken);
-            AddCharge(classification.Cost);
+            RecordCall(new(classification.Failed, classification.Cost));
             if (classification.Failed)
             {
                 return new(AskOutcome.Failed, question);
@@ -73,13 +79,17 @@ public sealed class AskService(HouseholdDbContext database, AskUsageStore usage,
             if (embeddings.ConfiguredRoute() is { } embeddingRoute)
             {
                 var embedded = await embeddings.ReadAsync(embeddingRoute, [question], AskEmbeddingUse.Question, cancellationToken);
-                AddCharge(embedded.Cost);
+                RecordCall(new(embedded.Vectors is null, embedded.Cost));
                 if (embedded.Vectors is [var vector])
                 {
                     candidates = AskSearch.Combine(candidates, await search.SemanticAsync(embeddingRoute.Model, vector, cancellationToken));
                 }
             }
-            var content = await AnswerFromContentAsync(route, question, candidates, AddCharge, cancellationToken);
+            if (Observation is { } observation)
+            {
+                observation.Selected = candidates;
+            }
+            var content = await AnswerFromContentAsync(route, question, candidates, RecordCall, cancellationToken);
             // When the notes don't know either, the empty calculation at least says what was searched.
             return content.Outcome == AskOutcome.Unknown && calculated is not null ? calculated : content;
         }
@@ -90,7 +100,7 @@ public sealed class AskService(HouseholdDbContext database, AskUsageStore usage,
     }
 
     private async Task<AskResult> AnswerFromContentAsync(OpenRouterAnswerReader.Route route, string question, IReadOnlyList<Candidate> candidates,
-        Action<decimal?> recordCharge, CancellationToken cancellationToken)
+        Action<AskProviderCall> recordCall, CancellationToken cancellationToken)
     {
         var unknown = new AskResult(AskOutcome.Unknown, question);
         if (candidates.Count == 0)
@@ -114,10 +124,14 @@ public sealed class AskService(HouseholdDbContext database, AskUsageStore usage,
         var sourceAliases = sent.Values.Select(candidate => candidate.SourceId).Distinct()
             .Select((source, index) => (source, alias: (index + 1).ToString(CultureInfo.InvariantCulture)))
             .ToDictionary(pair => pair.source, pair => pair.alias);
+        if (Observation is { } observation)
+        {
+            observation.Sent = [.. sent.Values];
+        }
         var reading = await reader.ReadAsync(route, question,
             [.. sent.Select(passage => new OpenRouterAnswerReader.Passage(passage.Key, passage.Value.Text, sourceAliases[passage.Value.SourceId],
                 passage.Value.CurrentFields ? "current" : "original"))], cancellationToken);
-        recordCharge(reading.Cost);
+        recordCall(new(reading.Failed, reading.Cost));
         if (reading.Failed)
         {
             return new(AskOutcome.Failed, question);
