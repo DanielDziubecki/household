@@ -81,6 +81,17 @@
           {
               <p class="source"><a class="edit-link" href="@Model.EditLink"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3.5 3.5L8.500 19zM14.500 6l3.500 3.500"/></svg>Popraw dane</a> <a href="@Model.SourceLink">Pokaż źródło</a> Dodano @Model.IntakeLabel</p>
           }
+          @if (Model.AskFileReason is { } askFileReason)
+          {
+              <section class="ask-unread" aria-labelledby="ask-unread-title">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9.750 12.250l4.500 4.500M14.250 12.250l-4.500 4.500"/></svg>
+                <div>
+                  <h2 id="ask-unread-title">„Zapytaj” nie zna treści tego pliku</h2>
+                  <p>@askFileReason@(Model.Item is not null || Model.Events.Count > 0 || Model.Payments.Count > 0 ? " Plik i zapisane dane są bez zmian." : null)</p>
+                  <p>Jeśli chcesz o coś z niego pytać, dodaj to jako notatkę.</p>
+                </div>
+              </section>
+          }
           @if (Model.Sharing is { } sharing)
           {
               <partial name="_Sharing" model="sharing" />

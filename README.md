@@ -115,20 +115,30 @@ The automated tests use a stubbed transport, so they do not show whether a real 
 Each extraction sends the original file or note to OpenRouter as source data using the configured app key and only the configured provider.
 `provider.zdr: true` restricts routing to zero-data-retention endpoints; `provider.require_parameters: true` restricts routing to endpoints that support required parameters, including the requested JSON schema.
 The flags serve different purposes and both are required.
-PDFs are passed as files with the explicit `native` engine; neither OCR nor text extraction is used as a fallback.
+For intake, PDFs are passed as files with the explicit `native` engine, without an OCR or text-extraction fallback.
 If no eligible route can handle a request, Household says the file or note was not read and logs `NoEligibleRoute` instead of trying a weaker route.
 
 Ask on Home first sends only the question and today's date, and the model says whether it asks for a count, dates, a total or what is due.
 Household calculates those answers itself from the saved events and payments you can see; neither the rows nor the result go to the model.
-For any other question, and when no saved event or payment has the title you asked about, Ask on Home sends the question and a bounded set of excerpts from visible notes, saved pages and their current saved fields, using the same app key and only the configured zero-data-retention route, without fallbacks or tools.
+For any other question, and when no saved event or payment has the title you asked about, Ask on Home sends the question and a bounded set of excerpts from visible notes, saved pages, files and their current saved fields, using the same app key and only the configured zero-data-retention route, without fallbacks or tools.
 The model then writes the answer and quotes its sources; Household shows it only when every quote and number stands in a source you can still see, and the model does not calculate values.
 Embeddings are disabled and unpinned by default.
-When explicitly enabled, indexing sends text from notes and saved snapshots to the configured embedding route, while query embedding sends only the question.
+When explicitly enabled, indexing sends excerpts from notes, saved snapshots and files (including PDF text read locally), as well as current saved fields, to the configured embedding route.
+Query embedding sends only the question.
 These are separate from answer generation, which sends the question and selected excerpts to the configured answer route.
 All calls for one question count as one question, and their reported costs are added together.
 The household shares a fixed limit of 100 paid question attempts and 50 paid file transcription attempts per Warsaw day.
 A paid attempt uses a slot before it is sent, and reported cost is recorded afterward without reserving money.
 The usage ledger does not store questions, answers, excerpts, accounts, or source identifiers.
+
+Ask reads old and new saved files in the background without changing the original, intake status or saved facts.
+It reads usable PDF text locally without a transcription slot or fee, and sends scans or images for bounded transcription on the configured private route when local text is unavailable.
+PDF transcription uses the same native PDF input as intake, and reaching the transcription cap pauses only paid file reading until another Warsaw day.
+HTTP 429 and 5xx responses still use a slot and defer that file until the next Warsaw day.
+Files with a terminal result, including interrupted reads, are not sent again.
+Files without usable text show a reason on the item.
+Ask withholds original values that a correction recorded as replaced and that no current saved value matches.
+Corrections made before this upgrade left no record, so Ask may still quote those older values from the original.
 
 The names and descriptions of all types, including those you approved, go with every extraction on the same zero-data-retention route.
 Suggestions you have not approved are never sent.
@@ -157,7 +167,7 @@ This is the only test command that makes paid OpenRouter calls.
 Before making any paid call it checks OpenRouter's embedding model catalog (`/api/v1/embeddings/models`), exact model endpoints (`/api/v1/models/{model}/endpoints`) and zero-retention endpoints (`/api/v1/endpoints/zdr`) for current evidence of an exact pair priced at no more than US$0.15 per million input tokens.
 It exits unsuccessfully with no paid calls if the credential is missing or fewer than two pairs qualify.
 The candidates are `qwen/qwen3-embedding-8b`, `baai/bge-m3` and `intfloat/multilingual-e5-large` on `deepinfra`, and `openai/text-embedding-3-large` on `azure`.
-Every verified pair gets a fresh disposable PostgreSQL database with the same invented notes and saved snapshots, and all answer calls use the same checked-in answer route.
+Every verified pair gets a fresh disposable PostgreSQL database with the same invented notes, saved snapshots and file text, and all answer calls use the same checked-in answer route.
 
 Read `retrieval` for whether Ask selected the expected passage, independently of what it cited.
 `rank` is that passage's position among the selected ones, and `not-reached` means Ask took the question for a calculation and never selected passages.

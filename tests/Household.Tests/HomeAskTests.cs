@@ -537,7 +537,12 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
     {
         var router = new AskTransport
         {
-            Embed = text => !vectorsAvailable ? [0, 0] : text is HybridPage or HybridQuestion ? [1, 0] : [-1, 0],
+            Embed = text => !vectorsAvailable ? [0, 0] : text switch
+            {
+                HybridPage or HybridQuestion => [1, 0],
+                AskEvaluation.ClayFile or AskEvaluation.ClayQuestion => [0, 1],
+                _ => [-1, 0],
+            },
             EmbeddingReplyModel = "BAAI/bge-m3",
         };
         var trial = await AskEvaluation.EvaluateRouteAsync(postgres.NewDatabase(), new("baai/bge-m3", "deepinfra", 0.1m), Guid.NewGuid().ToString("N"),
@@ -552,6 +557,10 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
             Assert.Equal("correct", snapshot.Score.Answer);
             Assert.Equal("correct", snapshot.Score.Citation);
             Assert.Null(snapshot.Score.Cost);
+            var file = Assert.Single(trial.Cases, item => item.Id == "file");
+            Assert.Equal("hit", file.Score.Retrieval);
+            Assert.Equal("correct", file.Score.Answer);
+            Assert.Equal("correct", file.Score.Citation);
             Assert.Contains(router.EmbeddingRequests, request => request.GetProperty("input").EnumerateArray().Any(input => input.GetString() == HybridQuestion));
         }
         else
@@ -721,6 +730,30 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
         command.Parameters.AddWithValue("owner", $"google:{subject}");
         command.Parameters.AddWithValue("shared", shared);
         command.Parameters.AddWithValue("page", NpgsqlTypes.NpgsqlDbType.Text, (object?)page ?? DBNull.Value);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        return id;
+    }
+
+    /// <summary>A saved file whose text was already read; its item has only a summary.</summary>
+    internal static async Task<Guid> SeedFileAsync(string database, Guid id, string subject, string summary, string text, CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(database);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = new NpgsqlCommand("""
+            WITH source AS (
+                INSERT INTO sources ("Id", "Bytes", "MediaType", "IntakeAt", "Status", "OwnerKey", "IsShared")
+                VALUES (@id, @bytes, 'image/png', '2026-12-27 10:00:00+00', 'Succeeded', @owner, false) RETURNING "Id"
+            ), item AS (
+                INSERT INTO item_facts ("SourceId", "Summary", "OtherFactsJson")
+                SELECT "Id", @summary, '{"People":[],"Dates":[],"Amounts":[]}' FROM source
+            )
+            INSERT INTO ask_file_texts ("SourceId", "Outcome", "Text") SELECT "Id", 'Read', @text FROM source
+            """, connection);
+        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("bytes", await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), cancellationToken));
+        command.Parameters.AddWithValue("owner", $"google:{subject}");
+        command.Parameters.AddWithValue("summary", summary);
+        command.Parameters.AddWithValue("text", text);
         await command.ExecuteNonQueryAsync(cancellationToken);
         return id;
     }

@@ -15,7 +15,7 @@ namespace Household.Web.Pages;
 
 public sealed partial class IndexModel(HouseholdDbContext database, SourceStore sources, ItemTypeStore types, IEventExtractor extractor,
     TimeProvider clock, IHostApplicationLifetime lifetime, GmailProofSettings gmailProofSettings, GmailProofChecks gmailProofChecks,
-    SharedEventAlerts alerts, BackupStatus backupStatus, LinkNoteJobs linkNotes, IConfiguration configuration, ILogger<IndexModel> logger) : PageModel
+    SharedEventAlerts alerts, BackupStatus backupStatus, LinkNoteJobs linkNotes, IConfiguration configuration, AskUsageStore askUsage, ILogger<IndexModel> logger) : PageModel
 {
     private const string JustPaidKey = "JustPaidPayment";
     internal const string RegionHeader = "X-Household-Region";
@@ -39,6 +39,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
 
     public HomeCalendar Calendar { get; private set; } = new(default, null, null, [], null);
     public UpcomingPayments Payments { get; private set; } = new(default, []);
+    public AskResult AskCard { get; private set; } = new();
     public Problem? Notice { get; private set; }
     public string? NoteText { get; private set; }
     public SavedItemNotice? SavedItem { get; private set; }
@@ -80,7 +81,19 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
     {
         Response.Headers.CacheControl = "no-store";
         var result = await ask.AnswerAsync(question, cancellationToken);
+        result = await WithFileStatusAsync(result, HomeCalendar.WarsawDay(clock.GetUtcNow()), cancellationToken);
         return Partial("_Ask", result with { SavePayload = AnswerSavePayload.Protect(result, database.AccountKey, clock.GetUtcNow(), protection) });
+    }
+
+    private async Task<AskResult> WithFileStatusAsync(AskResult result, DateOnly today, CancellationToken cancellationToken)
+    {
+        var paused = await database.AskFileTexts.AnyAsync(file => file.Outcome == FileTextOutcome.Deferred && file.DeferredDay == today, cancellationToken)
+            && await askUsage.TranscriptionsAtLimitAsync(today, cancellationToken);
+        return result with
+        {
+            FileReadingPaused = paused,
+            QuestionsAtLimit = result.Outcome == AskOutcome.Limit || (paused && await askUsage.QuestionsAtLimitAsync(today, cancellationToken)),
+        };
     }
 
     public async Task<IActionResult> OnPostSaveAnswerAsync([FromForm] string? payload, [FromServices] IDataProtectionProvider protection,
@@ -377,6 +390,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
             }
         }
         Calendar = new HomeCalendar(today, month, day, items, justAdded, shown, sharedHidden);
+        AskCard = await WithFileStatusAsync(new(), today, cancellationToken);
         Backup = backup is null ? null : await backup;
     }
 

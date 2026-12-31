@@ -29,7 +29,7 @@ internal static class HomeBrowserCheck
         await using var database = new PostgresFixture();
         await database.InitializeAsync();
         var clock = new CalendarClock();
-        await CheckAskAsync(browser, database.NewDatabase(), clock);
+        await CheckAskAsync(browser, database.NewDatabase(), new CalendarClock());
         await CheckHybridAskAsync(browser, database.NewDatabase(), clock);
         await CheckLongAnswerTitlesAsync(browser, database.NewDatabase(), clock);
         await CheckPastedImageSubmitAsync(browser, clock);
@@ -490,7 +490,7 @@ internal static class HomeBrowserCheck
         await SignInAsync(path);
     }
 
-    private static async Task CheckAskAsync(IBrowser browser, string database, TimeProvider clock)
+    private static async Task CheckAskAsync(IBrowser browser, string database, CalendarClock clock)
     {
         var gate = new BrowserReviewHost.ReadingGate();
         var router = new AskTransport
@@ -503,7 +503,7 @@ internal static class HomeBrowserCheck
         };
         await using var host = new IntakeHost(database, services =>
         {
-            services.AddSingleton(clock);
+            services.AddSingleton<TimeProvider>(clock);
             services.AddHttpClient("OpenRouter").ConfigurePrimaryHttpMessageHandler(() => router);
         }, HomeAskTests.RouterSettings());
         host.UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
@@ -585,6 +585,36 @@ internal static class HomeBrowserCheck
         await Assertions.Expect(page.Locator(".saved-page")).ToContainTextAsync(pageFact);
 
         await page.GotoAsync(home.AbsoluteUri);
+        var pause = ask.Locator(".ask-paused");
+        await Assertions.Expect(pause).ToHaveCountAsync(0);
+        await page.EvaluateAsync("() => window.askHomeControls = ['#month', '#payments', '#note'].map(s => document.querySelector(s))");
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var services = scope.ServiceProvider;
+            var usage = services.GetRequiredService<AskUsageStore>();
+            for (var slot = 0; slot < 50; slot++)
+            {
+                Assert.NotNull(await usage.TryClaimAsync(AskOperation.Transcription, CancellationToken.None));
+            }
+            // Supply a worker's deferred outcome without running any paid file reads in this browser check.
+            await using var db = IntakeHost.OpenDatabaseAsInventedAccount(services);
+            var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"));
+            var file = await new SourceStore(db).SaveAsync(bytes, "image/png", null, clock.GetUtcNow(), CancellationToken.None);
+            db.AskFileTexts.Add(new(file.Id, FileTextOutcome.Deferred) { DeferredDay = Household.Web.Calendar.HomeCalendar.WarsawDay(clock.GetUtcNow()) });
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+        await input.FillAsync(pageQuestion);
+        await submit.ClickAsync();
+        await Assertions.Expect(pause).ToContainTextAsync("Odczyt części plików jest wstrzymany");
+        await Assertions.Expect(pause).ToContainTextAsync("Pozostałe pliki odczytają się same w kolejnych dniach.");
+        await Assertions.Expect(ask.Locator(".said")).ToHaveTextAsync(pageFact);
+        clock.AdvanceOneDay();
+        await input.FillAsync(pageQuestion);
+        await submit.ClickAsync();
+        await Assertions.Expect(pause).ToHaveCountAsync(0);
+        await Assertions.Expect(ask.Locator(".said")).ToHaveTextAsync(pageFact);
+        Assert.True(await page.EvaluateAsync<bool>("() => window.askHomeControls?.every((node, i) => node === document.querySelector(['#month', '#payments', '#note'][i]))"));
+
         router.Respond = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
         await input.FillAsync(pageQuestion);
         await submit.ClickAsync();
@@ -593,7 +623,7 @@ internal static class HomeBrowserCheck
         await using (var scope = host.Services.CreateAsyncScope())
         {
             var usage = scope.ServiceProvider.GetRequiredService<AskUsageStore>();
-            for (var i = 3; i < 100; i++)
+            for (var i = 2; i < 100; i++)
             {
                 Assert.NotNull(await usage.TryClaimAsync(AskOperation.Question, CancellationToken.None));
             }
@@ -601,8 +631,8 @@ internal static class HomeBrowserCheck
         await submit.ClickAsync();
         await Assertions.Expect(status).ToHaveTextAsync("Limit pytań na dziś jest wykorzystany");
         await Assertions.Expect(ask.GetByText("Zapytaj ponownie po północy.", new() { Exact = false })).ToBeVisibleAsync();
-        Assert.Equal(6, router.Requests.Count);
-        Assert.Equal(3, router.ContentRequests.Count());
+        Assert.Equal(10, router.Requests.Count);
+        Assert.Equal(5, router.ContentRequests.Count());
         await AssertNoOverflowAsync(page);
         await context.CloseAsync();
     }
@@ -639,7 +669,9 @@ internal static class HomeBrowserCheck
             Assert.True(await title.EvaluateAsync<bool>("el => el.scrollHeight > el.clientHeight"), "The list should shorten a long title.");
             await AssertNoOverflowAsync(page);
             // The label lies outside the shortened title, so this click proves that the whole row still opens the item.
-            var label = await BoxAsync(row.Locator(".kind"));
+            var kind = row.Locator(".kind");
+            await kind.ScrollIntoViewIfNeededAsync();
+            var label = await BoxAsync(kind);
             await page.Mouse.ClickAsync(label.X + label.Width / 2, label.Y + label.Height / 2);
 
             var full = page.Locator("#item-title");
@@ -2557,6 +2589,8 @@ internal static class HomeBrowserCheck
 
     private sealed class CalendarClock : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => new(2026, 12, 28, 23, 30, 0, TimeSpan.Zero);
+        private int _days;
+        public void AdvanceOneDay() => Interlocked.Increment(ref _days);
+        public override DateTimeOffset GetUtcNow() => new DateTimeOffset(2026, 12, 28, 23, 30, 0, TimeSpan.Zero).AddDays(Volatile.Read(ref _days));
     }
 }

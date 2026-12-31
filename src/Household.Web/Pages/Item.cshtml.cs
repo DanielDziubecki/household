@@ -19,6 +19,7 @@ public sealed class ItemModel(HouseholdDbContext database, SourceStore sources, 
     public IReadOnlyList<CalendarEvent> Events { get; private set; } = [];
     public IReadOnlyList<Payment> Payments { get; private set; } = [];
     public ReadingStatus? Status { get; private set; }
+    public string? AskFileReason { get; private set; }
     public SharingPanel? Sharing { get; private set; }
     public bool CanDelete { get; private set; }
     public bool IsSavedAnswer { get; private set; }
@@ -56,6 +57,8 @@ public sealed class ItemModel(HouseholdDbContext database, SourceStore sources, 
                                source.Status,
                                source.MediaType,
                                source.PageOutcome,
+                               AskOutcome = database.AskFileTexts.Where(file => file.SourceId == source.Id)
+                                   .Select(file => (FileTextOutcome?)file.Outcome).SingleOrDefault(),
                                IsNote = source.Note != null,
                                IsSavedAnswer = source.SavedAnswerCitations.Any(),
                                source.IsShared,
@@ -77,6 +80,13 @@ public sealed class ItemModel(HouseholdDbContext database, SourceStore sources, 
             Sharing = new(id, saved.IsShared, JustChanged: TempData[JustSharedKey] is Guid changed && changed == id);
         }
         Item = saved.Facts;
+        AskFileReason = saved.AskOutcome switch
+        {
+            FileTextOutcome.Unreadable => "Nie znaleziono w nim czytelnego tekstu.",
+            FileTextOutcome.Invalid => "Nie udało się go odczytać w całości, więc nic z tego odczytu nie jest używane.",
+            FileTextOutcome.Interrupted => "Odczyt został przerwany i nie będzie powtórzony.",
+            _ => null,
+        };
         Status = ReadingStatus.ForSavedSource(saved.Status, saved.MediaType, Item is not null, saved.PageOutcome);
         IsLinkPending = Status?.IsReadingLink == true;
         IsPageUnread = !IsLinkPending && saved.PageOutcome == PageOutcome.Failed;

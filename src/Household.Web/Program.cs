@@ -79,6 +79,8 @@ static async Task<int> RunAsync(string[] args, bool migrateOnly)
     builder.Services.AddSingleton<Household.Web.Ask.AskIndexingPause>();
     builder.Services.AddScoped<Household.Web.Ask.AskSearchIndexer>();
     builder.Services.AddHostedService<Household.Web.Ask.AskIndexingWorker>();
+    builder.Services.AddScoped<Household.Web.Ask.OpenRouterFileTranscriber>();
+    builder.Services.AddHostedService<Household.Web.Ask.FileTextWorker>();
     builder.Services.AddHouseholdAuth();
     builder.Services.AddGmailProof();
     builder.Services.AddRazorPages();

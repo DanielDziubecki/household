@@ -13,7 +13,9 @@ internal sealed class AskEvidence(HouseholdDbContext database)
     public Task<SourceText[]> BatchAsync(Guid? after, int size, bool forIndexing, CancellationToken cancellationToken)
     {
         var sources = forIndexing ? database.Sources.IgnoreQueryFilters() : database.Sources;
-        return Project(sources.AsNoTracking().Where(source => (source.Note != null || source.PageText != null)
+        var files = FileTexts(forIndexing);
+        return Project(sources.AsNoTracking().Where(source => (source.Note != null || source.PageText != null
+                || files.Any(file => file.SourceId == source.Id && file.Outcome == FileTextOutcome.Read))
                 && (!after.HasValue || source.Id.CompareTo(after.Value) > 0)).OrderBy(source => source.Id).Take(size), forIndexing)
             .ToArrayAsync(cancellationToken);
     }
@@ -25,15 +27,22 @@ internal sealed class AskEvidence(HouseholdDbContext database)
             .ToDictionaryAsync(source => source.Id, cancellationToken);
     }
 
+    private IQueryable<AskFileText> FileTexts(bool forIndexing) =>
+        forIndexing ? database.AskFileTexts.IgnoreQueryFilters() : database.AskFileTexts;
+
     private IQueryable<SourceText> Project(IQueryable<StoredSource> sources, bool forIndexing)
     {
         var items = forIndexing ? database.Items.IgnoreQueryFilters() : database.Items;
         var events = forIndexing ? database.Events.IgnoreQueryFilters() : database.Events;
         var payments = forIndexing ? database.Payments.IgnoreQueryFilters() : database.Payments;
+        var files = FileTexts(forIndexing);
+        var replacements = forIndexing ? database.AskFileReplacedValues.Where(_ => false) : database.AskFileReplacedValues;
         return sources.Select(source => new SourceText(source.Id, source.IntakeAt, source.Note, source.PageText, source.PageOutcome, source.SavedAnswerCitations.Any(),
+            files.FirstOrDefault(file => file.SourceId == source.Id && file.Outcome == FileTextOutcome.Read),
             items.FirstOrDefault(item => item.SourceId == source.Id),
             events.Where(row => row.SourceId == source.Id).OrderBy(row => row.Id).ToArray(),
-            payments.Where(row => row.SourceId == source.Id).OrderBy(row => row.Id).ToArray()));
+            payments.Where(row => row.SourceId == source.Id).OrderBy(row => row.Id).ToArray(),
+            replacements.Where(row => row.SourceId == source.Id).ToArray()));
     }
 
     public static SourceText? FindLive(Candidate candidate, Dictionary<Guid, SourceText> live) =>
@@ -41,21 +50,27 @@ internal sealed class AskEvidence(HouseholdDbContext database)
 
     public static IEnumerable<Candidate> Candidates(SourceText row)
     {
-        var current = string.Join('\n', CurrentFields(row));
+        // File evidence uses saved typed facts, not an intake summary that may still repeat the original.
+        var current = string.Join('\n', CurrentFields(row, includeSummary: row.File is null));
         // A correction to related rows can change how even an unchanged original should be read.
         var version = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(current)));
-        foreach (var (field, text) in new[] { (EvidenceField.Note, row.Note), (EvidenceField.Page, row.Page) })
+        foreach (var (field, text) in new[] { (EvidenceField.Note, row.Note), (EvidenceField.Page, row.Page), (EvidenceField.File, row.File?.Text) })
         {
-            if (!EvidenceEligibility.Allows(field, text, row.Outcome, row.IsSavedAnswer) || text is null)
+            if (!EvidenceEligibility.Allows(field, text, row.Outcome, row.IsSavedAnswer, row.File?.Outcome) || text is null)
             {
                 continue;
             }
-            var label = current.Length == 0 ? "" : field == EvidenceField.Note ? "Oryginalna notatka:\n" : "Zapisana kopia strony:\n";
+            var label = current.Length == 0 ? "" : field switch
+            {
+                EvidenceField.Note => "Oryginalna notatka:\n",
+                EvidenceField.Page => "Zapisana kopia strony:\n",
+                _ => "",
+            };
             foreach (var (ordinal, passage) in Passages(text, PassageChars - label.Length).Index())
             {
                 yield return new(row.Id, field, ordinal, label + passage, row.Added, version);
             }
-            if (field == EvidenceField.Note && current.Length > 0)
+            if (field is EvidenceField.Note or EvidenceField.File && current.Length > 0)
             {
                 const string heading = "Aktualne zapisane dane:\n";
                 foreach (var (ordinal, passage) in Passages(current, PassageChars - heading.Length).Index())
@@ -66,11 +81,11 @@ internal sealed class AskEvidence(HouseholdDbContext database)
         }
     }
 
-    private static IEnumerable<string> CurrentFields(SourceText row)
+    private static IEnumerable<string> CurrentFields(SourceText row, bool includeSummary)
     {
         if (row.Item is { } item)
         {
-            foreach (var (label, text) in new[] { ("Tytuł", item.Title), ("Typ", item.TypeName), ("Opis", item.Summary) })
+            foreach (var (label, text) in includeSummary ? new[] { ("Tytuł", item.Title), ("Typ", item.TypeName), ("Opis", item.Summary) } : [])
             {
                 if (!string.IsNullOrWhiteSpace(text))
                 {
@@ -146,7 +161,7 @@ internal sealed class AskEvidence(HouseholdDbContext database)
     }
 
     internal sealed record SourceText(Guid Id, DateTimeOffset Added, string? Note, string? Page, PageOutcome? Outcome, bool IsSavedAnswer,
-        ItemFacts? Item, CalendarEvent[] Events, Payment[] Payments);
+        AskFileText? File, ItemFacts? Item, CalendarEvent[] Events, Payment[] Payments, AskFileReplacedValue[] Replaced);
 
     internal sealed record Candidate(Guid SourceId, EvidenceField Field, int Ordinal, string Text, DateTimeOffset Added, string CurrentVersion)
     {
