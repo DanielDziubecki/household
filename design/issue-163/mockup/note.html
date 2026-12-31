@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notatka – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="save.css">
+</head>
+<body>
+<div class="page reading">
+  <header class="top">
+    <div>
+      <h1>Notatka</h1>
+      <p class="today">Dodano <time datetime="2027-01-09T14:32+01:00">9 stycznia 2027, 14:32</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
+      </fieldset>
+      <a class="back" href="home-saved.html">Wróć do kalendarza</a>
+    </div>
+  </header>
+  <main>
+    <section class="card note-card" aria-labelledby="note-label">
+      <h2 class="label" id="note-label">Zapisana odpowiedź</h2>
+      <p class="note-text">Przegląd jest we wtorek 12 stycznia o 10:00. Trzeba odsunąć szafkę od pieca i potwierdzić termin na www.cieplo-serwis.example/potwierdz.</p>
+      <p class="note-foot">To odpowiedź z chwili zapisania. Nie zmieni się, nawet jeśli zmienią się źródła.</p>
+    </section>
+    <section class="card saved-page" aria-labelledby="sources-label">
+      <h2 class="label" id="sources-label">Źródła</h2>
+      <ul class="source-list">
+        <li><a class="ask-source" href="#sources-label">
+          <span><strong>Przegląd pieca gazowego</strong> <span class="meta">Notatka, dodano 14 grudnia, 18:20</span></span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg>
+        </a></li>
+        <li><a class="ask-source" href="#sources-label">
+          <span><strong>Ciepło Serwis: jak przygotować kotłownię do corocznego przeglądu</strong> <span class="meta">Zapisana strona, dodano 14 grudnia, 18:26</span></span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg>
+        </a></li>
+      </ul>
+    </section>
+  </main>
+</div>
+</body>
+</html>

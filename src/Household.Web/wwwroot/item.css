@@ -452,6 +452,7 @@
 
 /* The button keeps .undo for its size and its busy state; white lifts it off the tinted panel. */
 .sharing form, .sharing > .shared-now, .sharing > .action-problem { grid-column: 1 / -1; }
+.sharing > .icon { width: var(--space-l); height: var(--space-l); }
 .sharing .undo { justify-content: center; width: 100%; background: var(--color-white); }
 .sharing .undo:hover { background: var(--color-ink); color: var(--color-white); }
 

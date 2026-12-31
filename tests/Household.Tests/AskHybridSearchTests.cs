@@ -739,6 +739,66 @@ public sealed class AskHybridSearchTests(PostgresFixture postgres) : IClassFixtu
         Assert.DoesNotContain("Niezgodn", Assert.Single(transport.Answers).GetRawText(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task IndexingSendsOnlyTheOriginalNoteForEmbeddingAndCreatesNoChunkForTheSavedAnswer()
+    {
+        const string note = "Zapasowy klucz schowano pod żółtą donicą.";
+        var google = new AuthTests.FakeGoogle();
+        var transport = new Transport();
+        var database = postgres.NewDatabase();
+        await using var app = Host(database, google, transport, Route());
+        using var owner = new AuthTests.Browser(app);
+        await SignInAsync(google, owner);
+        var original = await HomeAskTests.SeedAsync(database, OwnerPrivacyTests.OwnerSubject, false, note);
+        var result = await AskSavedAnswerTests.AskAsync(owner, "Gdzie jest zapasowy klucz?");
+        var saved = AskSavedAnswerTests.SavedId(await AskSavedAnswerTests.SaveAsync(owner, AskSavedAnswerTests.Payload(result)));
+        Assert.Contains($"href=\"/notes/{original}\"", await owner.ReadAsync($"/notes/{saved}"), StringComparison.Ordinal);
+        transport.Embeddings.Clear();
+
+        await IndexAsync(app);
+
+        AssertPinned(Assert.Single(transport.Embeddings), note);
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
+        var chunk = Assert.Single(await db.AskSearchChunks.IgnoreQueryFilters().ToArrayAsync(Ct));
+        Assert.Equal(original, chunk.SourceId);
+    }
+
+    [Theory]
+    [InlineData("Zapasowy klucz?", false)]
+    [InlineData("Jak wejść awaryjnie?", true)]
+    public async Task WordAndVectorSearchReturnTheOriginalButNeverASavedAnswerWithALeftoverChunk(string question, bool vectorMatch)
+    {
+        const string note = "Zapasowy klucz schowano pod żółtą donicą.";
+        var google = new AuthTests.FakeGoogle();
+        var transport = new Transport { Embed = text => text == question && !vectorMatch ? [-1, 0] : [1, 0] };
+        var database = postgres.NewDatabase();
+        await using var app = Host(database, google, transport, Route());
+        using var owner = new AuthTests.Browser(app);
+        await SignInAsync(google, owner);
+        var original = await HomeAskTests.SeedAsync(database, OwnerPrivacyTests.OwnerSubject, false, note);
+        await IndexAsync(app);
+        var result = await AskSavedAnswerTests.AskAsync(owner, "Gdzie jest zapasowy klucz?");
+        var saved = AskSavedAnswerTests.SavedId(await AskSavedAnswerTests.SaveAsync(owner, AskSavedAnswerTests.Payload(result)));
+        Assert.Contains($"href=\"/notes/{original}\"", await owner.ReadAsync($"/notes/{saved}"), StringComparison.Ordinal);
+        // Both notes contain the same text, so the copied chunk has both the right vector and the right freshness.
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
+        Assert.Equal(1, await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO ask_search_chunks ("SourceId", "Field", "Ordinal", "Freshness", "Model", "Embedding")
+            SELECT {saved}, "Field", "Ordinal", "Freshness", "Model", "Embedding"
+            FROM ask_search_chunks WHERE "SourceId" = {original}
+            """, Ct));
+        transport.Answers.Clear();
+
+        var html = await AskAsync(owner, question);
+
+        Assert.Contains($"href=\"/notes/{original}\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain($"href=\"/notes/{saved}\"", html, StringComparison.Ordinal);
+        var evidence = Assert.Single(Assert.Single(transport.Answers).GetProperty("passages").EnumerateArray());
+        Assert.Equal(note, evidence.GetProperty("text").GetString());
+    }
+
     private static string[] EmbeddingWarnings(CaptureLogs logs) =>
         [.. logs.Messages.Where(message => message.StartsWith("Embedding", StringComparison.Ordinal))];
 

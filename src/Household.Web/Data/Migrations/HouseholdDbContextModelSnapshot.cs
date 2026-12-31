@@ -221,6 +221,29 @@ namespace Household.Web.Data.Migrations
                     b.ToTable("reminder_claims", (string)null);
                 });
 
+            modelBuilder.Entity("Household.Web.Data.SavedAnswerCitation", b =>
+                {
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("CurrentFields")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Field")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("OriginalId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("SourceId", "Position");
+
+                    b.ToTable("saved_answer_citations", (string)null);
+                });
+
             modelBuilder.Entity("Household.Web.Data.StoredSource", b =>
                 {
                     b.Property<Guid>("Id")
@@ -406,6 +429,15 @@ namespace Household.Web.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Household.Web.Data.SavedAnswerCitation", b =>
+                {
+                    b.HasOne("Household.Web.Data.StoredSource", null)
+                        .WithMany("SavedAnswerCitations")
+                        .HasForeignKey("SourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Household.Web.Data.StoredTypeSuggestion", b =>
                 {
                     b.HasOne("Household.Web.Data.ItemFacts", null)
@@ -422,6 +454,10 @@ namespace Household.Web.Data.Migrations
                         .HasForeignKey("Household.Web.Mail.GmailProofCheck", "ConnectionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+            modelBuilder.Entity("Household.Web.Data.StoredSource", b =>
+                {
+                    b.Navigation("SavedAnswerCitations");
                 });
 #pragma warning restore 612, 618
         }

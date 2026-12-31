@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notatka – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="save.css">
+</head>
+<body>
+<div class="page reading">
+  <header class="top">
+    <div>
+      <h1>Notatka</h1>
+      <p class="today">Dodano <time datetime="2027-01-04T19:08+01:00">4 stycznia 2027, 19:08</time></p>
+    </div>
+    <div class="controls">
+      <fieldset class="theme">
+        <legend class="vh">Motyw</legend>
+        <label><input type="radio" name="theme" id="theme-light" value="light"><span>Jasny</span></label>
+        <label><input type="radio" name="theme" id="theme-dark" value="dark" checked><span>Ciemny</span></label>
+      </fieldset>
+      <a class="back" href="home-saved.html">Wróć do kalendarza</a>
+    </div>
+  </header>
+  <main>
+    <section class="card note-card" aria-labelledby="note-label">
+      <h2 class="label" id="note-label">Zapisana odpowiedź</h2>
+      <p class="note-text">Zajęcia z gitary są w czwartki o 16:30 w sali 12, a pierwsze spotkanie jest 14 stycznia. W formularzu zapisów trzeba wpisać &lt;b&gt;gitara&lt;/b&gt; i grupę początkującą. Wpisowe 50 zł płaci się na miejscu.</p>
+      <p class="note-foot">To odpowiedź z chwili zapisania. Nie zmieni się, nawet jeśli zmienią się źródła.</p>
+    </section>
+    <section class="card saved-page" aria-labelledby="sources-label">
+      <h2 class="label" id="sources-label">Źródła</h2>
+      <ul class="source-list">
+        <li><a class="ask-source" href="#sources-label">
+          <span><strong>Zajęcia Oli w szkole muzycznej: plan na drugi semestr, sale i nauczyciele</strong> <span class="meta">Notatka, dodano 2 stycznia, 9:41</span></span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg>
+        </a></li>
+      </ul>
+      <p class="sources-gone">Część źródeł nie jest już dostępna.</p>
+    </section>
+  </main>
+</div>
+</body>
+</html>
