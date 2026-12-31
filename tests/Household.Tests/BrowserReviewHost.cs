@@ -15,6 +15,7 @@ internal static class BrowserReviewHost
         ["--browser-review", var scenario] => ReviewAsync(scenario),
         ["--browser-check"] => HomeBrowserCheck.RunAsync(null),
         ["--browser-check", var browserEndpoint] => HomeBrowserCheck.RunAsync(browserEndpoint),
+        ["--ask-eval"] => AskEvaluation.RunCommandAsync(),
         _ => ConsoleRunner.Run(args),
     };
 
