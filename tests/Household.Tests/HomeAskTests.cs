@@ -639,6 +639,10 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
             (AskTransport.Reference(data, ordinary), ordinary)));
 
         await AssertEvidenceAsync(Fact, shared, "Tytuł: Przegląd komina");
+        const string renamed = "Kominiarz: przegląd komina";
+        await AskSavedAnswerTests.CorrectAsync(owner, savedId, new() { ["title"] = renamed });
+        Assert.Contains(renamed, await owner.ReadAsync($"/items/{savedId}"), StringComparison.Ordinal);
+        await AssertEvidenceAsync(Fact, shared, "Tytuł: Przegląd komina");
         var edit = $"/items/{firstId}/edit";
         using var corrected = await owner.SendAsync(HomeClient.CorrectionRequest(edit, await owner.ReadAsync(edit), new() { ["title"] = "Poprawiony przegląd" }));
         Assert.Equal(HttpStatusCode.Redirect, corrected.StatusCode);
@@ -658,7 +662,8 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
             Assert.DoesNotContain($"/notes/{savedId}", html, StringComparison.Ordinal);
             var texts = AskTransport.Data(router.Requests.Last()).GetProperty("passages").EnumerateArray()
                 .Select(passage => passage.GetProperty("text").GetString()).ToArray();
-            Assert.DoesNotContain(texts, text => text?.Contains(answer, StringComparison.Ordinal) == true);
+            Assert.All(new[] { answer, Question, renamed }, hidden =>
+                Assert.DoesNotContain(texts, text => text?.Contains(hidden, StringComparison.Ordinal) == true));
             Assert.Equal(new[] { ordinary, visibleFirst, visibleShared, currentTitle }.OfType<string>().Count(), texts.Length);
             foreach (var expected in new[] { ordinary, visibleFirst, visibleShared, currentTitle }.OfType<string>())
             {

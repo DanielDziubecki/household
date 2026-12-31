@@ -31,6 +31,7 @@ internal static class HomeBrowserCheck
         var clock = new CalendarClock();
         await CheckAskAsync(browser, database.NewDatabase(), clock);
         await CheckHybridAskAsync(browser, database.NewDatabase(), clock);
+        await CheckLongAnswerTitlesAsync(browser, database.NewDatabase(), clock);
         await CheckPastedImageSubmitAsync(browser, clock);
         await CheckClipboardButtonAndKeyboardAsync(browser, database.ConnectionString, clock);
         await CheckPastedImageRecoveryAsync(browser, clock);
@@ -604,6 +605,49 @@ internal static class HomeBrowserCheck
         Assert.Equal(3, router.ContentRequests.Count());
         await AssertNoOverflowAsync(page);
         await context.CloseAsync();
+    }
+
+    private static async Task CheckLongAnswerTitlesAsync(IBrowser browser, string database, TimeProvider clock)
+    {
+        var router = new AskTransport();
+        await using var host = new IntakeHost(database, services =>
+        {
+            services.AddSingleton(clock);
+            services.AddHttpClient("OpenRouter").ConfigurePrimaryHttpMessageHandler(() => router);
+        }, HomeAskTests.RouterSettings());
+        host.UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
+        using var client = host.CreateClient();
+        await HomeAskTests.SeedAsync(database, IntakeHost.InventedSubject, false, "Na obóz trzeba zabrać śpiwór i kalosze.");
+        await using var context = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 375, Height = 800 } });
+        var page = await context.NewPageAsync();
+        var home = Assert.IsType<Uri>(client.BaseAddress);
+        // The unbroken question finds the note by its first five letters.
+        foreach (var question in new[] { string.Concat(Enumerable.Repeat("co zabrać ", 30))[..299] + "?", "zabrać" + new string('w', 294) })
+        {
+            Assert.Equal(300, question.Length);
+            await page.GotoAsync(home.AbsoluteUri);
+            var ask = page.GetByRole(AriaRole.Region, new() { Name = "Zapytaj" });
+            await ask.GetByLabel("Twoje pytanie").FillAsync(question);
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Zapytaj" }).ClickAsync();
+            await ask.GetByRole(AriaRole.Button, new() { Name = "Zapisz jako notatkę" }).ClickAsync();
+            await Assertions.Expect(ask.GetByRole(AriaRole.Link, new() { Name = "Otwórz notatkę" })).ToBeVisibleAsync();
+
+            await page.GotoAsync(new Uri(home, "/items").AbsoluteUri);
+            var row = page.Locator(".entry").Filter(new() { HasText = question });
+            var title = row.Locator("h3");
+            Assert.Equal(question, await title.TextContentAsync());
+            Assert.True(await title.EvaluateAsync<bool>("el => el.scrollHeight > el.clientHeight"), "The list should shorten a long title.");
+            await AssertNoOverflowAsync(page);
+            // The label lies outside the shortened title, so this click proves that the whole row still opens the item.
+            var label = await BoxAsync(row.Locator(".kind"));
+            await page.Mouse.ClickAsync(label.X + label.Width / 2, label.Y + label.Height / 2);
+
+            var full = page.Locator("#item-title");
+            await Assertions.Expect(full).ToHaveTextAsync(question);
+            Assert.True(await full.EvaluateAsync<bool>("el => getComputedStyle(el).overflow === 'visible' && el.scrollWidth <= el.clientWidth"),
+                "The item page should show the whole title.");
+            await AssertNoOverflowAsync(page);
+        }
     }
 
     private static async Task CheckHybridAskAsync(IBrowser browser, string database, TimeProvider clock)

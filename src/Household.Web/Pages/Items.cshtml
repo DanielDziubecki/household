@@ -108,12 +108,12 @@
                   var metaId = $"meta-{row.Id:D}";
                   var statusId = $"state-{row.Id:D}";
                   <li class="entry">
-                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@(row.IsNote ? "M4 20h4L19 9l-4-4L4 16zM12.5 7.5l4 4" : "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5")"/></svg>
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@(row.IsSavedAnswer ? "M7 4h10v16l-5-4-5 4z" : row.IsNote ? "M4 20h4L19 9l-4-4L4 16zM12.5 7.5l4 4" : "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5")"/></svg>
                     <div>
                       <h3><a href="/items/@row.Id" class="@(row.Item?.Title is null ? "untitled" : null)" aria-describedby="@(row.Status is null ? metaId : $"{metaId} {statusId}")">@row.Title</a></h3>
                       <p class="meta" id="@metaId">@(row.IsNote ? "Notatka" : "Plik"), dodano <time datetime="@row.IntakeAt.ToString("O")">@HomeCalendar.IntakeLabel(row.IntakeAt)</time></p>
                     </div>
-                    <p class="@(row.HasType ? "kind" : "kind kind-none")"><span class="vh">Typ: </span>@row.TypeLabel</p>
+                    <p class="@(row.LacksType ? "kind kind-none" : "kind")"><span class="vh">Typ: </span>@row.TypeLabel</p>
                     @if (row.Status is { } status)
                     {
                         <p class="@(status.IsReadingLink ? "state state-reading" : "state")" id="@statusId"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@status.IconPath"/></svg>@status.Title</p>

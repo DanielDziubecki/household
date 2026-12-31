@@ -384,15 +384,10 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         Assert.Contains("Widzisz to tylko Ty", item, StringComparison.Ordinal);
         Assert.DoesNotContain("handler=Share", item, StringComparison.Ordinal);
         Assert.Contains($"href=\"/items/{saved}/delete\"", item, StringComparison.Ordinal);
-        using var share = await PostAsync(owner, $"/items/{saved}?handler=Share", "sharing", new() { ["shared"] = "true" });
-        Assert.Equal(HttpStatusCode.NotFound, share.StatusCode);
-        Assert.Contains("Wszystkie zapisane: 1", await second.ReadAsync("/items"), StringComparison.Ordinal);
-        Assert.DoesNotContain($"/items/{saved}", await second.ReadAsync("/items"), StringComparison.Ordinal);
-        foreach (var route in new[] { "notes", "items", "sources" })
-        {
-            using var unavailable = await second.GetAsync($"/{route}/{saved}");
-            Assert.Equal(HttpStatusCode.NotFound, unavailable.StatusCode);
-        }
+        await AssertStaysPrivateAsync(AskSavedAnswerTests.Question);
+        const string renamed = "Kominiarz w styczniu";
+        await AskSavedAnswerTests.CorrectAsync(owner, saved, new() { ["title"] = renamed });
+        await AssertStaysPrivateAsync(renamed);
         using var deleted = await PostAsync(owner, $"/items/{saved}/delete");
         Assert.Equal(HttpStatusCode.Redirect, deleted.StatusCode);
         using var missing = await owner.GetAsync($"/notes/{saved}");
@@ -401,6 +396,22 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
         Assert.Empty(await db.Set<SavedAnswerCitation>().ToArrayAsync(Ct));
+
+        async Task AssertStaysPrivateAsync(string title)
+        {
+            Assert.Contains(title, await owner.ReadAsync("/items"), StringComparison.Ordinal);
+            using var share = await PostAsync(owner, $"/items/{saved}?handler=Share", "sharing", new() { ["shared"] = "true" });
+            Assert.Equal(HttpStatusCode.NotFound, share.StatusCode);
+            var list = await second.ReadAsync("/items");
+            Assert.Contains("Wszystkie zapisane: 1", list, StringComparison.Ordinal);
+            Assert.DoesNotContain($"/items/{saved}", list, StringComparison.Ordinal);
+            Assert.DoesNotContain(title, list, StringComparison.Ordinal);
+            foreach (var route in new[] { "notes", "items", "sources" })
+            {
+                using var unavailable = await second.GetAsync($"/{route}/{saved}");
+                Assert.Equal(HttpStatusCode.NotFound, unavailable.StatusCode);
+            }
+        }
     }
 
     [Fact]

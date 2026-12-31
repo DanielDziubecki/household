@@ -1,0 +1,21 @@
+/* NEW in #173. Part 1 goes to items.css, part 2 to item.css. */
+
+/* 1. Zapisane: every title takes at most three lines; the full text stays in the HTML.
+   Keep h3 without "position", or it would clip the ::after that makes the whole row a link. */
+.entry h3 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+/* The clamp would cut the link's own focus ring, so the ring goes around the row that opens. */
+.entry h3 a:focus-visible { outline: none; }
+.entry h3 a:focus-visible::after { border-radius: var(--space-s); outline: 3px solid var(--color-ink); outline-offset: 0; }
+
+/* 2. Item page: a saved question over 80 characters is shown whole, one step smaller than a short title. */
+.lead h1.title-long { font-size: var(--font-size-title); overflow-wrap: anywhere; }
+
+@media (min-width: 60rem) {
+  .lead h1.title-long { font-size: var(--font-size-display); }
+}

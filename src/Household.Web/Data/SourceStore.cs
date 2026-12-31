@@ -39,7 +39,8 @@ public sealed class SourceStore(HouseholdDbContext database)
         return source;
     }
 
-    internal async Task<Guid?> SaveAnswerAsync(string answer, IReadOnlyList<AnswerCitationKey> citations, DateTimeOffset savedAt, CancellationToken cancellationToken)
+    internal async Task<Guid?> SaveAnswerAsync(string question, string answer, IReadOnlyList<AnswerCitationKey> citations,
+        DateTimeOffset savedAt, CancellationToken cancellationToken)
     {
         var owner = database.AccountKey ?? throw new InvalidOperationException("Saving a source requires a verified account.");
         var originals = citations.Select(citation => citation.SourceId).Distinct().ToArray();
@@ -64,6 +65,7 @@ public sealed class SourceStore(HouseholdDbContext database)
             Status = SourceStatus.Succeeded,
             SavedAnswerCitations = [.. citations.Select((citation, index) => new SavedAnswerCitation(id, index, citation.SourceId, citation.Field, citation.CurrentFields))],
         });
+        database.Items.Add(ItemFacts.From(id, new(null, null, ItemOutput.Text(question.ReplaceLineEndings(" ")), null, [], [], [], [], [])));
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return id;
