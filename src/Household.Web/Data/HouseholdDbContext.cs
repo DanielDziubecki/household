@@ -1,3 +1,4 @@
+using Household.Web.Ask;
 using Household.Web.Auth;
 using Household.Web.Extraction;
 using Household.Web.Mail;
@@ -41,6 +42,9 @@ public sealed class HouseholdDbContext(DbContextOptions<HouseholdDbContext> opti
         modelBuilder.Entity<CalendarEvent>().Property(item => item.Title).HasMaxLength(300);
         modelBuilder.Entity<StoredSource>().Property(source => source.Status).HasConversion<string>();
         modelBuilder.Entity<StoredSource>().Property(source => source.PageOutcome).HasConversion<string>();
+        modelBuilder.Entity<SavedAnswerCitation>().ToTable("saved_answer_citations").HasKey(citation => new { citation.SourceId, citation.Position });
+        modelBuilder.Entity<StoredSource>().HasMany(source => source.SavedAnswerCitations).WithOne().HasForeignKey(citation => citation.SourceId);
+        modelBuilder.Entity<SavedAnswerCitation>().Property(citation => citation.Field).HasConversion<string>();
         modelBuilder.Entity<ItemFacts>().ToTable("item_facts").HasKey(item => item.SourceId);
         modelBuilder.Entity<ItemFacts>().HasOne<StoredSource>().WithOne().HasForeignKey<ItemFacts>(item => item.SourceId);
         modelBuilder.Entity<ItemFacts>().Property(item => item.OtherFactsJson).HasColumnType("jsonb");
@@ -128,7 +132,11 @@ public sealed class StoredSource
     /// <summary>The name of a <see cref="PageFetchFailure"/>, <see cref="PageUnreadableReason"/> or <see cref="LinkNoteWorker"/> category; never page content.</summary>
     public string? PageFailure { get; init; }
     public string Link => $"/sources/{Id:D}";
+    public List<SavedAnswerCitation> SavedAnswerCitations { get; init; } = [];
 }
+
+// The original ID is deliberately not a foreign key: a deleted original must not erase the note's provenance.
+public sealed record SavedAnswerCitation(Guid SourceId, int Position, Guid OriginalId, EvidenceField Field, bool CurrentFields);
 
 public sealed record CalendarEvent(Guid Id, Guid SourceId, string Title, DateOnly? Date, TimeOnly? Time, string? DateReason)
 {

@@ -1,3 +1,4 @@
+using Household.Web.Ask;
 using Household.Web.Extraction;
 using Microsoft.EntityFrameworkCore;
 
@@ -38,6 +39,58 @@ public sealed class SourceStore(HouseholdDbContext database)
         return source;
     }
 
+    internal async Task<Guid?> SaveAnswerAsync(string answer, IReadOnlyList<AnswerCitationKey> citations, DateTimeOffset savedAt, CancellationToken cancellationToken)
+    {
+        var owner = database.AccountKey ?? throw new InvalidOperationException("Saving a source requires a verified account.");
+        var originals = citations.Select(citation => citation.SourceId).Distinct().ToArray();
+        await using var transaction = await database.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
+        // Take row locks that conflict with both unsharing and deletion, then use the usual visibility filter
+        // in a fresh statement, in case either change committed while we waited for the locks.
+        await database.Database.SqlQuery<Guid>($"""
+            SELECT "Id" FROM sources WHERE "Id" = ANY ({originals}) ORDER BY "Id" FOR SHARE
+            """).ToListAsync(cancellationToken);
+        if (await database.Sources.CountAsync(source => originals.Contains(source.Id), cancellationToken) != originals.Length)
+        {
+            return null;
+        }
+
+        var id = Guid.NewGuid();
+        database.Sources.Add(new StoredSource
+        {
+            Id = id,
+            Note = answer,
+            IntakeAt = savedAt.ToUniversalTime(),
+            OwnerKey = owner,
+            Status = SourceStatus.Succeeded,
+            SavedAnswerCitations = [.. citations.Select((citation, index) => new SavedAnswerCitation(id, index, citation.SourceId, citation.Field, citation.CurrentFields))],
+        });
+        await database.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return id;
+    }
+
+    internal async Task<(IReadOnlyList<AskCitation> Visible, int Total)> ReadAnswerCitationsAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var citations = await (from saved in database.Sources.AsNoTracking()
+                               where saved.Id == id
+                               from citation in saved.SavedAnswerCitations
+                               join original in database.Sources on citation.OriginalId equals original.Id into originals
+                               from original in originals.DefaultIfEmpty()
+                               orderby citation.Position
+                               select new
+                               {
+                                   Id = (Guid?)original.Id,
+                                   Added = (DateTimeOffset?)original.IntakeAt,
+                                   citation.Field,
+                                   citation.CurrentFields,
+                                   Title = database.Items.Where(item => item.SourceId == original.Id).Select(item => item.Title).FirstOrDefault(),
+                               }).ToListAsync(cancellationToken);
+        return ([.. from citation in citations
+                    where citation.Id is not null && citation.Added is not null
+                    select AskCitation.ForSource(citation.Id.GetValueOrDefault(), citation.Field, citation.Title, citation.Added.GetValueOrDefault()) with { CurrentFields = citation.CurrentFields }],
+            citations.Count);
+    }
+
     public Task<StoredSource?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         database.Sources.AsNoTracking().SingleOrDefaultAsync(source => source.Id == id, cancellationToken);
 
@@ -45,7 +98,7 @@ public sealed class SourceStore(HouseholdDbContext database)
         await database.OwnedSources.Where(source => source.Id == id).ExecuteDeleteAsync(cancellationToken) == 1;
 
     public async Task<bool> SetSharedAsync(Guid id, bool shared, CancellationToken cancellationToken) =>
-        await database.OwnedSources.Where(source => source.Id == id)
+        await database.OwnedSources.Where(source => source.Id == id && !source.SavedAnswerCitations.Any())
             .ExecuteUpdateAsync(update => update.SetProperty(source => source.IsShared, shared), cancellationToken) == 1;
 
     /// <summary>Saves the reading's status and facts together. Returns false when the source is gone.</summary>

@@ -30,7 +30,7 @@ internal sealed class AskEvidence(HouseholdDbContext database)
         var items = forIndexing ? database.Items.IgnoreQueryFilters() : database.Items;
         var events = forIndexing ? database.Events.IgnoreQueryFilters() : database.Events;
         var payments = forIndexing ? database.Payments.IgnoreQueryFilters() : database.Payments;
-        return sources.Select(source => new SourceText(source.Id, source.IntakeAt, source.Note, source.PageText, source.PageOutcome,
+        return sources.Select(source => new SourceText(source.Id, source.IntakeAt, source.Note, source.PageText, source.PageOutcome, source.SavedAnswerCitations.Any(),
             items.FirstOrDefault(item => item.SourceId == source.Id),
             events.Where(row => row.SourceId == source.Id).OrderBy(row => row.Id).ToArray(),
             payments.Where(row => row.SourceId == source.Id).OrderBy(row => row.Id).ToArray()));
@@ -46,8 +46,7 @@ internal sealed class AskEvidence(HouseholdDbContext database)
         var version = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(current)));
         foreach (var (field, text) in new[] { (EvidenceField.Note, row.Note), (EvidenceField.Page, row.Page) })
         {
-            // The saved-answer ticket will supply its persisted provenance here for all retrieval and indexing paths.
-            if (!EvidenceEligibility.Allows(field, text, row.Outcome, isSavedAnswer: false) || text is null)
+            if (!EvidenceEligibility.Allows(field, text, row.Outcome, row.IsSavedAnswer) || text is null)
             {
                 continue;
             }
@@ -146,7 +145,7 @@ internal sealed class AskEvidence(HouseholdDbContext database)
         yield return line;
     }
 
-    internal sealed record SourceText(Guid Id, DateTimeOffset Added, string? Note, string? Page, PageOutcome? Outcome,
+    internal sealed record SourceText(Guid Id, DateTimeOffset Added, string? Note, string? Page, PageOutcome? Outcome, bool IsSavedAnswer,
         ItemFacts? Item, CalendarEvent[] Events, Payment[] Payments);
 
     internal sealed record Candidate(Guid SourceId, EvidenceField Field, int Ordinal, string Text, DateTimeOffset Added, string CurrentVersion)
