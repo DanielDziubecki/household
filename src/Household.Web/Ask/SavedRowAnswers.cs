@@ -20,7 +20,11 @@ internal sealed record CalculationIntent(string Operation, DateOnly? From = null
 }
 
 public sealed record CalculatedAnswer(string Scope, IReadOnlyList<string> Figures, IReadOnlyList<CalculatedRow> Rows,
-    string RowLabel = "Z czego to wynika", bool Words = false, CalculatedStart? Start = null, string? Note = null, bool Partial = false);
+    string RowLabel = "Z czego to wynika", bool Words = false, CalculatedStart? Start = null, string? Note = null, bool Partial = false)
+{
+    /// <summary>The title filter fits no visible row, whatever its period or status, so a note may still know the answer.</summary>
+    public bool TitleNotFound { get; init; }
+}
 
 public sealed record CalculatedStart(string Iso, string Label, bool IsRange)
 {
@@ -42,16 +46,12 @@ public sealed class SavedRowAnswers(HouseholdDbContext database)
 
     private async Task<CalculatedAnswer> EventsAsync(CalculationIntent intent, DateOnly today, CancellationToken cancellationToken)
     {
+        var words = TitleWords(intent);
         var events = database.Events.AsNoTracking().Where(row => row.Date.HasValue);
         if (intent.From is { } from && intent.Through is { } through)
         {
             // An event's last day belongs to the event, just as on the Home calendar.
             events = events.Where(row => row.Date <= through && (row.EndDate ?? row.Date) >= from);
-        }
-        if (intent.Title?.Trim() is { } title)
-        {
-            var pattern = LiteralPattern(title);
-            events = events.Where(row => EF.Functions.ILike(row.Title, pattern, "\\"));
         }
         var matches = await (from row in events
                              join source in database.Sources on row.SourceId equals source.Id
@@ -61,6 +61,10 @@ public sealed class SavedRowAnswers(HouseholdDbContext database)
                                  Row = row,
                                  ItemTitle = database.Items.Where(item => item.SourceId == source.Id).Select(item => item.Title).FirstOrDefault(),
                              }).ToListAsync(cancellationToken);
+        if (words is not null)
+        {
+            matches.RemoveAll(match => !words.AllIn(match.Row.Title));
+        }
         var scope = "Wydarzenia" + TitleScope(intent) + (intent.From is { } first ? " w dniach " + EventDateRange.Label(first, intent.Through)
             : intent.Title is null ? " z zapisaną datą" : "");
         var rows = matches.GroupBy(match => match.Row.SourceId).Select(group =>
@@ -69,20 +73,22 @@ public sealed class SavedRowAnswers(HouseholdDbContext database)
             return new CalculatedRow(group.Key, only ? group.First().Row.Title : ItemTitle(group.First().ItemTitle, group.First().Row.Title),
                 [.. group.Select(match => (only ? "" : match.Row.Title + ": ") + EventDetail(match.Row, today))]);
         }).ToArray();
-        if (intent.Operation == "event_dates")
+        if (matches.Count == 0)
         {
-            if (matches.Count == 0)
+            var dates = intent.Operation == "event_dates";
+            return new(scope, [dates ? "Nie ma zapisanej daty" : Plural(0, "wydarzenie", "wydarzenia", "wydarzeń")], [], Words: dates)
             {
-                return new(scope, ["Nie ma zapisanej daty"], rows, Words: true);
-            }
-            if (matches.Count == 1)
-            {
-                var row = matches[0].Row;
-                var date = row.Date.GetValueOrDefault();
-                return new(scope, [EventDateRange.Label(date, row.EndDate)], [new(row.SourceId, row.Title, [])],
-                    Start: new(ItemModel.DateTimeAttribute(date, row.Time), $"{ItemModel.Weekday(date)}, {TimeLabel(row.Time)}",
-                        EventDateRange.IsRange(date, row.EndDate)));
-            }
+                TitleNotFound = words is not null && !(await database.Events.Where(row => row.Date.HasValue)
+                    .Select(row => row.Title).ToListAsync(cancellationToken)).Any(words.AllIn),
+            };
+        }
+        if (intent.Operation == "event_dates" && matches.Count == 1)
+        {
+            var row = matches[0].Row;
+            var date = row.Date.GetValueOrDefault();
+            return new(scope, [EventDateRange.Label(date, row.EndDate)], [new(row.SourceId, row.Title, [])],
+                Start: new(ItemModel.DateTimeAttribute(date, row.Time), $"{ItemModel.Weekday(date)}, {TimeLabel(row.Time)}",
+                    EventDateRange.IsRange(date, row.EndDate)));
         }
         return new(scope, [Plural(matches.Count, "wydarzenie", "wydarzenia", "wydarzeń")], rows,
             intent.Operation == "event_dates" ? "Terminy" : "Z czego to wynika");
@@ -90,6 +96,7 @@ public sealed class SavedRowAnswers(HouseholdDbContext database)
 
     private async Task<CalculatedAnswer> PaymentsAsync(CalculationIntent intent, DateOnly today, CancellationToken cancellationToken)
     {
+        var words = TitleWords(intent);
         var due = intent.Operation == "due_payments";
         var payments = VisiblePayments.Ordered(database, due);
         payments = intent.Status switch
@@ -103,16 +110,15 @@ public sealed class SavedRowAnswers(HouseholdDbContext database)
         {
             payments = payments.Where(match => match.Payment.Date >= from && match.Payment.Date <= through);
         }
-        if (intent.Title?.Trim() is { } title)
-        {
-            var pattern = LiteralPattern(title);
-            payments = payments.Where(match => EF.Functions.ILike(match.Payment.Title, pattern, "\\"));
-        }
         var matches = await payments.Select(match => new
         {
             match.Payment,
             ItemTitle = database.Items.Where(item => item.SourceId == match.Payment.SourceId).Select(item => item.Title).FirstOrDefault(),
         }).ToListAsync(cancellationToken);
+        if (words is not null)
+        {
+            matches.RemoveAll(match => !words.AllIn(match.Payment.Title));
+        }
         var status = due ? intent.Status ?? "unpaid" : intent.Status;
         var scope = (status switch
         {
@@ -138,7 +144,11 @@ public sealed class SavedRowAnswers(HouseholdDbContext database)
         }
         if (matches.Count == 0)
         {
-            return new(scope, ["Nie ma takich rachunków"], [], Words: true);
+            return new(scope, ["Nie ma takich rachunków"], [], Words: true)
+            {
+                TitleNotFound = words is not null
+                    && !(await database.Payments.Select(row => row.Title).ToListAsync(cancellationToken)).Any(words.AllIn),
+            };
         }
         if (due)
         {
@@ -168,8 +178,8 @@ public sealed class SavedRowAnswers(HouseholdDbContext database)
     }
 
     private static string TitleScope(CalculationIntent intent) => intent.Title?.Trim() is { } title ? $" z „{title}” w tytule" : "";
-    private static string LiteralPattern(string title) => "%" + title.Replace("\\", "\\\\", StringComparison.Ordinal)
-        .Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+    // Compared in memory by the same rule as notes, because the database can't ignore accents or Polish endings.
+    private static AskWords? TitleWords(CalculationIntent intent) => intent.Title is { } title ? new(title) : null;
     private static string ItemTitle(string? title, string fallback) => string.IsNullOrWhiteSpace(title) ? fallback : title;
     private static string Day(DateOnly date, DateOnly today) => date.Year == today.Year ? HomeCalendar.DayLabel(date) : EventDateRange.Label(date, null);
     private static string TimeLabel(TimeOnly? time) => time is { } known ? ItemModel.TimeLabel(known) : "bez podanej godziny";

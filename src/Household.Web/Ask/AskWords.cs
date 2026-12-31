@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace Household.Web.Ask;
 
-/// <summary>The words of a question, compared with a text by their beginnings, so Polish endings, case and accents don't matter.</summary>
+/// <summary>The words of a question or a title filter, compared with a text by their beginnings, so Polish endings, case and accents don't matter.</summary>
 internal sealed partial class AskWords
 {
     // Words that say nothing about the subject and stand in almost every note. Written the way Fold writes them.
@@ -31,6 +31,9 @@ internal sealed partial class AskWords
             : words.Any(word => word.StartsWith(beginning, StringComparison.Ordinal))).ToArray();
         return (found.Length, found.Sum(beginning => beginning.Length));
     }
+
+    /// <summary>Whether the text has every word; no words at all match nothing.</summary>
+    public bool AllIn(string text) => !IsEmpty && Score(text).Words == _beginnings.Length;
 
     private static string Beginning(string word) => word[..Math.Min(word.Length, Math.Clamp(word.Length - 2, 3, 5))];
 

@@ -61,14 +61,16 @@ public sealed class AskService(HouseholdDbContext database, AskUsageStore usage,
             {
                 return new(AskOutcome.Failed, question);
             }
-            if (classification.Intent is { IsValid: true } intent)
+            var calculated = classification.Intent is { IsValid: true } intent
+                ? new AskResult(AskOutcome.Answered, question) { Calculation = await calculations.AnswerAsync(intent, today, cancellationToken) }
+                : null;
+            if (calculated is { Calculation.TitleNotFound: false })
             {
-                return new(AskOutcome.Answered, question)
-                {
-                    Calculation = await calculations.AnswerAsync(intent, today, cancellationToken),
-                };
+                return calculated;
             }
-            return await AnswerFromContentAsync(route, question, candidates, charge => cost = (cost ?? 0) + charge, cancellationToken);
+            var content = await AnswerFromContentAsync(route, question, candidates, charge => cost = (cost ?? 0) + charge, cancellationToken);
+            // When the notes don't know either, the empty calculation at least says what was searched.
+            return content.Outcome == AskOutcome.Unknown && calculated is not null ? calculated : content;
         }
         finally
         {
