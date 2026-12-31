@@ -422,6 +422,35 @@
     if (!button.hasAttribute('aria-busy')) void askHome(form, current, button, url);
   });
 
+  async function saveAnswer(form, current, button) {
+    const status = byId('ask-status');
+    const data = new URLSearchParams(new FormData(form));
+    form.querySelector('.action-problem')?.remove();
+    setBusy(button, true);
+    try {
+      const next = await loadRegion(form.action, current.id, { method: 'POST', body: data });
+      if (!next || !current.isConnected) return;
+      const link = next.querySelector('.ask-saved a');
+      replace(current, next, () => link || next.querySelector('[role="alert"]'));
+      status.textContent = link ? 'Zapisano jako notatkę.' : '';
+    } catch {
+      if (current.isConnected) showError(form, null, 'Nie udało się potwierdzić zapisu',
+        'Sprawdź w Zapisanych, czy notatka już tam jest. Jeśli nie, spróbuj jeszcze raz.');
+    } finally {
+      setBusy(button, false);
+    }
+  }
+
+  document.addEventListener('submit', event => {
+    const form = event.target;
+    if (event.defaultPrevented || !form.matches('form[data-ask-save]')) return;
+    const current = form.closest('#ask-keep');
+    if (!current || new URL(form.action).origin !== location.origin) return;
+    event.preventDefault();
+    const button = form.querySelector('button[type="submit"]');
+    if (!button.hasAttribute('aria-busy')) void saveAnswer(form, current, button);
+  });
+
   const proofActions = {
     read: { progress: 'Odczytuję skrzynkę testową…', done: 'Odczyt zakończony.' },
     disconnect: { progress: 'Odłączam skrzynkę testową…', done: 'Odłączono skrzynkę testową.' },

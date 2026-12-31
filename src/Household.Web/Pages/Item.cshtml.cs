@@ -19,8 +19,9 @@ public sealed class ItemModel(HouseholdDbContext database, SourceStore sources, 
     public IReadOnlyList<CalendarEvent> Events { get; private set; } = [];
     public IReadOnlyList<Payment> Payments { get; private set; } = [];
     public ReadingStatus? Status { get; private set; }
-    /// <summary>Null unless the viewer owns the item: only its owner may share or delete it.</summary>
     public SharingPanel? Sharing { get; private set; }
+    public bool CanDelete { get; private set; }
+    public bool IsSavedAnswer { get; private set; }
     public bool IsNote { get; private set; }
     /// <summary>The note's page or facts may still be being read in the background.</summary>
     public bool IsLinkPending { get; private set; }
@@ -50,6 +51,7 @@ public sealed class ItemModel(HouseholdDbContext database, SourceStore sources, 
                                source.MediaType,
                                source.PageOutcome,
                                IsNote = source.Note != null,
+                               IsSavedAnswer = source.SavedAnswerCitations.Any(),
                                source.IsShared,
                                IsOwned = owned.Any(row => row.Id == source.Id),
                            })
@@ -62,7 +64,9 @@ public sealed class ItemModel(HouseholdDbContext database, SourceStore sources, 
         }
 
         SourceId = id;
-        if (saved.IsOwned)
+        CanDelete = saved.IsOwned;
+        IsSavedAnswer = saved.IsSavedAnswer;
+        if (saved.IsOwned && !IsSavedAnswer)
         {
             Sharing = new(id, saved.IsShared, JustChanged: TempData[JustSharedKey] is Guid changed && changed == id);
         }
