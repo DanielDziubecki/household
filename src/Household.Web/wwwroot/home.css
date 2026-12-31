@@ -322,6 +322,57 @@ a { color: inherit; text-underline-offset: 0.2em; }
 }
 @media (prefers-reduced-motion: reduce) { .ask-strip .ring { animation: none; } }
 
+.ask-keep { margin-top: var(--space-m); }
+.ask-save {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  width: 100%;
+  min-height: var(--space-touch);
+  padding: 0 var(--space-l) 0 var(--space-m);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--color-ink);
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ask-save .icon { width: var(--space-l); height: var(--space-l); }
+.ask-save:hover { background: var(--color-ink); color: var(--color-white); }
+.ask-keep-hint { margin-top: var(--space-s); color: var(--color-ink-soft); font-size: var(--font-size-small); text-align: center; }
+.ask-keep > .ask-strip { margin-top: 0; }
+.ask-keep .action-problem { margin-top: var(--space-m); }
+.ask-saved {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 var(--space-s);
+  padding: var(--space-m) var(--space-m) var(--space-xs);
+  border-radius: var(--radius-control);
+  background: var(--color-white);
+  box-shadow: inset 0 0 0 2px var(--color-tint);
+  font-size: var(--font-size-small);
+}
+.ask-saved .icon { width: var(--space-l); height: var(--space-l); }
+.ask-saved circle { fill: var(--color-ink); stroke: var(--color-ink); }
+.ask-saved path { stroke: var(--color-white); }
+.ask-saved strong { display: block; font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); }
+.ask-saved p { color: var(--color-ink-soft); }
+.ask-saved a {
+  grid-column: 2;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space-touch);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+}
+.ask-saved a:hover { text-decoration-thickness: 3px; }
+.ask-saved a:focus-visible { border-radius: var(--space-xs); }
+
 /* Intake: one tinted box holds the note field and the file area. */
 .box {
   margin: var(--space-m) 0;
@@ -437,7 +488,7 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .notice .outcome { font-weight: var(--font-weight-semibold); }
 .problem { background: var(--color-attention); }
 
-/* Note page: the saved note, as typed. */
+/* Note page: literal text, with snapshots and citations displayed separately. */
 .reading { max-width: calc(var(--space-page) * 0.6); }
 .note-text {
   margin: var(--space-m) 0 var(--space-l);
@@ -455,6 +506,9 @@ a { color: inherit; text-underline-offset: 0.2em; }
 
 /* The snapshot is a quieter layer beneath the original note. */
 .note-card { z-index: 1; }
+.source-list { overflow-wrap: anywhere; }
+.sources-gone { margin-top: var(--space-m); color: var(--color-ink-soft); font-size: var(--font-size-small); }
+.label + .sources-gone { color: var(--color-ink); font-size: var(--font-size-body); }
 .reading .saved-page {
   margin-top: calc(var(--space-peek) * -1);
   padding-top: calc(var(--space-peek) + var(--space-l));
@@ -507,6 +561,11 @@ a { color: inherit; text-underline-offset: 0.2em; }
   .events .card { padding-right: var(--space-xl); padding-left: var(--space-xl); }
   .reading .card { padding: var(--space-xl); }
   .reading .saved-page { padding-top: calc(var(--space-peek) + var(--space-xl)); }
+  .ask-keep form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-s) var(--space-m); }
+  .ask-keep form > .action-problem { width: 100%; margin-top: 0; }
+  .ask-save { width: auto; }
+  .ask-keep-hint { margin-top: 0; text-align: left; }
+  .source-list .ask-source { padding: var(--space-m) var(--space-l); }
   .page-link { padding: var(--space-m) var(--space-l); }
 }
 

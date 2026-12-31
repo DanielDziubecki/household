@@ -562,7 +562,24 @@ internal static class HomeBrowserCheck
         await Assertions.Expect(input).ToBeFocusedAsync();
         await Assertions.Expect(status).ToContainTextAsync("Jest odpowiedź:");
         await AssertNoOverflowAsync(page);
-        await source.ClickAsync();
+        var save = ask.GetByRole(AriaRole.Button, new() { Name = "Zapisz jako notatkę" });
+        await input.FillAsync("Jeszcze jedno pytanie");
+        await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
+        await save.FocusAsync();
+        var scroll = await ScrollAsync(page);
+        await save.PressAsync("Enter");
+        var openNote = ask.GetByRole(AriaRole.Link, new() { Name = "Otwórz notatkę" });
+        await Assertions.Expect(openNote).ToBeFocusedAsync();
+        await Assertions.Expect(status).ToHaveTextAsync("Zapisano jako notatkę.");
+        await Assertions.Expect(input).ToHaveValueAsync("Jeszcze jedno pytanie");
+        await Assertions.Expect(ask.Locator(".said")).ToHaveTextAsync(pageFact);
+        await Assertions.Expect(source).ToHaveCountAsync(1);
+        await Assertions.Expect(page).ToHaveURLAsync(home.AbsoluteUri);
+        Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
+        await AssertScrollAsync(page, scroll);
+        await openNote.ClickAsync();
+        await Assertions.Expect(page.Locator(".note-text")).ToHaveTextAsync(pageFact);
+        await page.Locator(".source-list .ask-source").ClickAsync();
         await Assertions.Expect(page).ToHaveURLAsync(new Uri(home, $"/notes/{savedPage}#page-label").AbsoluteUri);
         await Assertions.Expect(page.Locator(".saved-page")).ToContainTextAsync(pageFact);
 

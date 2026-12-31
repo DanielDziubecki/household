@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Household.Web.Ask;
 using Household.Web.Data;
+using Household.Web.Extraction;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -609,6 +610,62 @@ public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<Postg
             return ask;
         });
     }, settings);
+
+    [Fact]
+    public async Task LexicalEvidenceExcludesSavedAnswersBeforeAndAfterTheirOriginalsChange()
+    {
+        const string answer = "Przegląd komina: koniecznie potwierdzić wizytę.";
+        const string ordinary = "Przegląd komina: zapisać numer protokołu.";
+        const string shared = "Przegląd komina umówiono w warsztacie.";
+        var database = postgres.NewDatabase();
+        var google = new AuthTests.FakeGoogle();
+        var router = new AskTransport
+        {
+            Respond = (data, _) => Task.FromResult(AskTransport.Completion(answer, null,
+                (AskTransport.Reference(data, Fact), Fact), (AskTransport.Reference(data, shared), shared))),
+        };
+        await using var app = AskSavedAnswerTests.Host(database, google, router,
+            services => services.AddSingleton<IEventExtractor, AskSavedAnswerTests.TitledNoteReading>());
+        using var owner = new AuthTests.Browser(app);
+        using var second = new AuthTests.Browser(app);
+        await SignInAsync(google, owner);
+        await OwnerPrivacyTests.SignInAsync(google, second, OwnerPrivacyTests.SecondSubject, OwnerPrivacyTests.SecondEmail);
+        var firstId = await OwnerPrivacyTests.SaveAsync(owner, Fact);
+        var sharedId = await SeedAsync(database, OwnerPrivacyTests.SecondSubject, true, shared);
+        var ordinaryId = await SeedAsync(database, OwnerPrivacyTests.OwnerSubject, false, ordinary);
+        var result = await AskSavedAnswerTests.AskAsync(owner);
+        var savedId = AskSavedAnswerTests.SavedId(await AskSavedAnswerTests.SaveAsync(owner, AskSavedAnswerTests.Payload(result)));
+        router.Respond = (data, _) => Task.FromResult(AskTransport.Completion(ordinary, null,
+            (AskTransport.Reference(data, ordinary), ordinary)));
+
+        await AssertEvidenceAsync(Fact, shared, "Tytuł: Przegląd komina");
+        var edit = $"/items/{firstId}/edit";
+        using var corrected = await owner.SendAsync(HomeClient.CorrectionRequest(edit, await owner.ReadAsync(edit), new() { ["title"] = "Poprawiony przegląd" }));
+        Assert.Equal(HttpStatusCode.Redirect, corrected.StatusCode);
+        Assert.Contains("Poprawiony przegląd", await owner.ReadAsync($"/items/{firstId}"), StringComparison.Ordinal);
+        await AssertEvidenceAsync(Fact, shared, "Tytuł: Poprawiony przegląd");
+        using var deleted = await OwnerPrivacyTests.PostAsync(owner, $"/items/{firstId}/delete");
+        Assert.Equal(HttpStatusCode.Redirect, deleted.StatusCode);
+        await AssertEvidenceAsync(null, shared);
+        using var unshared = await OwnerPrivacyTests.PostAsync(second, $"/items/{sharedId}?handler=Share", fields: new() { ["shared"] = "false" });
+        Assert.Equal(HttpStatusCode.Redirect, unshared.StatusCode);
+        await AssertEvidenceAsync(null, null);
+
+        async Task AssertEvidenceAsync(string? visibleFirst, string? visibleShared, string? currentTitle = null)
+        {
+            var html = await AskAsync(owner, Question);
+            Assert.Contains($"href=\"/notes/{ordinaryId}\"", html, StringComparison.Ordinal);
+            Assert.DoesNotContain($"/notes/{savedId}", html, StringComparison.Ordinal);
+            var texts = AskTransport.Data(router.Requests.Last()).GetProperty("passages").EnumerateArray()
+                .Select(passage => passage.GetProperty("text").GetString()).ToArray();
+            Assert.DoesNotContain(texts, text => text?.Contains(answer, StringComparison.Ordinal) == true);
+            Assert.Equal(new[] { ordinary, visibleFirst, visibleShared, currentTitle }.OfType<string>().Count(), texts.Length);
+            foreach (var expected in new[] { ordinary, visibleFirst, visibleShared, currentTitle }.OfType<string>())
+            {
+                Assert.Contains(texts, text => text?.Contains(expected, StringComparison.Ordinal) == true);
+            }
+        }
+    }
 
     private static Task SignInAsync(AuthTests.FakeGoogle google, AuthTests.Browser owner) =>
         OwnerPrivacyTests.SignInAsync(google, owner, OwnerPrivacyTests.OwnerSubject, IntakeHost.AllowedEmail);

@@ -1,0 +1,74 @@
+/* NEW in #163. The Ask and note rules go to home.css, the last rule to item.css. */
+
+/* 1. Below the sources: the save button. The confirmation or refusal takes the same place. */
+.ask-keep { margin-top: var(--space-m); }
+
+/* Outlined, so it is neither a source (tinted) nor the send button (black).
+   The button also has the class .undo, which gives it the busy state from feedback.css. */
+.ask-save {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  width: 100%;
+  min-height: var(--space-touch);
+  padding: 0 var(--space-l) 0 var(--space-m);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--color-ink);
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ask-save .icon { width: var(--space-l); height: var(--space-l); }
+.ask-save:hover { background: var(--color-ink); color: var(--color-white); }
+.ask-keep-hint { margin-top: var(--space-s); color: var(--color-ink-soft); font-size: var(--font-size-small); text-align: center; }
+.ask-keep > .ask-strip { margin-top: 0; }
+.ask-keep .action-problem { margin-top: var(--space-m); }
+
+/* 2. Saved: a white slip, so it doesn't look like one more source. */
+.ask-saved {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 var(--space-s);
+  padding: var(--space-m) var(--space-m) var(--space-xs);
+  border-radius: var(--radius-control);
+  background: var(--color-white);
+  box-shadow: inset 0 0 0 2px var(--color-tint);
+  font-size: var(--font-size-small);
+}
+.ask-saved .icon { width: var(--space-l); height: var(--space-l); }
+.ask-saved circle { fill: var(--color-ink); stroke: var(--color-ink); }
+.ask-saved path { stroke: var(--color-white); }
+.ask-saved strong { display: block; font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); }
+.ask-saved p { color: var(--color-ink-soft); }
+.ask-saved a {
+  grid-column: 2;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space-touch);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+}
+.ask-saved a:hover { text-decoration-thickness: 3px; }
+.ask-saved a:focus-visible { border-radius: var(--space-xs); }
+
+/* 3. The note page: the sources lie under the answer, in the layer that .saved-page already has. */
+.source-list { overflow-wrap: anywhere; }
+.sources-gone { margin-top: var(--space-m); color: var(--color-ink-soft); font-size: var(--font-size-small); }
+.label + .sources-gone { color: var(--color-ink); font-size: var(--font-size-body); }
+
+@media (min-width: 60rem) {
+  .ask-keep form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-s) var(--space-m); }
+  .ask-keep form > .action-problem { width: 100%; margin-top: 0; }
+  .ask-save { width: auto; }
+  .ask-keep-hint { margin-top: 0; text-align: left; }
+  .source-list .ask-source { padding: var(--space-m) var(--space-l); }
+}
+
+/* 4. The item page (item.css): the panel of a saved answer has a lock and no button. */
+.sharing > .icon { width: var(--space-l); height: var(--space-l); }

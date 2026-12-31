@@ -224,6 +224,49 @@ public sealed class HomeCalculationTests(PostgresFixture postgres) : IClassFixtu
         Assert.Equal(0.015m, Assert.Single(await HomeAskTests.ClaimsAsync(app)).ReportedCost);
     }
 
+    [Fact]
+    public async Task CalculatedAnswerWithoutQuotedSourcesDoesNotOfferSaving()
+    {
+        var google = new AuthTests.FakeGoogle();
+        var router = new AskTransport { Classify = _ => Intent("total_payments", title: "prąd") };
+        await using var app = Host(google, router);
+        using var owner = new AuthTests.Browser(app);
+        await SignInAsync(google, owner);
+        var source = await OwnerPrivacyTests.SaveAsync(owner, "Rachunek za prąd");
+        await SeedAsync(app, [], [Bill(source, "Rachunek za prąd", Today, 90m)]);
+
+        var html = await HomeAskTests.AskAsync(owner, "ile kosztuje prąd?");
+
+        Assert.Contains(">90,00\u00a0zł</p>", html, StringComparison.Ordinal);
+        Assert.Equal([source], Links(html));
+        Assert.DoesNotContain("Zapisz jako notatkę", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("name=\"payload\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnswerFromTheNotesAfterAnUnmatchedTitleCanBeSaved()
+    {
+        const string note = "Wywóz choinek będzie 9 stycznia rano.";
+        var google = new AuthTests.FakeGoogle();
+        var router = new AskTransport
+        {
+            Classify = _ => Intent("event_dates", title: "wywóz choinka"),
+            Respond = (data, _) => Task.FromResult(AskTransport.Completion(note, null, (AskTransport.Reference(data, note), note))),
+        };
+        await using var app = Host(google, router);
+        using var owner = new AuthTests.Browser(app);
+        await SignInAsync(google, owner);
+        var source = await OwnerPrivacyTests.SaveAsync(owner, note);
+
+        var html = await HomeAskTests.AskAsync(owner, "kiedy jest wywóz choinek?");
+        Assert.Contains("Zapisz jako notatkę", html, StringComparison.Ordinal);
+        var saved = AskSavedAnswerTests.SavedId(await AskSavedAnswerTests.SaveAsync(owner, AskSavedAnswerTests.Payload(html)));
+
+        var reopened = WebUtility.HtmlDecode(await owner.ReadAsync($"/notes/{saved}"));
+        Assert.Contains($"<p class=\"note-text\">{note}</p>", reopened, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/notes/{source}\"", reopened, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("count_events", "Wydarzenia z „przegląd kominiarski” w tytule", "0 wydarzeń")]
     [InlineData("event_dates", "Wydarzenia z „przegląd kominiarski” w tytule", "Nie ma zapisanej daty")]
