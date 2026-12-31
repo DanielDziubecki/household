@@ -1,0 +1,39 @@
+/* NEW in #161. The .ask-body and .ask-paused rules go into home.css, after .ask-strip; .ask-unread goes into item.css. */
+
+/* A column, so the pause notice stays last even when region-fetch.js appends a connection failure. */
+.ask-body { display: flex; flex-direction: column; }
+
+/* File reading is paused. A footnote to the card, not a strip: strips report what happened to the question. */
+.ask-paused {
+  order: 1;
+  display: flex;
+  gap: var(--space-s);
+  margin-top: var(--space-l);
+  padding-top: var(--space-m);
+  border-top: 1px solid var(--color-tint);
+  font-size: var(--font-size-small);
+}
+.ask-paused > div { min-width: 0; }
+.ask-paused strong { display: block; font-weight: var(--font-weight-semibold); }
+.ask-paused p { color: var(--color-ink-soft); text-wrap: pretty; }
+.ask-paused .icon { width: var(--space-l); height: var(--space-l); }
+
+/* Item page: Ask has no text from this file. An outline, like "Bez typu", means something is missing;
+   yellow stays with facts that failed or need checking. */
+.ask-unread {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-m);
+  margin-top: var(--space-l);
+  padding: var(--space-m);
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 0 0 1px var(--color-ink-soft);
+}
+.ask-unread h2 { font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); line-height: var(--line-height-text); text-wrap: pretty; }
+.ask-unread p { font-size: var(--font-size-small); text-wrap: pretty; }
+.ask-unread p + p { margin-top: var(--space-xs); color: var(--color-ink-soft); }
+.ask-unread .icon { width: var(--space-l); height: var(--space-l); }
+
+@media (min-width: 60rem) {
+  .ask-unread { padding: var(--space-m) var(--space-l); }
+}
