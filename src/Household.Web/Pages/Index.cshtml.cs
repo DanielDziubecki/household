@@ -330,11 +330,8 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
                 .Select(payment => new PaidConfirmation(payment.Id, payment.Title, payment.Date))
                 .SingleOrDefaultAsync(cancellationToken)
             : null;
-        Payments = new(today, await (from payment in database.Payments
-                                     join source in database.Sources on payment.SourceId equals source.Id
-                                     where !payment.IsPaid && payment.Date.HasValue
-                                     orderby payment.Date, source.IntakeAt, payment.Id
-                                     select new UpcomingPayment(payment, payment.Date.GetValueOrDefault(), source.Note != null))
+        Payments = new(today, await VisiblePayments.Ordered(database, onlyDue: true)
+            .Select(match => new UpcomingPayment(match.Payment, match.Payment.Date.GetValueOrDefault(), match.IsNote))
             .ToListAsync(cancellationToken), paid, AnnounceConfirmation: !IsPaymentRegionRequest);
 
         EventView? justAdded = null;
