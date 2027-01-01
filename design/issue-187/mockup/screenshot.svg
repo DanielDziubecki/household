@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="700" viewBox="0 0 390 700" font-family="Arial, sans-serif">
+  <rect width="390" height="700" fill="#ffffff"/>
+  <rect width="390" height="104" fill="#e6ebf0"/>
+  <text x="195" y="68" font-size="30" font-weight="700" fill="#1d2733" text-anchor="middle">Przychodnia</text>
+  <rect x="24" y="136" width="320" height="260" rx="28" fill="#e6ebf0"/>
+  <text font-size="30" fill="#1d2733"><tspan x="52" y="190" font-weight="700">Wizyta Oli</tspan><tspan x="52" y="238">piątek, 21 maja</tspan><tspan x="52" y="286">godz. 17:00</tspan><tspan x="52" y="334">gabinet 6</tspan></text>
+  <rect x="166" y="428" width="200" height="76" rx="28" fill="#2f7d6b"/>
+  <text x="266" y="476" font-size="30" fill="#ffffff" text-anchor="middle">Dziękuję</text>
+  <rect x="24" y="612" width="342" height="60" rx="30" fill="#e6ebf0"/>
+</svg>
