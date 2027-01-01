@@ -186,8 +186,8 @@ public sealed partial class HostingTests(PostgresFixture postgres) : IClassFixtu
 
     private static async Task<string> SaveNoteAsync(AuthTests.Browser browser, string note)
     {
-        var token = RequestToken().Match(await browser.ReadAsync("/")).Groups[1].Value;
-        using var result = await browser.PostAsync("/", new() { ["note"] = note, ["__RequestVerificationToken"] = token });
+        var token = RequestToken().Match(await browser.ReadAsync("/add")).Groups[1].Value;
+        using var result = await browser.PostAsync("/add", new() { ["note"] = note, ["__RequestVerificationToken"] = token });
         Assert.Equal(HttpStatusCode.Redirect, result.StatusCode);
         var redirect = new Uri(new Uri("http://localhost"), Assert.IsType<Uri>(result.Headers.Location));
         var id = QueryHelpers.ParseQuery(redirect.Query)["submitted"].ToString();

@@ -61,7 +61,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         using var app = CreateHost(provider);
         using var client = app.CreateClient();
         var first = await HomeClient.UploadAsync(client, await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct), "type.png", ct);
-        Assert.Contains("Przypisano typ: " + approved, WebUtility.HtmlDecode(await HomeClient.PostTypeFormAsync(client, first, "Accept", HomeClient.SourceId(first), [], ct)), StringComparison.Ordinal);
+        Assert.Contains("Przypisano typ: " + approved, WebUtility.HtmlDecode(await HomeClient.PostTypeFormAsync(client, await client.GetStringAsync(new Uri("/", UriKind.Relative), ct), "Accept", HomeClient.ItemId(first), [], ct)), StringComparison.Ordinal);
         var path = await AddNoteAsync(client, ct);
 
         var edit = await client.GetStringAsync(new Uri(path + "/edit", UriKind.Relative), ct);

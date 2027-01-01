@@ -43,20 +43,12 @@
     window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
   }
 
-  function replace(current, next, focus, anchorIntake) {
-    const update = () => {
+  function replace(current, next, focus) {
+    preserveScroll(() => {
       const hadFocus = current.contains(document.activeElement);
       current.replaceWith(next);
       if (hadFocus) focus?.()?.focus({ preventScroll: true });
-    };
-    const anchor = anchorIntake && byId('intake');
-    const formBox = anchor && anchor.querySelector('form')?.getBoundingClientRect();
-    if (!formBox || formBox.bottom <= 0 || formBox.top >= window.innerHeight) return preserveScroll(update);
-
-    const top = anchor.getBoundingClientRect().top;
-    update();
-    const delta = anchor.getBoundingClientRect().top - top;
-    if (delta) window.scrollBy({ top: delta, behavior: 'instant' });
+    });
   }
 
   function focusNearby(target) {
@@ -93,10 +85,10 @@
   }
 
   // Every history entry has its own scroll position. Entries of one visit share a page and differ only in a region.
-  // `savedList` is the Zapisane entry the shown item was opened from.
+  // `savedList` is the Zapisane entry the shown item was opened from, and `origin` the page its back link leads to.
   const newId = () => Math.random().toString(36).slice(2);
   const scrollKey = entry => `household-scroll-${entry.id}`;
-  let here = history.state?.visit ? history.state : { id: newId(), visit: newId(), index: 0, savedList: null };
+  let here = history.state?.visit ? history.state : { id: newId(), visit: newId(), index: 0, savedList: null, origin: null };
   let shownVisit = here.visit;
   let settled = true;
   let pageRequest;
@@ -105,11 +97,6 @@
   let monthVersion = 0;
   let calendarSource;
   let savedView;
-
-  function intakeTarget(region, source) {
-    const row = region.querySelector('#event-new');
-    return row?.dataset.eventSource === source ? row : null;
-  }
 
   function rememberScroll() {
     // While Back or Forward still loads, the scroll position belongs to the page being left.
@@ -121,13 +108,14 @@
     let top = null;
     try { top = sessionStorage.getItem(scrollKey(entry)); } catch { /* Optional storage. */ }
     const anchor = top === null && location.hash && byId(decodeURIComponent(location.hash.slice(1)));
-    if (anchor) anchor.scrollIntoView({ behavior: 'instant' });
+    if (anchor?.id === 'event-new') jumpToEvent(anchor);
+    else if (anchor) anchor.scrollIntoView({ behavior: 'instant' });
     else window.scrollTo({ top: Number(top ?? fallback), behavior: 'instant' });
     settled = true;
   }
 
-  function pushEntry(url, visit, savedList) {
-    here = { id: newId(), visit, index: here.index + 1, savedList };
+  function pushEntry(url, visit, savedList, origin) {
+    here = { id: newId(), visit, index: here.index + 1, savedList, origin };
     history.pushState(here, '', url);
     settled = true;
   }
@@ -135,13 +123,13 @@
   function visitUrl(url) {
     if (url.href === location.href) return;
     pageRequest?.abort();
-    pushEntry(url, shownVisit, here.savedList);
+    pushEntry(url, shownVisit, here.savedList, here.origin);
   }
 
   function jumpToEvent(event) {
     event.tabIndex = -1;
     event.focus({ preventScroll: true });
-    event.scrollIntoView();
+    event.scrollIntoView({ behavior: 'instant' });
   }
 
   function showMore(current, next, control, status) {
@@ -203,13 +191,6 @@
   async function showMonth(url, control, fromHistory, request) {
     const status = byId('action-status');
     const current = byId('month');
-    const source = control?.dataset.intakeEvent;
-    const existing = source && intakeTarget(document, source);
-    if (existing) {
-      jumpToEvent(existing);
-      return;
-    }
-
     const more = control?.hasAttribute('data-more');
     const sharing = control?.matches('.shared-toggle') && (current.dataset.shared === 'hidden'
       ? { progress: 'Pokazuję udostępnione wydarzenia…', done: 'Pokazano udostępnione wydarzenia.', failed: 'Nie udało się pokazać udostępnionych' }
@@ -224,7 +205,7 @@
       const destination = new URL(url);
       const params = destination.searchParams;
       if (calendarSource && !params.has('submitted')) {
-        // An in-place receipt is not a native receipt URL: `/` still means the Warsaw defaults.
+        // The new event was added to this view in place: `/` still means the Warsaw defaults.
         if (!params.has('month') && !params.has('day')) {
           params.set('month', new URL(current.querySelector('[data-direction="today"]').href).searchParams.get('month'));
         }
@@ -237,8 +218,6 @@
         showMore(current, next, control, status);
         return;
       }
-      const target = source && intakeTarget(next, source);
-      if (source && !target) throw new Error('Missing event');
       const heading = next.querySelector('#month-label');
       if (!heading) throw new Error('Missing month heading');
       rememberScroll();
@@ -247,7 +226,6 @@
       replace(current, next, () => sameMonthControl(next, control) || sameMonthControl(next, active) || heading);
       if (!fromHistory) visitUrl(url);
       monthSearch = url.search;
-      if (target) jumpToEvent(target);
       status.textContent = sharing ? sharing.done : dayLabel ? `Wybrano: ${dayLabel}.` : `Wyświetlono: ${heading.textContent.trim()}.`;
     } catch {
       if (request.signal.aborted) return;
@@ -266,15 +244,15 @@
     }
   }
 
-  function refreshMarkup(current, next, heading, anchorIntake) {
+  function refreshMarkup(current, next, heading) {
     if (current.isEqualNode(next)) return;
     const active = document.activeElement;
     const href = active?.getAttribute('href');
     replace(current, next, () => byId(active?.id) || sameMonthControl(next, active) ||
-      (href && [...next.querySelectorAll('a')].find(link => href === link.getAttribute('href'))) || byId(heading), anchorIntake);
+      (href && [...next.querySelectorAll('a')].find(link => href === link.getAttribute('href'))) || byId(heading));
   }
 
-  async function refreshCalendar(sourceId, { anchorIntake } = {}) {
+  async function refreshCalendar(sourceId) {
     try {
       let next;
       let version;
@@ -282,6 +260,8 @@
         // The URL may have no month query; use the actual month and selected day, not the new event's.
         // A navigation that overlaps this read owns the month; reread for its chosen view.
         while (monthRequest) await monthRequest.done;
+        // Only Kalendarz has the month; the next visit reads the saved event anyway.
+        if (!byId('month')) return;
         version = monthVersion;
         const url = new URL(location.href);
         const { month, selectedDay, shown, shared } = byId('month').dataset;
@@ -290,7 +270,7 @@
         if (!next) return;
       } while (version !== monthVersion);
       calendarSource = sourceId;
-      refreshMarkup(byId('month'), next, 'month-label', anchorIntake);
+      refreshMarkup(byId('month'), next, 'month-label');
     } catch { /* The saved result is still available from its item link. */ }
   }
 
@@ -734,7 +714,12 @@
     monthSearch = location.search;
     // An intake may still be refreshing the calendar of the page before: make it read this page's month.
     monthVersion++;
-    calendarSource = document.querySelector('#intake-feedback [data-intake-event]')?.dataset.intakeEvent;
+    calendarSource = byId('month') && new URLSearchParams(location.search).get('submitted');
+    const back = document.querySelector('a.back[data-origin]');
+    if (back && here.origin) {
+      back.href = here.origin.url;
+      back.querySelector('span').textContent = here.origin.name;
+    }
     if (byId('types')) bindTypes(byId('types'));
     savedView = byId('saved-search') ? bindSavedSearch(byId('saved-search')) : null;
   }
@@ -764,7 +749,7 @@
 
   // Replaces the whole page. An `entry` means Back or Forward: the browser has already changed the URL.
   // `loaded` is a page that a submitted form has already brought; `scrollY` is where a new entry starts.
-  async function showPage(url, { entry, savedList = null, loaded: brought, scrollY, message }) {
+  async function showPage(url, { entry, savedList = null, origin = null, loaded: brought, scrollY, message }) {
     pageRequest?.abort();
     stopRegionRequests();
     const request = new AbortController();
@@ -780,7 +765,7 @@
       stopRegionRequests();
       if (!entry) {
         rememberScroll();
-        pushEntry(url, newId(), savedList);
+        pushEntry(url, newId(), savedList, origin);
       }
       shownVisit = here.visit;
       swapPage(page, wanted);
@@ -829,9 +814,9 @@
       }
       const arrived = new URL(loaded.url);
       const message = action.done(form);
-      const { savedList } = here;
+      const { savedList, origin } = here;
       if (form.dataset.pageAction !== 'delete') {
-        await showPage(arrived, { loaded, savedList, message });
+        await showPage(arrived, { loaded, savedList, origin, message });
       } else if (savedList) {
         const list = new URL(savedList.url, location.origin);
         await showPage(list, { loaded: list.href === arrived.href ? loaded : null, scrollY: savedList.scrollY, message });
@@ -857,7 +842,7 @@
     if (!control.hasAttribute('aria-busy')) void submitPage(form, control);
   });
 
-  const pagePath = /^\/(?:payments|items(?:\/[^/]+(?:\/(?:edit|delete))?)?|notes\/[^/]+)?$/;
+  const pagePath = /^\/(?:payments|add|ask|items(?:\/[^/]+(?:\/(?:edit|delete))?)?|notes\/[^/]+)?$/;
   const itemIdIn = url => url.pathname.match(/^\/items\/([^/]+)/)?.[1];
   const isSamePage = (one, other) => one.pathname === other.pathname && one.search === other.search;
 
@@ -865,6 +850,14 @@
     if (!itemIdIn(url)) return null;
     if (location.pathname === '/items') return { url: location.pathname + location.search, scrollY: window.scrollY };
     return itemIdIn(location) === itemIdIn(url) ? here.savedList : null;
+  }
+
+  // The page an item was opened from, by its name in the navigation.
+  function originFor(url) {
+    if (!itemIdIn(url)) return null;
+    if (itemIdIn(location)) return itemIdIn(location) === itemIdIn(url) ? here.origin : null;
+    const name = location.pathname.startsWith('/notes/') ? null : document.querySelector('.app-nav [aria-current="page"]')?.textContent.trim();
+    return name ? { url: location.pathname + location.search, name } : null;
   }
 
   // A native anchor scrolls before it reports a new entry, so note the position before the click takes effect.
@@ -878,7 +871,7 @@
     const url = new URL(link.href);
     if (!pagePath.test(url.pathname) || (url.hash && isSamePage(url, location))) return;
     event.preventDefault();
-    void showPage(url, { savedList: savedListFor(url) });
+    void showPage(url, { savedList: savedListFor(url), origin: originFor(url) });
   });
 
   window.addEventListener('popstate', async event => {
@@ -911,6 +904,10 @@
   history.replaceState(here, '');
   bindPage();
 
-  // The Zapisane URL and scroll position its item was opened from, or null.
-  window.householdPages = { savedListReturn: () => here.savedList && { ...here.savedList } };
+  window.householdPages = {
+    // Resolves when the page is shown, or when another visit has replaced this one.
+    open: path => showPage(new URL(path, location.origin), {}),
+    // The Zapisane URL and scroll position its item was opened from, or null.
+    savedListReturn: () => here.savedList && { ...here.savedList },
+  };
 })();

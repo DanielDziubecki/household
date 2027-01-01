@@ -3,7 +3,7 @@
 <div id="ask-keep" class="ask-keep">
   @if (Model.Payload is { } payload)
   {
-      <form method="post" asp-page="/Index" asp-page-handler="SaveAnswer" data-ask-save>
+      <form method="post" asp-page="/Ask" asp-page-handler="SaveAnswer" data-ask-save>
         <input type="hidden" name="payload" value="@payload">
         <button class="undo ask-save" type="submit" data-busy="Zapisuję…"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z"/></svg><span>Zapisz jako notatkę</span></button>
         <p class="ask-keep-hint">Zobaczysz ją tylko Ty.</p>

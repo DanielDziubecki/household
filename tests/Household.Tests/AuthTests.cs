@@ -145,14 +145,14 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         await database.SaveChangesAsync(Ct);
         var sourcesBefore = await database.Sources.IgnoreQueryFilters().CountAsync(Ct);
 
-        foreach (var path in new[] { "/", "/payments", "/items", $"/items/{saved.Id}", $"/items/{saved.Id}/edit", $"/items/{saved.Id}/delete", $"/notes/{saved.Id}", saved.Link, "/unknown" })
+        foreach (var path in new[] { "/", "/add", $"/add?submitted={saved.Id}", "/ask", "/payments", "/items", $"/items/{saved.Id}", $"/items/{saved.Id}/edit", $"/items/{saved.Id}/delete", $"/notes/{saved.Id}", saved.Link, "/unknown" })
         {
             using var response = await browser.GetAsync(path);
             Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
             Assert.Equal(path == $"/items/{saved.Id}" ? $"/sign-in?destination=%2Fitems%2F{saved.Id}" : "/sign-in", LocationOf(response));
             Assert.Empty(await response.Content.ReadAsStringAsync(Ct));
         }
-        foreach (var path in new[] { "/", "/payments?handler=Paid", "/payments?handler=UndoPaid", $"/?handler=Pick&id={saved.Id}", $"/items/{saved.Id}", $"/items/{saved.Id}/edit", $"/items/{saved.Id}/delete", "/sign-out" })
+        foreach (var path in new[] { "/", "/add", "/ask?handler=Ask", "/ask?handler=SaveAnswer", "/payments?handler=Paid", "/payments?handler=UndoPaid", $"/?handler=Pick&id={saved.Id}", $"/items/{saved.Id}", $"/items/{saved.Id}/edit", $"/items/{saved.Id}/delete", "/sign-out" })
         {
             using var response = await browser.PostAsync(path, new() { ["note"] = "Nieproszona notatka" });
             Assert.Equal("/sign-in", LocationOf(response));

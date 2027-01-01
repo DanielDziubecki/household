@@ -19,12 +19,12 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
     public ValueTask DisposeAsync() => _postgres.DisposeAsync();
 
     [Fact]
-    public async Task HomeWithoutASubmissionShowsNoNoticeOutsideTheHiddenTemplate()
+    public async Task DodajWithoutASubmissionShowsNoNoticeOutsideTheHiddenTemplate()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var host = CreateHost(SourceStatus.Succeeded);
         using var client = host.CreateClient();
-        var home = await client.GetStringAsync(new Uri("/", UriKind.Relative), ct);
+        var home = await client.GetStringAsync(new Uri(HomeClient.AddPath, UriKind.Relative), ct);
         Assert.Contains("<template id=\"mixed-intake-problem\">", home, StringComparison.Ordinal);
         Assert.Contains("<template id=\"oversized-intake-problem\">", home, StringComparison.Ordinal);
         Assert.Contains("<template id=\"unconfirmed-intake-problem\">", home, StringComparison.Ordinal);
@@ -42,6 +42,27 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         Assert.Contains("id=\"intake\"", visible, StringComparison.Ordinal);
         Assert.Contains("<textarea", visible, StringComparison.Ordinal);
         Assert.EndsWith("</html>", visible.TrimEnd(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/", "Kalendarz")]
+    [InlineData("/add", "Dodaj")]
+    [InlineData("/ask", "Zapytaj")]
+    [InlineData("/items", "Dokumenty")]
+    public async Task EveryPageLinksToDodajAndZapytajAndMarksWhereTheMemberIs(string path, string current)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = CreateHost(SourceStatus.Succeeded);
+        using var client = host.CreateClient();
+
+        var page = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(path, UriKind.Relative), ct));
+
+        var nav = Regex.Match(page, "<nav class=\"app-nav\".*?</nav>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)).Value;
+        var links = Regex.Matches(nav, "<a href=\"([^\"]+)\"( aria-current=\"page\")?>.*?</span>([^<]+)</a>", RegexOptions.Singleline, TimeSpan.FromSeconds(1));
+        Assert.Equal(["/", "/payments", "/add", "/items", "/ask"], links.Select(link => link.Groups[1].Value));
+        Assert.Equal(current, Assert.Single(links, link => link.Groups[2].Success).Groups[3].Value);
+        Assert.Equal(path == "/add", page.Contains("id=\"intake\"", StringComparison.Ordinal));
+        Assert.Equal(path == "/ask", page.Contains("id=\"ask\"", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -173,7 +194,7 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         await using var host = new IntakeHost(_postgres.ConnectionString, services => services.AddSingleton<IEventExtractor>(extractor),
             new Dictionary<string, string?> { ["LinkIntake:Enabled"] = "false" });
         using var client = host.CreateClient();
-        var home = await client.GetStringAsync(new Uri("/", UriKind.Relative), ct);
+        var home = await client.GetStringAsync(new Uri(HomeClient.AddPath, UriKind.Relative), ct);
         foreach (var omit in new[] { true, false })
         {
             using var request = HomeClient.IntakeRequest(home, Note, null, enhanced, token: "invalid", omitToken: omit);
@@ -237,7 +258,7 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         await using var host = CreateHost(SourceStatus.InvalidOutput);
         using var client = host.CreateClient();
-        var home = await client.GetStringAsync(new Uri("/", UriKind.Relative), ct);
+        var home = await client.GetStringAsync(new Uri(HomeClient.AddPath, UriKind.Relative), ct);
         using var request = HomeClient.IntakeRequest(home, Note, null, enhanced: true);
         using var response = await client.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();

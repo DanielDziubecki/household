@@ -9,13 +9,17 @@ internal static partial class HomeClient
 {
     public static string FixturePath(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", name);
 
+    public const string AddPath = "/add";
+
+    /// <summary>Uploads on Dodaj and returns its receipt.</summary>
     public static Task<string> UploadAsync(HttpClient client, byte[] bytes, string name, CancellationToken cancellationToken) =>
         SubmitAsync(client, null, (bytes, name), cancellationToken);
 
+    /// <summary>Submits Dodaj without scripts and returns the page it answers with.</summary>
     public static async Task<string> SubmitAsync(HttpClient client, string? note, (byte[] Bytes, string Name)? upload, CancellationToken cancellationToken)
     {
-        var home = await client.GetStringAsync(new Uri("/", UriKind.Relative), cancellationToken);
-        using var request = IntakeRequest(home, note, upload, enhanced: false);
+        var add = await client.GetStringAsync(new Uri(AddPath, UriKind.Relative), cancellationToken);
+        using var request = IntakeRequest(add, note, upload, enhanced: false);
         using var response = await client.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStringAsync(cancellationToken);
@@ -28,13 +32,13 @@ internal static partial class HomeClient
         return token;
     }
 
-    public static HttpRequestMessage IntakeRequest(string home, string? note, (byte[] Bytes, string Name)? upload,
+    public static HttpRequestMessage IntakeRequest(string add, string? note, (byte[] Bytes, string Name)? upload,
         bool enhanced, string? token = null, bool omitToken = false)
     {
         var form = new MultipartFormDataContent();
         if (!omitToken)
         {
-            form.Add(new StringContent(token ?? IntakeToken(home)), "__RequestVerificationToken");
+            form.Add(new StringContent(token ?? IntakeToken(add)), "__RequestVerificationToken");
         }
         if (note is not null)
         {
@@ -46,7 +50,7 @@ internal static partial class HomeClient
             file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             form.Add(file, "file", document.Name);
         }
-        var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/", UriKind.Relative)) { Content = form };
+        var request = new HttpRequestMessage(HttpMethod.Post, new Uri(AddPath, UriKind.Relative)) { Content = form };
         if (enhanced)
         {
             request.Headers.Add("X-Household-Region", "intake-feedback");
@@ -54,7 +58,7 @@ internal static partial class HomeClient
         return request;
     }
 
-    /// <summary>Submits one of the item's own type forms from the given Home page, with its antiforgery token.</summary>
+    /// <summary>Submits one of the item's own type forms from the given page that lists them, with its antiforgery token.</summary>
     public static async Task<string> PostTypeFormAsync(HttpClient client, string home, string handler, Guid sourceId,
         Dictionary<string, string> fields, CancellationToken cancellationToken, bool enhanced = false)
     {
@@ -141,6 +145,9 @@ internal static partial class HomeClient
     /// <summary>The first item whose details the page links to: a calendar row has no link to the original.</summary>
     public static Guid ItemId(string html) => Guid.Parse(ItemLink().Match(html).Groups[1].Value);
 
+    /// <summary>The receipt's link to the saved event on Kalendarz.</summary>
+    public static string EventLink(string receipt) => WebUtility.HtmlDecode(Assert.Single(JumpLink().Matches(receipt)).Groups[1].Value);
+
     /// <summary>
     /// Removes the hidden notices that home.js clones, so assertions see only what the page shows.
     /// </summary>
@@ -161,6 +168,9 @@ internal static partial class HomeClient
 
     [GeneratedRegex("href=\"/sources/([0-9a-f-]{36})\"")]
     private static partial Regex SourceLink();
+
+    [GeneratedRegex("<a href=\"([^\"]+)\">Przejdź do wydarzenia</a>")]
+    private static partial Regex JumpLink();
 
     [GeneratedRegex("href=\"/items/([0-9a-f-]{36})\"")]
     private static partial Regex ItemLink();

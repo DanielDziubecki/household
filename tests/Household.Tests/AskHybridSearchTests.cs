@@ -939,7 +939,7 @@ public sealed class AskHybridSearchTests(PostgresFixture postgres) : IClassFixtu
 
     private static async Task<string> AskAsync(AuthTests.Browser browser, string question)
     {
-        using var response = await OwnerPrivacyTests.PostAsync(browser, "/?handler=Ask", "ask", new() { ["question"] = question });
+        using var response = await OwnerPrivacyTests.PostAsync(browser, "/ask?handler=Ask", "ask", new() { ["question"] = question });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
     }
