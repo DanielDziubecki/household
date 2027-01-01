@@ -255,7 +255,7 @@ Leave the schema in place.
 3. With the same invented content, exercise search with a made-up marker and a failed Google callback.
    Inspect Railway's app, deploy and edge HTTP logs (including any request route or query fields) for the note, search, names, email addresses, callback code, state and errors, and for secrets, exception details or stack traces.
    Do not copy raw log entries or callback URLs anywhere.
-   If the platform records sensitive request details, disable or resolve that logging and repeat the check before importing anything real.
+   If the platform records sensitive request details, disable or resolve that logging and repeat the check before adding anything real.
 
-Do not import real household data until the outsider and log checks are both clean.
-The real move also needs a recorded pass of the [isolated restore rehearsal](RAILWAY_RESTORE.md); the [data move guide](RAILWAY_DATA_MOVE.md) is not authorization to import real data.
+Do not add real household data until the outsider and log checks are both clean.
+Real data also needs a recorded pass of the [isolated restore rehearsal](RAILWAY_RESTORE.md).
