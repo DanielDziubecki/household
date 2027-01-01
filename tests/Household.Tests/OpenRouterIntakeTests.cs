@@ -119,7 +119,7 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         using var host = RouterHost(transport, clock, logs);
         using var client = host.CreateClient();
         var home = await HomeClient.UploadAsync(client, bytes, FilenameMarker, ct);
-        var id = HomeClient.SourceId(home);
+        var id = HomeClient.ItemId(home);
         Assert.Contains("Zapisano: " + ResponseMarker, home, StringComparison.Ordinal);
         Assert.Contains("<time datetime=\"2026-12-04\">", home, StringComparison.Ordinal);
         Assert.Contains("bez podanej godziny", home, StringComparison.Ordinal);

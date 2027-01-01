@@ -27,7 +27,7 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         var home = await OpenHomeAsync(client, "/", ct);
         var timeline = Section(home, "month-label");
         Assert.Contains("Wydarzenia od dzisiaj", timeline, StringComparison.Ordinal);
-        Assert.Matches("(?s)<li class=\"row lead\"[^>]*>.*?Wyjazd nad morze.*?8 września 2027.*?11:30.*?Szczegóły.*?Pokaż źródło.*?</li>", timeline);
+        Assert.Matches("(?s)<li class=\"row lead\"[^>]*>.*?Wyjazd nad morze.*?8 września 2027.*?11:30.*?</a>\\s*</li>", timeline);
     }
 
     [Theory]
@@ -133,21 +133,28 @@ public sealed class HomeCalendarTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task TheOnlyRowOfAnEventOpensItsSavedOriginal()
+    public async Task TheWholeEventRowOpensDetailsWithItsSourceAndIntakeDate()
     {
         var ct = TestContext.Current.CancellationToken;
         using var host = CreateHost(December29InWarsaw, new InventedEvent("Kontrola pieca", new DateOnly(2026, 12, 29), new TimeOnly(17, 0)));
         using var client = host.CreateClient();
         var png = await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct);
         var submitted = await HomeClient.UploadAsync(client, png, "inspection.png", ct);
-        var expectedSource = $"/sources/{HomeClient.SourceId(submitted):D}";
+        var id = HomeClient.ItemId(submitted);
         Assert.Single(Regex.Matches(submitted, "id=\"event-new\"", RegexOptions.None, TimeSpan.FromSeconds(1)));
         Assert.Contains("id=\"event-new\"", Section(submitted, "month-label"), StringComparison.Ordinal);
         var home = await OpenHomeAsync(client, "/", ct);
 
         Assert.Equal(["Kontrola pieca"], Titles(home));
-        var source = Assert.Single(Regex.Matches(Section(home, "month-label"), "href=\"(/sources/[^\"]+)\">Pokaż źródło", RegexOptions.None, TimeSpan.FromSeconds(1))).Groups[1].Value;
-        Assert.Equal(expectedSource, source);
+        var row = EventRow(home, "month-label", "Kontrola pieca");
+        var details = Assert.Single(Regex.Matches(row, "href=\"(/items/[^\"]+)\"", RegexOptions.None, TimeSpan.FromSeconds(1))).Groups[1].Value;
+        Assert.Equal($"/items/{id:D}", details);
+        Assert.DoesNotContain("Pokaż źródło", row, StringComparison.Ordinal);
+        Assert.DoesNotContain("Dodano", row, StringComparison.Ordinal);
+        var detail = await client.GetStringAsync(new Uri(details, UriKind.Relative), ct);
+        var source = $"/sources/{HomeClient.SourceId(detail):D}";
+        Assert.Equal($"/sources/{id:D}", source);
+        Assert.Contains("dodano", detail, StringComparison.OrdinalIgnoreCase);
         using var original = await client.GetAsync(new Uri(source, UriKind.Relative), ct);
         original.EnsureSuccessStatusCode();
         Assert.Equal("image/png", original.Content.Headers.ContentType?.MediaType);
@@ -230,17 +237,17 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         AssertMonth(added, "styczeń", 2027);
         var destination = NoticeLink(added);
         Assert.EndsWith("#event-new", destination, StringComparison.Ordinal);
-        Assert.Contains($"submitted={HomeClient.SourceId(added):D}", destination, StringComparison.Ordinal);
+        Assert.Contains($"submitted={HomeClient.ItemId(added):D}", destination, StringComparison.Ordinal);
         Assert.Contains("month=2027-01", destination, StringComparison.Ordinal);
         var reopened = await OpenHomeAsync(client, destination, ct);
         AssertMonth(reopened, "styczeń", 2027);
         Assert.Contains("Zebranie zimowe", LinkedEvent(reopened, "month-label"), StringComparison.Ordinal);
 
-        var requested = await OpenHomeAsync(client, $"/?submitted={HomeClient.SourceId(added):D}&month=2026-11", ct);
+        var requested = await OpenHomeAsync(client, $"/?submitted={HomeClient.ItemId(added):D}&month=2026-11", ct);
         AssertMonth(requested, "listopad", 2026);
         Assert.DoesNotContain("Zebranie jesienne", Section(requested, "month-label"), StringComparison.Ordinal);
         Assert.Contains("Zebranie zimowe", LinkedEvent(requested, "month-label"), StringComparison.Ordinal);
-        var selected = await OpenHomeAsync(client, $"/?submitted={HomeClient.SourceId(added):D}&day=2026-11-10", ct);
+        var selected = await OpenHomeAsync(client, $"/?submitted={HomeClient.ItemId(added):D}&day=2026-11-10", ct);
         Assert.Contains("class=\"new\">Nowe<", EventRow(selected, "month-label", "Zebranie jesienne"), StringComparison.Ordinal);
         Assert.Contains("Zebranie zimowe", LinkedEvent(selected, "month-label"), StringComparison.Ordinal);
     }
@@ -489,7 +496,7 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         var ct = TestContext.Current.CancellationToken;
         using var host = CreateHost(December29InWarsaw, new InventedEvent("Nowe zebranie", new DateOnly(2026, 12, eventDay), null));
         using var client = host.CreateClient();
-        var source = HomeClient.SourceId(await AddSourceAsync(client, ct));
+        var source = HomeClient.ItemId(await AddSourceAsync(client, ct));
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"/?month=2026-12&submitted={source:D}&day=2026-12-15", UriKind.Relative));
         request.Headers.Add("X-Household-Region", "month");
 
@@ -619,8 +626,7 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         Assert.DoesNotContain("Pokaż więcej", Section(all, "month-label"), StringComparison.Ordinal);
 
         var range = EventRow(all, "month-label", "Remont");
-        Assert.Contains($"href=\"/items/{Submitted(ongoing)}", range, StringComparison.Ordinal);
-        Assert.Contains($"href=\"/sources/{Submitted(ongoing)}\"", range, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/items/{Submitted(ongoing)}\"", range, StringComparison.Ordinal);
         foreach (var (title, day, time) in new[] { ("Jeden dzień", "31 grudnia", "czwartek, 09:00"), ("Równy ostatni dzień", "2 stycznia", "sobota, 09:00") })
         {
             var row = EventRow(all, "month-label", title);

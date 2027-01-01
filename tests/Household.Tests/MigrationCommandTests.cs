@@ -141,6 +141,7 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
 
         Assert.Contains("Nic jeszcze nie zapisano", await second.ReadAsync("/items"), StringComparison.Ordinal);
         Assert.DoesNotContain("Dawn", await second.ReadAsync("/"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Dawn", await second.ReadAsync("/payments"), StringComparison.Ordinal);
         foreach (var id in new[] { file, note, later })
         {
             using var hidden = await second.GetAsync($"/sources/{id}");
@@ -148,10 +149,11 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         }
         Assert.Contains("Wszystkie zapisane: 3", await owner.ReadAsync("/items"), StringComparison.Ordinal);
         var home = await owner.ReadAsync("/");
-        foreach (var text in new[] { "Dawne kursy", "Dawne zajęcia", "Dawna rata" })
+        foreach (var text in new[] { "Dawne kursy", "Dawne zajęcia" })
         {
             Assert.Contains(text, home, StringComparison.Ordinal);
         }
+        Assert.Contains("Dawna rata", await owner.ReadAsync("/payments"), StringComparison.Ordinal);
         Assert.Equal("Notatka z poprzedniej wersji", await owner.ReadAsync($"/sources/{later}"));
         using var original = await owner.GetAsync($"/sources/{file}");
         Assert.Equal(bytes, await original.Content.ReadAsByteArrayAsync(Ct));

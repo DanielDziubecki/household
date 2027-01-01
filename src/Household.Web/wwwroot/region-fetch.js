@@ -295,28 +295,6 @@
   }
 
   const paymentRequests = new Map();
-  let homePaymentVersion = 0;
-
-  // Intake may refresh the unpaid list without touching the latest paid confirmation.
-  // If a payment changed while the GET was running, read the list again rather than apply stale rows.
-  async function refresh(id, { destination = location.href, anchorIntake } = {}) {
-    const url = new URL(destination, location.href);
-    if (id !== 'payments-list' || !byId(id) || url.origin !== location.origin) return false;
-    try {
-      let next;
-      let version;
-      do {
-        while (paymentRequests.has('payments')) await paymentRequests.get('payments');
-        version = homePaymentVersion;
-        next = await loadRegion(url, id);
-        if (!next) return true;
-      } while (version !== homePaymentVersion);
-      refreshMarkup(byId(id), next, 'payments-label', anchorIntake);
-      return true;
-    } catch {
-      return false;
-    }
-  }
   let typeRequest;
   let typeVersion = 0;
 
@@ -332,7 +310,7 @@
     } while (next && version !== typeVersion);
     return next;
   }
-  window.householdRegions = { loadRegion, loadUntyped, preserveScroll, refresh, refreshCalendar, setBusy, showError };
+  window.householdRegions = { loadRegion, loadUntyped, preserveScroll, refreshCalendar, setBusy, showError };
 
   async function changePayment(form, control, url, current) {
     const status = byId('action-status');
@@ -368,7 +346,6 @@
     if (url.origin !== location.origin || !current?.contains(form)) return;
     event.preventDefault();
     if (paymentRequests.has(current.id)) return;
-    if (current.id === 'payments') homePaymentVersion++;
     const control = event.submitter || form.querySelector('button[type="submit"]');
     const request = changePayment(form, control, url, current);
     paymentRequests.set(current.id, request);
@@ -880,7 +857,7 @@
     if (!control.hasAttribute('aria-busy')) void submitPage(form, control);
   });
 
-  const pagePath = /^\/(?:items(?:\/[^/]+(?:\/(?:edit|delete))?)?|notes\/[^/]+)?$/;
+  const pagePath = /^\/(?:payments|items(?:\/[^/]+(?:\/(?:edit|delete))?)?|notes\/[^/]+)?$/;
   const itemIdIn = url => url.pathname.match(/^\/items\/([^/]+)/)?.[1];
   const isSamePage = (one, other) => one.pathname === other.pathname && one.search === other.search;
 

@@ -8,34 +8,18 @@
 <html lang="pl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Notatka – Household</title>
-<script>
-  try {
-    if (localStorage.getItem('household-theme') === 'dark') document.documentElement.dataset.theme = 'dark';
-  } catch { /* The default remains usable when browser storage is disabled. */ }
-</script>
 <link rel="stylesheet" href="~/tokens.css">
 <link rel="stylesheet" href="~/theme.css">
 <link rel="stylesheet" href="~/home.css">
 <partial name="_PageScripts" />
 </head>
 <body data-household-page>
+<div class="page">
+  <partial name="_AppNavigation" model='new AppHeading("Notatka", $"Dodano {Model.AddedLabel}", Model.AddedIso)' />
 <div class="page reading">
-  <header class="top">
-    <div>
-      <h1>Notatka</h1>
-      <p class="today">Dodano <time datetime="@Model.AddedIso">@Model.AddedLabel</time></p>
-    </div>
-    <div class="controls">
-      <fieldset class="theme">
-        <legend class="vh">Motyw</legend>
-        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
-        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
-      </fieldset>
-      <a class="back" asp-page="/Index">Wróć do kalendarza</a>
-    </div>
-  </header>
+  <div class="context-links"><a class="back" asp-page="/Index">Wróć do kalendarza</a></div>
   <main>
     @if (Model.Status is { } status)
     {
@@ -101,6 +85,7 @@
         </section>
     }
   </main>
+</div>
 </div>
 </body>
 </html>

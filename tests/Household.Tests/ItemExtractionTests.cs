@@ -53,7 +53,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
             Assert.Contains("Wydarzenia: 2. Płatności: 2.", home, StringComparison.Ordinal);
             Assert.Equal(2, Regex.Count(MonthSection(home), "<span class=\"new\">Nowe</span>", RegexOptions.None, TimeSpan.FromSeconds(1)));
             detailPath = DetailPath(home);
-            sourceId = HomeClient.SourceId(home);
+            sourceId = HomeClient.ItemId(home);
             var detail = await ReadPageAsync(client, detailPath, ct);
             foreach (var fact in new[]
             {
@@ -82,7 +82,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
         var month = MonthSection(calendar);
         Assert.Contains("<h3>Oględziny</h3>", month, StringComparison.Ordinal);
         Assert.Contains("<h3>Początek ochrony</h3>", month, StringComparison.Ordinal);
-        Assert.Equal(2, Regex.Count(month, $"href=\"/sources/{sourceId:D}\"", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.Equal(2, Regex.Count(month, $"href=\"/items/{sourceId:D}\"", RegexOptions.None, TimeSpan.FromSeconds(1)));
         Assert.All(eventIds, id => Assert.Contains($"id=\"event-{id}\"", month, StringComparison.Ordinal));
         using var original = await restartedClient.GetAsync(new Uri($"/sources/{sourceId:D}", UriKind.Relative), ct);
         original.EnsureSuccessStatusCode();
@@ -120,7 +120,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
         Assert.Contains("Zabrać skierowanie.", detail, StringComparison.Ordinal);
         Assert.Contains("Nie znaleziono płatności.", detail, StringComparison.Ordinal);
         Assert.Contains("datetime=\"2026-01-16T17:00\">piątek, 16 stycznia <span>17:00</span>", home, StringComparison.Ordinal);
-        Assert.Equal(HomeClient.SourceId(home), HomeClient.SourceId(detail));
+        Assert.Equal(DetailPath(home), $"/items/{HomeClient.SourceId(detail):D}");
     }
 
     [Theory]
@@ -153,7 +153,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
         Assert.DoesNotContain("Bez typu", detail, StringComparison.Ordinal);
         Assert.Contains("Pierwsze wejście", home, StringComparison.Ordinal);
         Assert.Contains("Pierwsze wejście", detail, StringComparison.Ordinal);
-        Assert.Equal(HomeClient.SourceId(home), HomeClient.SourceId(detail));
+        Assert.Equal(DetailPath(home), $"/items/{HomeClient.SourceId(detail):D}");
         Assert.Single(provider.Requests);
     }
 
@@ -225,7 +225,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
         Assert.Contains("Pierwsze zajęcia", home, StringComparison.Ordinal);
         Assert.Contains("Wpłata za kurs", detail, StringComparison.Ordinal);
         Assert.Contains("240,00\u00a0zł", detail, StringComparison.Ordinal);
-        var id = HomeClient.SourceId(home);
+        var id = HomeClient.ItemId(home);
         Assert.Single(RowIds(detail, "event", id));
         Assert.Single(RowIds(detail, "payment", id));
         Assert.Single(provider.Requests);
@@ -710,10 +710,10 @@ public sealed class ItemExtractionTests : IAsyncLifetime
             Assert.Contains("<h3>Stary przegląd</h3>", calendar, StringComparison.Ordinal);
             Assert.Contains("datetime=\"2026-01-17T09:15\"", calendar, StringComparison.Ordinal);
             Assert.Contains($"id=\"event-{sourceId:D}\"", calendar, StringComparison.Ordinal);
-            Assert.Equal(sourceId, HomeClient.SourceId(calendar));
             var detailsPath = $"/items/{sourceId:D}";
-            Assert.Contains($"href=\"{detailsPath}\">Szczegóły", calendar, StringComparison.Ordinal);
+            Assert.Contains($"href=\"{detailsPath}\">", calendar, StringComparison.Ordinal);
             var detail = await ReadPageAsync(client, detailsPath, ct);
+            Assert.Equal(sourceId, HomeClient.SourceId(detail));
             Assert.Contains($"id=\"event-{sourceId:D}\"", detail, StringComparison.Ordinal);
             Assert.Contains("Stary przegląd", detail, StringComparison.Ordinal);
             using var original = await client.GetAsync(new Uri($"/sources/{sourceId:D}", UriKind.Relative), ct);

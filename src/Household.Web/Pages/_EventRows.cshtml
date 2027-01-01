@@ -9,6 +9,7 @@
     var isLead = previousDay is null;
     previousDay = item.Date;
     <li class="row@(isLead ? " lead" : "")@(item.IsRange ? " row-range" : "")@(isPast ? " gone" : "")" data-event-source="@item.SourceId" id="@Model.RowAnchor(item)">
+      <a class="event-link" href="/items/@item.SourceId">
       @if (!isLead && item.IsRange)
       {
           <p class="day" id="@dayAnchor">@EventDateRange.Label(item.Date, item.EndDate)</p>
@@ -51,7 +52,11 @@
                 <circle class="by" cx="7" cy="8" r="6.75"/>
                 break;
         }</svg>@HomeCalendar.SharingLabel(item)</p>
-        <partial name="_EventSource" model="item" />
+        @if (item.HasUncertainDate)
+        {
+            <span class="event-doubt">Niepewny termin</span>
+        }
       </div>
+      </a>
     </li>
 }

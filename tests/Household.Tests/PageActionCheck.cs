@@ -222,7 +222,7 @@ internal static class PageActionCheck
     {
         await page.GotoAsync(item.AbsoluteUri);
         await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
-        await page.EvaluateAsync("() => window.unchanged = ['#item-title', '.remove', '.top'].map(name => document.querySelector(name))");
+        await page.EvaluateAsync("() => window.unchanged = ['#item-title', '.remove', '.app-header'].map(name => document.querySelector(name))");
         foreach (var (button, sentence, confirmation, next) in SharingSteps)
         {
             await TimeAsync(page, timings, $"Details: {button}", () => Button(page, button).ClickAsync(),
@@ -233,7 +233,7 @@ internal static class PageActionCheck
             Assert.True((await Button(page, next).BoundingBoxAsync())?.Height >= 44);
             Assert.True(await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= innerWidth"));
             Assert.True(await page.EvaluateAsync<bool>(
-                "() => window.unchanged.every((node, index) => node === document.querySelector(['#item-title', '.remove', '.top'][index]))"));
+                "() => window.unchanged.every((node, index) => node === document.querySelector(['#item-title', '.remove', '.app-header'][index]))"));
             var saved = await (await page.APIRequest.GetAsync(item.AbsoluteUri)).TextAsync();
             Assert.Contains(sentence, System.Net.WebUtility.HtmlDecode(saved), StringComparison.Ordinal);
             Assert.Equal(item.AbsoluteUri, page.Url);
@@ -461,7 +461,7 @@ internal static class PageActionCheck
             await page.RouteAsync("**/*", hold);
             try
             {
-                await Link(page, from == home ? "Zapisane" : "Dzisiaj").ClickAsync();
+                await PageNavigationCheck.SharedLink(page, from == home ? "Dokumenty" : "Kalendarz").ClickAsync();
                 await pageAsked.Task.WaitAsync(TimeSpan.FromSeconds(5));
                 await start.ClickAsync();
                 await regionAsked.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -490,22 +490,20 @@ internal static class PageActionCheck
     {
         await page.GotoAsync(home.AbsoluteUri);
         await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
-        await TimeAsync(page, timings, "Home: switch the theme", () => page.GetByRole(AriaRole.Radio, new() { Name = "Ciemny" }).CheckAsync(),
-            "document.documentElement.dataset.theme === 'dark'");
         await TimeAsync(page, timings, "Home: next month", () => page.Locator("[data-direction=next]").ClickAsync(),
             "document.querySelector('#month-label')?.textContent.trim() === 'styczeń 2027'");
         await TimeAsync(page, timings, "Home: previous month", () => page.Locator("[data-direction=previous]").ClickAsync(),
             "document.querySelector('#month-label')?.textContent.trim() === 'grudzień 2026'");
         await TimeAsync(page, timings, "Home: pick a calendar day", () => page.Locator("#month [data-day='2026-12-30']").ClickAsync(),
             "document.querySelector('#month [data-day=\"2026-12-30\"].selected')");
-        await TimeAsync(page, timings, "Home: jump to payments (Płatności)", () => Link(page, "Płatności").ClickAsync(),
-            "document.querySelector('#payments:target')");
-        await TimeAsync(page, timings, "Home: jump to intake (Dodaj)", () => Link(page, "Dodaj").ClickAsync(),
-            "document.querySelector('#intake:target')");
-        await TimeAsync(page, timings, "Home: mark as paid", () => page.Locator(".pay-button").First.ClickAsync(),
+        await TimeAsync(page, timings, "Kalendarz → Płatności", () => PageNavigationCheck.SharedLink(page, "Płatności").ClickAsync(),
+            "location.pathname === '/payments' && document.querySelector('#payments')");
+        await TimeAsync(page, timings, "Płatności: mark as paid", () => page.Locator(".pay-button").First.ClickAsync(),
             "document.querySelector('.paid')");
-        await TimeAsync(page, timings, "Home: undo a payment", () => page.Locator(".undo-button").ClickAsync(),
+        await TimeAsync(page, timings, "Płatności: undo a payment", () => page.Locator(".undo-button").ClickAsync(),
             "!document.querySelector('.paid')");
+        await TimeAsync(page, timings, "Płatności → Dodaj on Kalendarz", () => PageNavigationCheck.SharedLink(page, "Dodaj").ClickAsync(),
+            "location.hash === '#intake' && document.querySelector('#intake')");
 
         var card = page.Locator("article[data-type-item]").First;
         await card.GetByText("Popraw", new() { Exact = true }).ClickAsync();
@@ -532,8 +530,8 @@ internal static class PageActionCheck
         await TimeAsync(page, timings, "Home: jump to the new event (Przejdź do wydarzenia)", () => Link(page, "Przejdź do wydarzenia").ClickAsync(),
             "document.activeElement?.id === 'event-new' || document.querySelector('#event-new:target')");
 
-        // Undo on the details page: pay on Home, then open the item of the payment.
-        await page.GotoAsync(home.AbsoluteUri);
+        // Undo on the details page: pay on Płatności, then open the item of the payment.
+        await page.GotoAsync(new Uri(home, "/payments").AbsoluteUri);
         await page.Locator(".pay-button").Last.ClickAsync();
         var paid = await page.Locator(".paid-title").InnerTextAsync();
         var item = await ItemPathAsync(page, home, paid["Opłata: ".Length..]);

@@ -79,10 +79,14 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
         Assert.Empty(ListedItems(await home.Other.ReadAsync("/items?type=Zdrowie")));
 
         var otherHome = await home.Other.ReadAsync(December);
-        foreach (var section in new[] { "month-label", "payments-label", "untyped-label" })
+        foreach (var section in new[] { "month-label", "untyped-label" })
         {
             Assert.Contains("Aster untyped", Section(otherHome, section), StringComparison.Ordinal);
         }
+        var payments = await home.Other.ReadAsync("/payments");
+        Assert.Contains("Aster untyped payment", payments, StringComparison.Ordinal);
+        Assert.Contains("Birch typed payment", payments, StringComparison.Ordinal);
+        Assert.DoesNotContain("Aster typed payment", payments, StringComparison.Ordinal);
         Assert.Contains("Birch typed", otherHome, StringComparison.Ordinal);
         Assert.DoesNotContain("Aster typed", otherHome, StringComparison.Ordinal);
 
@@ -192,17 +196,17 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
     }
 
     [Fact]
-    public async Task OtherAccountMarksASharedPaymentPaidAndUndoesItFromHomeOrDetails()
+    public async Task OtherAccountMarksASharedPaymentPaidAndUndoesItFromPaymentsOrDetails()
     {
         using var home = await OpenAsync(householdOwnerShares: true);
         var item = await SaveAsync(home.Sharer, "Aster typed");
         var neighbor = await SaveAsync(home.Sharer, "Aster untyped");
         await SetSharedAsync(home.Sharer, item, true);
         await SetSharedAsync(home.Sharer, neighbor, true);
-        var payment = PaymentId(await home.Other.ReadAsync("/"), "Aster typed payment");
-        var neighborPayment = PaymentId(await home.Other.ReadAsync("/"), "Aster untyped payment");
+        var payment = PaymentId(await home.Other.ReadAsync("/payments"), "Aster typed payment");
+        var neighborPayment = PaymentId(await home.Other.ReadAsync("/payments"), "Aster untyped payment");
 
-        foreach (var undoOnHome in new[] { true, false })
+        foreach (var undoOnPayments in new[] { true, false })
         {
             using var paid = await ChangePaymentAsync(home.Other, "Paid", payment, "payments");
             var card = WebUtility.HtmlDecode(await paid.Content.ReadAsStringAsync(Ct));
@@ -210,10 +214,10 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
             await AssertPaidAsync(item, true);
             await AssertPaidAsync(neighbor, false);
 
-            using var undone = undoOnHome
+            using var undone = undoOnPayments
                 ? await ChangePaymentAsync(home.Other, "UndoPaid", payment)
                 : await UndoOnDetailsAsync(home.Other, item, payment);
-            Assert.Equal(undoOnHome ? "/#payments" : $"/items/{item}#payment-{payment}", undone.Headers.Location?.OriginalString);
+            Assert.Equal(undoOnPayments ? "/payments" : $"/items/{item}#payment-{payment}", undone.Headers.Location?.OriginalString);
             await AssertPaidAsync(item, false);
             await AssertPaidAsync(neighbor, false);
         }
@@ -293,13 +297,13 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
         {
             await SetSharedAsync(home.Sharer, id, true);
         }
-        var otherHome = await home.Other.ReadAsync(December);
-        var paidPayment = PaymentId(otherHome, "Aster untyped payment");
-        var unpaidPayment = PaymentId(otherHome, "Aster typed payment");
+        var payments = await home.Other.ReadAsync("/payments");
+        var paidPayment = PaymentId(payments, "Aster untyped payment");
+        var unpaidPayment = PaymentId(payments, "Aster typed payment");
         var edit = await home.Other.ReadAsync($"/items/{untyped}/edit");
         // The confirmation of this native mark still waits for the redirect when the item becomes private.
         using var paid = await ChangePaymentAsync(home.Other, "Paid", paidPayment);
-        Assert.Equal("/#payments", paid.Headers.Location?.OriginalString);
+        Assert.Equal("/payments", paid.Headers.Location?.OriginalString);
         Assert.NotNull(home.Other.PaymentConfirmationCookie);
         var before = await ContentsAsync();
 
@@ -312,7 +316,10 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
         Assert.Contains("Nic jeszcze nie zapisano", await home.Other.ReadAsync("/items"), StringComparison.Ordinal);
         Assert.Empty(ListedItems(await home.Other.ReadAsync("/items?q=Aster")));
         var missing = Guid.NewGuid();
-        foreach (var region in new[] { "month", "payments", "types" })
+        var emptyPayments = await home.Other.ReadAsync("/payments");
+        Assert.DoesNotContain("Aster", emptyPayments, StringComparison.Ordinal);
+        Assert.DoesNotContain("Oznaczono jako zapłacone", WebUtility.HtmlDecode(emptyPayments), StringComparison.Ordinal);
+        foreach (var region in new[] { "month", "types" })
         {
             using var response = await GetAsync(home.Other, December, region);
             Assert.DoesNotContain("Aster", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
@@ -325,7 +332,7 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
             }
             foreach (var query in new[] { "/?submitted={0}", "/?assigned={0}" })
             {
-                foreach (var region in new[] { null, "intake-feedback", "month", "payments", "types" })
+                foreach (var region in new[] { null, "intake-feedback", "month", "types" })
                 {
                     await AssertMissingEquivalentAsync(target => GetAsync(home.Other, For(query, target), region), id, missing, normalizeId: false);
                 }
@@ -354,7 +361,7 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
         // Everything the sharer can read about the items, without the panel and the label that show who sees them.
         async Task<string[]> ContentsAsync()
         {
-            var contents = new List<string> { Regex.Replace(Normalize(await home.Sharer.ReadAsync(December), null), "<p class=\"whose\">.*?</p>", "", RegexOptions.Singleline, TimeSpan.FromSeconds(1)), await home.Sharer.ReadAsync("/items") };
+            var contents = new List<string> { Regex.Replace(Normalize(await home.Sharer.ReadAsync(December), null), "<p class=\"whose\">.*?</p>", "", RegexOptions.Singleline, TimeSpan.FromSeconds(1)), Normalize(await home.Sharer.ReadAsync("/items"), null) };
             foreach (var id in all)
             {
                 var detail = await home.Sharer.ReadAsync($"/items/{id}");

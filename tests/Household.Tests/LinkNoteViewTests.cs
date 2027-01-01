@@ -67,7 +67,7 @@ public sealed class LinkNoteViewTests : IAsyncLifetime
         foreach (var changed in new[] { Html("<p>Nowy plan</p>"), Html("", 404) })
         {
             Volatile.Write(ref reply, changed);
-            Assert.Equal(snapshot, await ReadAsync(client, notePath));
+            Assert.Equal(OwnerPrivacyTests.Normalize(snapshot, null), OwnerPrivacyTests.Normalize(await ReadAsync(client, notePath), null));
             Assert.Equal(accepted, page.Accepted);
         }
     }

@@ -1,0 +1,12 @@
+/* Only for header-panels.html: several screens on one sheet. Nothing here goes into the app. */
+.sheet { padding: var(--space-l) 0 var(--space-xl); }
+.sheet-title, .window-label { max-width: calc(var(--space-l) * 15.625); margin: 0 auto; padding: 0 var(--space-m); }
+.sheet-title { font-size: var(--font-size-title); font-weight: var(--font-weight-semibold); }
+.window-label { margin-top: var(--space-l); margin-bottom: var(--space-s); color: var(--color-text-soft); font-size: var(--font-size-small); font-weight: var(--font-weight-regular); }
+/* 375 x 800, the phone the acceptance criteria name */
+.window { width: 100%; max-width: calc(var(--space-l) * 15.625); height: calc(var(--space-bar) * 12.5); min-height: 0; margin: 0 auto; overflow: hidden; outline: 1px solid var(--color-line); }
+@media (min-width: 60rem) {
+  .phone-only { display: none; }
+  .sheet-title, .window-label { max-width: calc(var(--space-page) + var(--space-xl) * 2); }
+  .window { max-width: calc(var(--space-page) + var(--space-xl) * 2); height: calc(var(--space-bar) * 11.5); border-radius: var(--radius-card); }
+}
