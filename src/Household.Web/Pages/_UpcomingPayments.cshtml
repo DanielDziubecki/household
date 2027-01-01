@@ -5,11 +5,7 @@
 @{
     string FormatDue(DateOnly due) => HomeCalendar.DayLabel(due) + (due.Year == Model.Today.Year ? null : $" {due.Year}");
 }
-<section class="card payments" id="payments" aria-labelledby="payments-label">
-  <div class="payments-head">
-    <h2 class="card-title" id="payments-label" tabindex="-1">Do zapłaty</h2>
-    <p>Według terminu</p>
-  </div>
+<section class="payments" id="payments" aria-labelledby="payments-label">
   @if (Model.JustPaid is { } paid)
   {
       <div class="paid">
@@ -22,12 +18,13 @@
               <p class="paid-due">Termin: <time datetime="@HomeCalendar.IsoDate(due)">@FormatDue(due)</time></p>
           }
         </div>
-        <form method="post" asp-page="/Index" asp-page-handler="UndoPaid" data-region="payments" data-payment-action="undo" data-title="@paid.Title">
+        <form method="post" asp-page="/Payments" asp-page-handler="UndoPaid" data-region="payments" data-payment-action="undo" data-title="@paid.Title">
           <input type="hidden" name="id" value="@paid.Id">
           <button class="undo-button" type="submit" data-busy="Cofam…"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8.5 5.5-4 4 4 4M5 9.5h9a5 5 0 0 1 0 10h-3"/></svg><span>Cofnij<span class="vh"> oznaczenie jako zapłacone: @paid.Title</span></span></button>
         </form>
       </div>
   }
+  <h2 class="card-title" id="payments-label" tabindex="-1">Do zapłaty</h2>
   <div id="payments-list">
   @if (Model.Items.Count == 0)
   {
@@ -49,7 +46,6 @@
             <li class="pay">
               <div class="pay-head">
                 <p class="due"><time datetime="@HomeCalendar.IsoDate(item.Due)">@FormatDue(item.Due)</time> <span class="@dueClass">@dueLabel</span></p>
-                <p class="@(payment.Amount.HasValue ? "sum" : "sum unknown")">@(payment.Amount is { } amount ? ItemModel.Amount(amount, payment.Currency) : "Nie ustalono")</p>
               </div>
               <h3>@payment.Title</h3>
               @if (payment.AmountReason is { } reason)
@@ -57,11 +53,12 @@
                   <span class="uncertain">Niepewna kwota</span>
                   <p class="reason">@reason</p>
               }
+              <p class="source"><a href="@item.SourceLink">Pokaż źródło<span class="vh">: @payment.Title</span></a></p>
               <div class="pay-foot">
-                <p class="source"><a href="@item.SourceLink">Pokaż źródło<span class="vh">: @payment.Title</span></a></p>
-                <form method="post" asp-page="/Index" asp-page-handler="Paid" data-region="payments" data-payment-action="paid" data-title="@payment.Title">
+                <p class="@(payment.Amount.HasValue ? "sum" : "sum unknown")">@(payment.Amount is { } amount ? ItemModel.Amount(amount, payment.Currency) : "Nie ustalono")</p>
+                <form method="post" asp-page="/Payments" asp-page-handler="Paid" data-region="payments" data-payment-action="paid" data-title="@payment.Title">
                   <input type="hidden" name="id" value="@payment.Id">
-                  <button class="pay-button" id="pay-@payment.Id" type="submit" data-busy="Zapisuję…"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4L18 8"/></svg><span>Oznacz jako zapłacone<span class="vh">: @payment.Title</span></span></button>
+                  <button class="pay-button" id="pay-@payment.Id" type="submit" data-busy="Zapisuję…"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4L18 8"/></svg><span>Zapłacone<span class="vh">: @payment.Title</span></span></button>
                 </form>
               </div>
             </li>

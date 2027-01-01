@@ -8,18 +8,12 @@
 <html lang="pl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dzisiaj – Household</title>
-<script>
-  try {
-    if (localStorage.getItem('household-theme') === 'dark') document.documentElement.dataset.theme = 'dark';
-  } catch { /* The default remains usable when browser storage is disabled. */ }
-</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kalendarz – Household</title>
 <link rel="stylesheet" href="~/tokens.css">
 <link rel="stylesheet" href="~/theme.css">
 <link rel="stylesheet" href="~/home.css">
 <link rel="stylesheet" href="~/calendar.css">
-<link rel="stylesheet" href="~/payments.css">
 <link rel="stylesheet" href="~/untyped.css">
 <link rel="stylesheet" href="~/feedback.css">
 @if (Model.GmailProof is not null)
@@ -32,46 +26,10 @@
 </head>
 <body data-household-page>
 <div class="page">
-  <header class="top">
-    <div>
-      <h1>Dzisiaj</h1>
-      <p class="today"><time datetime="@HomeCalendar.IsoDate(Model.Calendar.Today)">@Model.Calendar.TodayLabel</time></p>
-    </div>
-    <div class="controls">
-      <fieldset class="theme">
-        <legend class="vh">Motyw</legend>
-        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
-        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
-      </fieldset>
-      <a class="jump" href="/items">Zapisane</a>
-      <nav class="jumps" aria-label="Na tej stronie">
-        <a class="jump jump-payments" href="#payments">Płatności</a>
-        <a class="jump" href="#intake">Dodaj</a>
-        <a class="jump jump-bell" href="#notifications"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0"/></svg><span class="vh">Powiadomienia</span></a>
-      </nav>
-      <form class="sign-out" method="post" action="/sign-out">
-        @Html.AntiForgeryToken()
-        <button type="submit">Wyloguj się</button>
-      </form>
-    </div>
-  </header>
+  <partial name="_AppNavigation" model='new AppHeading("Kalendarz", Model.Calendar.TodayLabel, HomeCalendar.IsoDate(Model.Calendar.Today))' />
   <main>
     <p class="vh" role="status" id="action-status"></p>
-    @if (Model.AssignedType is { } assigned)
-    {
-        <div class="notice" role="status">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
-          <div>
-            <h2>Przypisano typ: @assigned.TypeName</h2>
-            <p>@assigned.Title</p>
-            @if (assigned.IsNewType)
-            {
-                <p>Nowy typ jest na liście i będzie używany przy kolejnych dokumentach.</p>
-            }
-            <a href="/items/@assigned.SourceId">Zobacz odczytane dane</a>
-          </div>
-        </div>
-    }
+    <partial name="_HomeCalendar" model="Model.Calendar" />
     @if (Model.Backup is BackupState.Failed)
     {
         <section class="backup" aria-labelledby="backup-label">
@@ -94,7 +52,7 @@
     }
     else if (Model.Backup is BackupState.Unverified)
     {
-        <section class="backup backup-unknown" aria-labelledby="backup-label">
+        <section class="backup" aria-labelledby="backup-label">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.6a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.1.9-1.1 1.7M12 16.6v.1"/></svg>
           <div>
             <h2 id="backup-label">Nie udało się sprawdzić kopii zapasowej</h2>
@@ -102,79 +60,84 @@
           </div>
         </section>
     }
+    @if (Model.AssignedType is { } assigned)
+    {
+        <div class="notice" role="status">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
+          <div>
+            <h2>Przypisano typ: @assigned.TypeName</h2>
+            <p>@assigned.Title</p>
+            @if (assigned.IsNewType)
+            {
+                <p>Nowy typ jest na liście i będzie używany przy kolejnych dokumentach.</p>
+            }
+            <a href="/items/@assigned.SourceId">Zobacz odczytane dane</a>
+          </div>
+        </div>
+    }
     @if (Model.Untyped is { } untyped)
     {
         <partial name="_TypeRegion" model="new TypeRegion(untyped)" />
     }
-    <div class="home home-with-ask">
-      <partial name="_Ask" model="Model.AskCard" />
-      <partial name="_HomeCalendar" model="Model.Calendar" />
-      <div class="side">
-        <partial name="_UpcomingPayments" model="Model.Payments" />
-        <section class="card intake" id="intake" aria-labelledby="intake-label">
-          <h2 class="card-title" id="intake-label">Dodaj notatkę lub dokument</h2>
-          <form method="post" enctype="multipart/form-data" asp-page="/Index" asp-fragment="intake-feedback" data-max-bytes="@Household.Web.Extraction.DocumentFormat.MaxBytes">
-            <div class="box">
-              <label class="note-label" for="note">Wpisz notatkę</label>
-              <textarea class="note-input" id="note" name="note" rows="3" placeholder="Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie">
+    <partial name="_Ask" model="Model.AskCard" />
+    <section class="card intake" id="intake" aria-labelledby="intake-label">
+      <h2 class="card-title" id="intake-label">Dodaj notatkę lub dokument</h2>
+      <form method="post" enctype="multipart/form-data" asp-page="/Index" asp-fragment="intake-feedback" data-max-bytes="@Household.Web.Extraction.DocumentFormat.MaxBytes">
+        <div class="box">
+          <label class="note-label" for="note">Wpisz notatkę</label>
+          <textarea class="note-input" id="note" name="note" rows="3" placeholder="Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie">
 @Model.NoteText</textarea>
-              <p class="or">albo</p>
-              <div class="pasted" hidden>
-                <div class="pasted-view">
-                  <img alt="Podgląd wklejonego obrazu" hidden>
-                  <p class="pasted-none" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>Nie można pokazać podglądu.</p>
-                </div>
-                <div class="pasted-foot">
-                  <p class="pasted-name">Wklejony obraz</p>
-                  <button class="pasted-remove" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7.5 7.5 9 9M16.5 7.5l-9 9"/></svg><span>Usuń<span class="vh"> wklejony obraz</span></span></button>
-                  <p class="pasted-hint">Zostanie wysłany dopiero, gdy wybierzesz „Dodaj do kalendarza”.</p>
-                </div>
-              </div>
-              <div class="file">
-                <input type="file" id="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" aria-labelledby="file-pick" aria-describedby="file-prompt file-name file-limit">
-                <div class="file-face">
-                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 17.5v-6M9.5 14l2.5-2.5 2.5 2.5"/></svg>
-                  <p id="file-prompt">Upuść tu PDF, zdjęcie lub zrzut ekranu</p>
-                  <span class="file-pick" id="file-pick" aria-hidden="true">Wybierz plik</span>
-                </div>
-              </div>
-              <button class="paste-button" type="button" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 3.5h6v3.5H9zM12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg><span>Wklej zrzut ekranu</span></button>
-              <div class="file-foot">
-                <p class="file-name" id="file-name">Nie wybrano pliku</p>
-                <p class="file-name" id="file-limit">Do 10 MiB na plik i 20 megapikseli na zdjęcie, aby nie przeciążać aplikacji.</p>
-              </div>
+          <p class="or">albo</p>
+          <div class="pasted" hidden>
+            <div class="pasted-view">
+              <img alt="Podgląd wklejonego obrazu" hidden>
+              <p class="pasted-none" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>Nie można pokazać podglądu.</p>
             </div>
-            <button class="button button-main" type="submit" data-reading="Odczytuję…"><span>Dodaj do kalendarza</span></button>
-          </form>
-          <p class="vh" role="status" id="intake-status"></p>
-          <partial name="_IntakeFeedback" model="Model" />
-          <template id="mixed-intake-problem">
-            <partial name="_IntakeProblem" model="IndexModel.MixedIntakeProblem" />
-          </template>
-          <template id="oversized-intake-problem">
-            <partial name="_IntakeProblem" model="IndexModel.OversizedIntakeProblem" />
-          </template>
-          <template id="unconfirmed-intake-problem">
-            <partial name="_IntakeProblem" model="IndexModel.UnconfirmedIntakeProblem" />
-          </template>
-          <template id="intake-progress-template">
-            <div class="intake-progress" aria-hidden="true">
-              <span class="ring"></span>
-              <div><strong></strong><p class="what"></p><p>Możesz dalej korzystać ze strony. Wynik pojawi się tutaj.</p></div>
+            <div class="pasted-foot">
+              <p class="pasted-name">Wklejony obraz</p>
+              <button class="pasted-remove" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7.5 7.5 9 9M16.5 7.5l-9 9"/></svg><span>Usuń<span class="vh"> wklejony obraz</span></span></button>
+              <p class="pasted-hint">Zostanie wysłany dopiero, gdy wybierzesz „Dodaj do kalendarza”.</p>
             </div>
-          </template>
-        </section>
-        @if (Model.GmailProof is { } gmailProof)
-        {
-            <partial name="_GmailProof" model="gmailProof" />
-        }
-      </div>
-    </div>
-    <partial name="_Notifications" />
-    @if (Model.Backup is BackupState.Current)
+          </div>
+          <div class="file">
+            <input type="file" id="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" aria-labelledby="file-pick" aria-describedby="file-prompt file-name file-limit">
+            <div class="file-face">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 17.5v-6M9.5 14l2.5-2.5 2.5 2.5"/></svg>
+              <p id="file-prompt">Upuść tu PDF, zdjęcie lub zrzut ekranu</p>
+              <span class="file-pick" id="file-pick" aria-hidden="true">Wybierz plik</span>
+            </div>
+          </div>
+          <button class="paste-button" type="button" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 3.5h6v3.5H9zM12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg><span>Wklej zrzut ekranu</span></button>
+          <div class="file-foot">
+            <p class="file-name" id="file-name">Nie wybrano pliku</p>
+            <p class="file-name" id="file-limit">Do 10 MiB na plik i 20 megapikseli na zdjęcie, aby nie przeciążać aplikacji.</p>
+          </div>
+        </div>
+        <button class="button button-main" type="submit" data-reading="Odczytuję…"><span>Dodaj do kalendarza</span></button>
+      </form>
+      <p class="vh" role="status" id="intake-status"></p>
+      <partial name="_IntakeFeedback" model="Model" />
+      <template id="mixed-intake-problem">
+        <partial name="_IntakeProblem" model="IndexModel.MixedIntakeProblem" />
+      </template>
+      <template id="oversized-intake-problem">
+        <partial name="_IntakeProblem" model="IndexModel.OversizedIntakeProblem" />
+      </template>
+      <template id="unconfirmed-intake-problem">
+        <partial name="_IntakeProblem" model="IndexModel.UnconfirmedIntakeProblem" />
+      </template>
+      <template id="intake-progress-template">
+        <div class="intake-progress" aria-hidden="true">
+          <span class="ring"></span>
+          <div><strong></strong><p class="what"></p><p>Możesz dalej korzystać ze strony. Wynik pojawi się tutaj.</p></div>
+        </div>
+      </template>
+    </section>
+    @if (Model.GmailProof is { } gmailProof)
     {
-        <p class="backup-ok"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>Kopia zapasowa jest aktualna</p>
+        <partial name="_GmailProof" model="gmailProof" />
     }
+    <partial name="_Notifications" />
   </main>
 </div>
 </body>

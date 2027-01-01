@@ -3,7 +3,7 @@
 
 /* One item: what was saved, then the decision about its type */
 .untyped-item { display: grid; gap: var(--space-l); padding-top: var(--space-l); }
-.untyped-item + .untyped-item { margin-top: var(--space-l); border-top: 1px solid var(--color-tint); }
+.untyped-item + .untyped-item { margin-top: var(--space-l); border-top: 1px solid var(--color-line); }
 .untyped-item > * { min-width: 0; }
 
 .marks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-s); }
@@ -11,7 +11,7 @@
 .type-none {
   padding: var(--space-xs) var(--space-m);
   border-radius: var(--radius-pill);
-  box-shadow: inset 0 0 0 1px var(--color-ink-soft);
+  box-shadow: inset 0 0 0 1px var(--color-text-soft);
   font-weight: var(--font-weight-semibold);
 }
 .untyped-item h3 {
@@ -21,10 +21,10 @@
   line-height: var(--line-height-tight);
   overflow-wrap: anywhere;
 }
-.counts { color: var(--color-ink-soft); }
+.counts { color: var(--color-text-soft); }
 
 /* The suggestion: the type's name is the largest text in the section */
-.suggestion { padding: var(--space-l); border-radius: var(--radius-control); background: var(--color-tint); }
+.suggestion { padding: var(--space-l); border-radius: var(--radius-control); background: var(--color-raised); }
 .type-name {
   margin: var(--space-xs) 0 var(--space-s);
   font-size: var(--font-size-display);
@@ -32,7 +32,7 @@
   line-height: var(--line-height-tight);
   overflow-wrap: anywhere;
 }
-.type-name.absent { color: var(--color-ink-soft); font-size: var(--font-size-title); }
+.type-name.absent { color: var(--color-text-soft); font-size: var(--font-size-title); }
 .type-about { overflow-wrap: anywhere; }
 
 /* Why something can't be added: always visible text on yellow */
@@ -40,7 +40,7 @@
   margin-top: var(--space-m);
   padding: var(--space-s) var(--space-m);
   border-radius: calc(var(--radius-control) - var(--space-s));
-  background: var(--color-attention);
+  background: var(--color-alert-surface);
   overflow-wrap: anywhere;
 }
 .wrong strong { display: block; font-weight: var(--font-weight-semibold); }
@@ -59,8 +59,8 @@
   list-style: none;
   cursor: pointer;
 }
-.choices summary { padding: 0 var(--space-m); border-radius: var(--radius-pill); background: var(--color-white); }
-.choices summary:hover { background: var(--color-ink); color: var(--color-white); }
+.choices summary { padding: 0 var(--space-m); border-radius: var(--radius-pill); background: var(--color-field); }
+.choices summary:hover { background: var(--color-text); color: var(--color-night); }
 .choices summary::-webkit-details-marker, .rest > summary::-webkit-details-marker { display: none; }
 .choices summary::after, .rest > summary::after {
   content: "";
@@ -80,19 +80,19 @@
   width: 100%;
   min-height: calc(var(--space-touch) + var(--space-s));
   padding: var(--space-s) var(--space-m);
-  border: 1px solid var(--color-ink-soft);
+  border: 1px solid var(--color-edge);
   border-radius: calc(var(--radius-control) - var(--space-s));
-  background: var(--color-white);
-  color: var(--color-ink);
+  background: var(--color-field);
+  color: var(--color-text);
   font: inherit;
 }
 .fields textarea { resize: vertical; }
-.fields [aria-invalid="true"] { border: 2px solid var(--color-ink); }
+.fields [aria-invalid="true"] { border: 2px solid var(--color-text); }
 .fields .wrong { margin-top: var(--space-s); }
 .fields .field + .field, .fields .button { margin-top: var(--space-m); }
 
 /* More than two: the rest wait behind one line, so the calendar stays close */
-.rest { margin-top: var(--space-l); border-top: 1px solid var(--color-tint); }
+.rest { margin-top: var(--space-l); border-top: 1px solid var(--color-line); }
 .rest > summary { margin-top: var(--space-s); }
 
 @media (min-width: 60rem) {
@@ -115,11 +115,11 @@
 /* Why there is no type yet: quiet, under the decision */
 .picker-note {
   margin-top: var(--space-m);
-  color: var(--color-ink-soft);
+  color: var(--color-text-soft);
   font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
-.picker-note strong { color: var(--color-ink); font-weight: var(--font-weight-semibold); }
+.picker-note strong { color: var(--color-text); font-weight: var(--font-weight-semibold); }
 
 /* A refused attempt to add a type sits above the question */
 .picker > .wrong { margin: 0 0 var(--space-l); }

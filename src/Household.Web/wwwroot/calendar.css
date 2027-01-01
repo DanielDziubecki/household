@@ -1,6 +1,8 @@
 /* The one calendar of Home: a compact month above its event list.
    Phone values are tuned so that, at 375 x 800 with six week rows, the first event's title and date end above the fold. */
 
+.card.month { padding: var(--space-m); }
+
 /* Month name on the left, Dziś and the arrows on the right */
 .month-head {
   display: flex;
@@ -16,9 +18,7 @@
 }
 .month-head h2::first-letter { text-transform: uppercase; }
 .month-head h2 span {
-  display: block;
-  color: var(--color-ink-soft);
-  font-size: var(--font-size-small);
+  color: var(--color-text-soft);
   font-weight: var(--font-weight-regular);
 }
 .month-nav { display: flex; flex: none; gap: var(--space-s); margin-left: auto; }
@@ -28,7 +28,7 @@
   width: var(--space-touch);
   height: var(--space-touch);
   border-radius: var(--radius-pill);
-  background: var(--color-tint);
+  background: var(--color-raised);
 }
 .month-nav .to-today {
   width: auto;
@@ -38,7 +38,7 @@
   font-weight: var(--font-weight-semibold);
   text-decoration: none;
 }
-.month-nav a:hover { background: var(--color-ink); color: var(--color-white); }
+.month-nav a:hover { background: var(--color-text); color: var(--color-night); }
 .month-nav .icon { width: var(--space-l); height: var(--space-l); }
 
 /* Day grid. On a phone it reaches a little into the card's padding, so every day is a full 44 px circle at 375 px. */
@@ -53,7 +53,7 @@
 }
 .days th {
   padding: 0 0 var(--space-xs);
-  color: var(--color-ink-soft);
+  color: var(--color-text-soft);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-regular);
 }
@@ -79,9 +79,8 @@
   width: var(--space-xs);
   height: var(--space-xs);
   border-radius: var(--radius-pill);
-  background: currentColor;
+  background: var(--color-accent);
 }
-.days .selected { background: var(--color-tint); }
 .days .selected::before {
   content: "";
   position: absolute;
@@ -89,8 +88,9 @@
   border: 2px solid currentColor;
   border-radius: var(--radius-pill);
 }
-.days [aria-current] { background: var(--color-ink); color: var(--color-white); }
-.days a:hover { background: var(--color-tint); color: var(--color-ink); }
+.days [aria-current], .days [aria-current]:hover { background: var(--color-accent); color: var(--color-accent-ink); }
+.days [aria-current]::after { background: currentColor; }
+.days a:not([aria-current]):hover { background: var(--color-raised); color: var(--color-text); }
 /* Focus stays outside the circle and the selection ring inside it, so they never merge. */
 .days a:focus-visible { z-index: 1; outline-offset: 0; }
 
@@ -101,8 +101,6 @@
   justify-content: space-between;
   gap: var(--space-s);
   margin-top: var(--space-s);
-  padding-top: var(--space-s);
-  border-top: 1px solid var(--color-tint);
 }
 .list-head .from { min-width: 0; line-height: var(--line-height-tight); }
 
@@ -112,35 +110,35 @@
   flex: none;
   align-items: center;
   min-height: var(--space-touch);
-  padding: 0 calc(var(--space-s) + var(--space-xs));
   border-radius: var(--radius-pill);
-  background: var(--color-tint);
   font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-  text-decoration: none;
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
 }
 /* While shared events are hidden the control has a ring, the same mark as the selected day: a choice is in force. */
-.month[data-shared="hidden"] .shared-toggle { box-shadow: inset 0 0 0 2px var(--color-ink); }
-.shared-toggle:hover { background: var(--color-ink); color: var(--color-white); }
+.calendar[data-shared="hidden"] .shared-toggle { padding: 0 var(--space-m); box-shadow: inset 0 0 0 2px var(--color-text); text-decoration: none; }
+.shared-toggle:hover { color: var(--color-accent); }
 
 /* Failed: directly below the control, above the unchanged list */
 .list-head + .action-problem { margin: var(--space-s) 0 var(--space-m); }
 
 /* Event rows */
-.row {
+.event-link {
   display: grid;
   grid-template-columns: var(--space-date) minmax(0, 1fr);
-  gap: var(--space-m);
+  gap: var(--space-xs) var(--space-m);
   padding: var(--space-m) 0 var(--space-s);
+  min-height: var(--space-touch);
+  text-decoration: none;
 }
-.row, .row .day, .month { scroll-margin-top: var(--space-l); }
-.row + .row { border-top: 1px solid var(--color-tint); }
-.row:last-child { padding-bottom: 0; }
+.row, .row .day, .calendar { scroll-margin-top: var(--space-l); }
+.row + .row { border-top: 1px solid var(--color-line); }
+.event-link:hover h3, .event-link:focus-visible h3 { text-decoration: underline; }
+.event-doubt { color: var(--color-alert); font-size: var(--font-size-small); }
 .row .day { font-weight: var(--font-weight-medium); }
 .row .day span {
   display: block;
-  color: var(--color-ink-soft);
+  color: var(--color-text-soft);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-regular);
 }
@@ -150,27 +148,25 @@
   line-height: var(--line-height-text);
   overflow-wrap: break-word;
 }
-.row .time { color: var(--color-ink-soft); }
-.month .row:focus-visible { border-radius: var(--space-xs); outline-offset: var(--space-s); }
+.row .time { color: var(--color-text-soft); }
+.row:focus-visible { border-radius: var(--space-xs); outline-offset: var(--space-s); }
 .new {
   display: inline-block;
   margin-bottom: var(--space-xs);
   padding: 0 var(--space-s);
   border-radius: var(--radius-pill);
-  background: var(--color-tint);
+  background: var(--color-raised);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-medium);
 }
 
 /* A range is too long for the date column: it gets the line above the title, and the title keeps its column.
    The first row of the list is not a grid, so these rules don't change it. */
-.row-range { row-gap: var(--space-xs); }
 .row-range .day { grid-column: 1 / -1; text-wrap: balance; }
-.row-range > div { grid-column: 2; }
+.row-range .event-link > div { grid-column: 2; }
 
 /* The first event: full width, larger, date and time on one line */
-.row.lead { display: block; padding-top: var(--space-xs); }
-.row.lead:not(:last-child) { padding-bottom: var(--space-s); }
+.row.lead .event-link { display: block; padding-top: var(--space-xs); }
 .row.lead h3 {
   margin-bottom: var(--space-s);
   font-size: var(--font-size-title);
@@ -189,7 +185,7 @@
   font-size: var(--font-size-title);
   line-height: var(--line-height-tight);
 }
-.month .hint { margin-top: var(--space-s); color: var(--color-ink-soft); }
+.calendar-events .hint { margin-top: var(--space-s); color: var(--color-text-soft); }
 
 /* Pokaż więcej */
 .more {
@@ -202,19 +198,19 @@
   margin-top: var(--space-l);
   padding: 0 var(--space-l);
   border-radius: var(--radius-pill);
-  background: var(--color-tint);
+  background: var(--color-raised);
   font-weight: var(--font-weight-semibold);
   text-decoration: none;
 }
 .more .icon { width: var(--space-l); height: var(--space-l); }
-.more:hover { background: var(--color-ink); color: var(--color-white); }
+.more:hover { background: var(--color-text); color: var(--color-night); }
 
 /* Whose event: plain text with a small picture. No pill, because pills are controls and "Nowe". */
 .whose {
   display: flex;
   align-items: flex-start;
   gap: var(--space-s);
-  color: var(--color-ink);
+  color: var(--color-text);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-medium);
 }
@@ -224,19 +220,20 @@
   width: var(--space-l);
   height: calc(var(--font-size-small) * var(--line-height-text));
 }
-.whose circle { fill: none; stroke: var(--color-ink-soft); stroke-width: 1.5; }
-.whose .by { fill: var(--color-ink); stroke: var(--color-white); }
-.row .whose { margin-top: var(--space-xs); }
+.whose circle { fill: none; stroke: var(--color-text-soft); stroke-width: 1.5; }
+.whose .by { fill: var(--color-text); stroke: var(--color-night); }
+.row .whose { margin-top: var(--space-xs); color: var(--color-text-soft); }
+.row.lead .when span { color: var(--color-accent); }
 
 @media (min-width: 60rem) {
-  .month { padding-top: var(--space-xl); padding-bottom: var(--space-xl); }
+  .calendar { display: grid; grid-template-columns: minmax(0, calc(var(--space-date) * 4.75)) minmax(0, 1fr); gap: var(--space-xxl); align-items: start; }
+  .card.month { position: sticky; top: var(--space-l); padding: var(--space-l); }
   .month-head { margin-bottom: var(--space-m); }
-  .month-head h2 span { display: inline; font-size: inherit; }
   .days { width: 100%; margin: 0; }
-  .list-head { margin-top: var(--space-m); padding-top: var(--space-m); }
-  .shared-toggle { padding: 0 var(--space-m); }
-  .row.lead { padding-top: var(--space-s); }
-  .row.lead:not(:last-child) { padding-bottom: var(--space-m); }
+  .days tbody td { padding-bottom: var(--space-s); }
+  .list-head { margin-top: 0; }
+  .more { width: fit-content; }
+  .row.lead .event-link { padding-top: var(--space-s); }
   .row.lead h3 { font-size: var(--font-size-display); font-weight: var(--font-weight-medium); }
   .row.lead.gone h3 { font-weight: var(--font-weight-regular); }
   .row.lead .when { margin-bottom: var(--space-xs); font-size: var(--font-size-title); font-weight: var(--font-weight-regular); }

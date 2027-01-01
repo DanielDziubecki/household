@@ -1,9 +1,0 @@
-@using Household.Web.Calendar
-@model EventView
-<p class="source">
-  @if (Model.HasDetails)
-  {
-      <a href="/items/@Model.SourceId">Szczegóły<span class="vh">: @Model.Title</span></a>
-  }
-  <a href="@Model.SourceLink">Pokaż źródło<span class="vh">: @Model.Title</span></a> Dodano @HomeCalendar.IntakeLabel(Model.IntakeAt)
-</p>

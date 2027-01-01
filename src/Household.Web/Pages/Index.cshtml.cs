@@ -17,13 +17,11 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
     TimeProvider clock, IHostApplicationLifetime lifetime, GmailProofSettings gmailProofSettings, GmailProofChecks gmailProofChecks,
     SharedEventAlerts alerts, BackupStatus backupStatus, LinkNoteJobs linkNotes, IConfiguration configuration, AskUsageStore askUsage, ILogger<IndexModel> logger) : PageModel
 {
-    private const string JustPaidKey = "JustPaidPayment";
     internal const string RegionHeader = "X-Household-Region";
     internal const string UnreadTitle = "Nie udało się odczytać danych";
     internal const string UnreadIcon = "M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1";
     private const string OwnerOnlyTypeProblem = "Nie dodano typu. Wybierz jeden z listy.";
 
-    private bool IsPaymentRegionRequest => Request.Headers[RegionHeader] == "payments";
     private bool IsTypeRegionRequest => Request.Headers[RegionHeader] == "types";
     public bool IsIntakeRegionRequest => Request.Headers[RegionHeader] == "intake-feedback";
 
@@ -38,7 +36,6 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         "M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1", CheckSavedItems: true);
 
     public HomeCalendar Calendar { get; private set; } = new(default, null, null, [], null);
-    public UpcomingPayments Payments { get; private set; } = new(default, []);
     public AskResult AskCard { get; private set; } = new();
     public Problem? Notice { get; private set; }
     public string? NoteText { get; private set; }
@@ -50,7 +47,6 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
     public bool IsPageUnread { get; private set; }
     public EventJump? IntakeJump { get; private set; }
     public bool RefreshCalendar { get; private set; }
-    public bool RefreshPayments { get; private set; }
     public bool RefreshUntyped { get; private set; }
     public AssignedTypeNotice? AssignedType { get; private set; }
     public UntypedItems? Untyped { get; private set; }
@@ -66,14 +62,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         {
             AssignedType = await ReadAssignmentAsync(id, added, cancellationToken);
         }
-        if (Request.Headers.ContainsKey(RegionHeader) || submitted is not null || tooLarge)
-        {
-            // Widget reads and intake receipts must not consume a native paid confirmation.
-            await LoadHomeAsync(cancellationToken, month, day, submitted, tooLarge, shown: shown, sharedHidden: sharedHidden);
-            return;
-        }
-        await LoadHomeAsync(cancellationToken, month, day, submitted, tooLarge,
-            justPaid: TempData[JustPaidKey] is Guid justPaid ? justPaid : null, shown: shown, sharedHidden: sharedHidden);
+        await LoadHomeAsync(cancellationToken, month, day, submitted, tooLarge, shown: shown, sharedHidden: sharedHidden);
     }
 
     public async Task<IActionResult> OnPostAskAsync([FromForm] string? question, [FromServices] AskService ask,
@@ -236,42 +225,6 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         return await ExtractAsync(source, bytes, mediaType, lifetime.ApplicationStopping);
     }
 
-    public async Task<IActionResult> OnPostPaidAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var changed = await database.Payments.Where(payment => payment.Id == id && !payment.IsPaid)
-            .ExecuteUpdateAsync(update => update.SetProperty(payment => payment.IsPaid, true), cancellationToken);
-        if (IsPaymentRegionRequest)
-        {
-            if (changed == 0)
-            {
-                return NotFound();
-            }
-            await LoadHomeAsync(cancellationToken, justPaid: id);
-            return Page();
-        }
-        if (changed > 0)
-        {
-            TempData[JustPaidKey] = id;
-        }
-        return LocalRedirect("/#payments");
-    }
-
-    public async Task<IActionResult> OnPostUndoPaidAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var changed = await database.Payments.Where(payment => payment.Id == id && payment.IsPaid)
-            .ExecuteUpdateAsync(update => update.SetProperty(payment => payment.IsPaid, false), cancellationToken);
-        if (IsPaymentRegionRequest)
-        {
-            if (changed == 0)
-            {
-                return NotFound();
-            }
-            await LoadHomeAsync(cancellationToken);
-            return Page();
-        }
-        return LocalRedirect("/#payments");
-    }
-
     private async Task<IActionResult> RejectAsync(Problem problem, CancellationToken cancellationToken)
     {
         Notice = problem;
@@ -317,7 +270,6 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
                 }
             }
             RefreshCalendar = IntakeJump is not null;
-            RefreshPayments = SubmittedSource is not null && result.Item?.Payments.Any(payment => payment.Date is not null) == true;
             RefreshUntyped = SavedItem is { Item.TypeName: null, Item.TypeRejection: null };
         }
         return Partial("_IntakeFeedback", this);
@@ -341,7 +293,7 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
     }
 
     private async Task LoadHomeAsync(CancellationToken cancellationToken, string? month = null, string? day = null, Guid? submitted = null,
-        bool tooLarge = false, RefusedType? refused = null, Guid? justPaid = null, int? shown = null, bool sharedHidden = false)
+        bool tooLarge = false, RefusedType? refused = null, int? shown = null, bool sharedHidden = false)
     {
         // Read beside the database queries, so a slow answer adds as little waiting as possible.
         var showsBackup = database.IsOwner && (!Request.Headers.TryGetValue(RegionHeader, out var requested) || requested == "page");
@@ -358,14 +310,6 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
 
         var today = HomeCalendar.WarsawDay(clock.GetUtcNow());
         var items = await DatedEvents().ToListAsync(cancellationToken);
-        var paid = justPaid is { } paidId
-            ? await database.Payments.Where(payment => payment.Id == paidId && payment.IsPaid)
-                .Select(payment => new PaidConfirmation(payment.Id, payment.Title, payment.Date))
-                .SingleOrDefaultAsync(cancellationToken)
-            : null;
-        Payments = new(today, await VisiblePayments.Ordered(database, onlyDue: true)
-            .Select(match => new UpcomingPayment(match.Payment, match.Payment.Date.GetValueOrDefault(), match.IsNote))
-            .ToListAsync(cancellationToken), paid, AnnounceConfirmation: !IsPaymentRegionRequest);
 
         EventView? justAdded = null;
         if (tooLarge)
@@ -399,11 +343,11 @@ public sealed partial class IndexModel(HouseholdDbContext database, SourceStore 
         join source in database.Sources on item.SourceId equals source.Id
         where item.Date.HasValue
         orderby item.Date, item.Time, source.IntakeAt, item.Id
-        select new EventView(item.SourceId, item.Title, item.Date.GetValueOrDefault(), item.Time, source.IntakeAt, source.Note != null)
+        select new EventView(item.SourceId, item.Title, item.Date.GetValueOrDefault(), item.Time)
         {
             Id = item.Id,
             EndDate = item.EndDate,
-            HasDetails = true,
+            HasUncertainDate = item.DateReason != null,
             Sharing = !source.IsShared ? EventSharing.Private
                 : database.OwnedSources.Any(owned => owned.Id == source.Id) ? EventSharing.ByViewer : EventSharing.ByOther,
         };
@@ -496,15 +440,6 @@ public sealed record EventJump(EventView Event, int Position)
 }
 
 public sealed record Problem(string Title, string Body, string Path, Guid? SourceId = null, string? Detail = null, bool IsNote = false, bool CheckSavedItems = false, bool ShowNoEvent = true);
-
-public sealed record UpcomingPayments(DateOnly Today, IReadOnlyList<UpcomingPayment> Items, PaidConfirmation? JustPaid = null, bool AnnounceConfirmation = true);
-
-public sealed record PaidConfirmation(Guid Id, string Title, DateOnly? Due);
-
-public sealed record UpcomingPayment(Payment Payment, DateOnly Due, bool IsNote)
-{
-    public string SourceLink => IsNote ? $"/notes/{Payment.SourceId:D}" : $"/sources/{Payment.SourceId:D}";
-}
 
 public sealed record SavedItemNotice(ItemFacts Item, bool IsUncertain, int EventCount, int PaymentCount)
 {

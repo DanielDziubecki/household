@@ -1,14 +1,14 @@
 /* NEW in #53: feedback for actions that update part of the page.
    Load it after the page's own CSS, on Home and on the item page. */
 
-/* 1. In progress. The pressed control turns black at once and keeps its size and focus.
+/* 1. In progress. The pressed control inverts at once and keeps its size and focus.
       The ring and the short label appear only when the answer takes over 200 ms, so fast
       actions never flicker. */
 .month-nav a, .pay-button, .undo-button, .undo { position: relative; }
 
 :is(.month-nav a, .more, .shared-toggle, .pay-button, .undo-button, .undo)[aria-busy="true"] {
-  background: var(--color-ink);
-  color: var(--color-white);
+  background: var(--color-text);
+  color: var(--color-night);
   cursor: progress;
 }
 /* Opacity, not visibility: the control keeps its accessible name. */
@@ -75,7 +75,7 @@ button.pay-button[aria-busy="true"]::before { left: calc(50% - var(--space-xl) -
   gap: var(--space-s);
   padding: var(--space-m);
   border-radius: var(--radius-control);
-  background: var(--color-attention);
+  background: var(--color-alert-surface);
   font-size: var(--font-size-small);
 }
 .action-problem .icon { width: var(--space-l); height: var(--space-l); }
@@ -98,14 +98,14 @@ button.pay-button[aria-busy="true"]::before { left: calc(50% - var(--space-xl) -
 /* Search, clear and type actions. */
 .button-main[data-busy], .clear { position: relative; }
 .clear[aria-busy="true"] {
-  background: var(--color-ink);
-  color: var(--color-white);
+  background: var(--color-text);
+  color: var(--color-night);
   cursor: progress;
 }
 .button-main[data-busy][aria-busy="true"] {
-  background: var(--color-white);
-  color: var(--color-ink);
-  box-shadow: inset 0 0 0 2px var(--color-ink);
+  background: var(--color-field);
+  color: var(--color-text);
+  box-shadow: inset 0 0 0 2px var(--color-text);
   cursor: progress;
 }
 :is(.button-main[data-busy], .clear)[aria-busy="true"]::before {
@@ -152,8 +152,8 @@ button.button-main[data-busy][aria-busy="true"]::before {
   margin-top: var(--space-l);
   padding: var(--space-l);
   border-radius: var(--radius-control);
-  background: var(--color-white);
-  box-shadow: inset 0 0 0 1px var(--color-tint);
+  background: var(--color-field);
+  box-shadow: inset 0 0 0 1px var(--color-raised);
 }
 .assigned > div { min-width: 0; overflow-wrap: anywhere; }
 .assigned h3 {
@@ -162,7 +162,7 @@ button.button-main[data-busy][aria-busy="true"]::before {
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-tight);
 }
-.assigned .assigned-new { color: var(--color-ink-soft); font-size: var(--font-size-small); }
+.assigned .assigned-new { color: var(--color-text-soft); font-size: var(--font-size-small); }
 .assigned a {
   grid-column: 2;
   justify-self: start;

@@ -1,14 +1,8 @@
-/* The only file that reads the dark-* tokens. The plain names hold "Jasny";
-   "Ciemny" swaps their values. A theme never changes markup or components. */
-:root[data-theme="dark"] {
-  --color-sky-top: var(--color-dark-sky-top);
-  --color-sky-upper: var(--color-dark-sky-upper);
-  --color-sky-lower: var(--color-dark-sky-lower);
-  --color-sky-bottom: var(--color-dark-sky-bottom);
-  --color-sky-date: var(--color-dark-sky-date);
-  --color-sky-control: var(--color-dark-sky-control);
-  --color-card: var(--color-dark-card);
-  --color-card-quiet: var(--color-dark-card-quiet);
-  --color-card-faint: var(--color-dark-card-faint);
-  --shadow-soft: var(--shadow-dark-soft);
+html {
+  color-scheme: dark;
+  background: var(--color-night);
+}
+
+body {
+  background: linear-gradient(to bottom, var(--color-night) 35%, var(--color-dusk));
 }
