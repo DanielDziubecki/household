@@ -91,8 +91,7 @@ internal static class HomeCalendarCheck
                 var grid = await HomeBrowserCheck.BoxAsync(page.Locator("#month .days"));
                 var timeline = await HomeBrowserCheck.BoxAsync(page.Locator("#month .from"));
                 Assert.True(width == 375 ? timeline.Y >= grid.Y + grid.Height : timeline.X >= grid.X + grid.Width);
-                var month = await HomeBrowserCheck.BoxAsync(page.Locator("#month"));
-                Assert.True((await HomeBrowserCheck.BoxAsync(page.Locator("#ask"))).Y >= month.Y + month.Height);
+                await Assertions.Expect(page.Locator("#intake, #ask")).ToHaveCountAsync(0);
                 await HomeBrowserCheck.AssertNoOverflowAsync(page);
                 await check(page);
                 Assert.Empty(errors);
@@ -197,8 +196,6 @@ internal static class HomeCalendarCheck
         var month = page.Locator("#month");
         var titles = month.Locator(".row h3");
         var more = page.GetByRole(AriaRole.Link, new() { Name = "Pokaż więcej wydarzeń" });
-        var draft = page.GetByLabel("Wpisz notatkę");
-        await draft.FillAsync("Niedokończona notatka");
         using (var scope = host.Services.CreateScope())
         {
             var store = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
@@ -216,7 +213,6 @@ internal static class HomeCalendarCheck
         await Assertions.Expect(month.GetByRole(AriaRole.Alert)).ToHaveCountAsync(0);
         // The first event that wasn't on the page before.
         await Assertions.Expect(month.Locator(".row").Nth(9)).ToBeFocusedAsync();
-        await Assertions.Expect(draft).ToHaveValueAsync("Niedokończona notatka");
         await more.PressAsync("Enter");
         await Assertions.Expect(titles).ToHaveTextAsync(left);
         await Assertions.Expect(more).ToHaveCountAsync(0);
@@ -327,16 +323,13 @@ internal static class HomeCalendarCheck
 
     private static async Task CheckSharedToggleInPlaceAsync(IPage page, Uri home)
     {
-        const string draftText = "Niedokończona notatka";
         var month = page.Locator("#month");
         var heading = page.Locator("#month-label");
         var labels = month.Locator(".whose");
         var status = page.Locator("#action-status");
-        var draft = page.GetByLabel("Wpisz notatkę");
         var sharedDay = month.Locator("[data-day='2027-05-15']");
         await page.GotoAsync(new Uri(home, "/?month=2027-05&day=2027-05-12").AbsoluteUri);
         await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
-        await draft.FillAsync(draftText);
 
         await Toggle(page).PressAsync("Enter");
         await ExpectHiddenAsync(10);
@@ -368,7 +361,6 @@ internal static class HomeCalendarCheck
         await month.Locator("[data-direction=today]").PressAsync("Enter");
         await Assertions.Expect(heading).ToHaveTextAsync("maj 2027");
         await ExpectHiddenAsync(10);
-        await Assertions.Expect(draft).ToHaveValueAsync(draftText);
         Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
         await page.ReloadAsync();
         await ExpectHiddenAsync(10);
@@ -376,18 +368,15 @@ internal static class HomeCalendarCheck
         // The new private event is on 11 May, after the selected 10 May.
         await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
         await AddNoteAsync();
-        var added = month.Locator("#event-new");
-        await Assertions.Expect(added.Locator("h3")).ToHaveTextAsync("Wymyślone zebranie w szkole");
-        await Assertions.Expect(added.Locator(".whose")).ToHaveTextAsync(Private);
+        await page.GoBackAsync();
+        await Assertions.Expect(month.Locator(".row").First).ToContainTextAsync("Wymyślone zebranie w szkole");
+        await Assertions.Expect(month.Locator(".row").First.Locator(".whose")).ToHaveTextAsync(Private);
         await ExpectHiddenAsync(10);
 
-        // From 20 May the next new event isn't listed. Its link opens a view that shows shared events, and the control says so.
-        await month.Locator("[data-day='2027-05-20']").PressAsync("Enter");
-        await Assertions.Expect(month.Locator(".selected")).ToHaveAttributeAsync("data-day", "2027-05-20");
+        // The receipt's link opens a view that shows shared events, and the control says so.
         await AddNoteAsync();
-        await ExpectHiddenAsync(10);
         await page.GetByRole(AriaRole.Link, new() { Name = "Przejdź do wydarzenia" }).PressAsync("Enter");
-        await Assertions.Expect(added).ToBeFocusedAsync();
+        await Assertions.Expect(month.Locator("#event-new")).ToBeFocusedAsync();
         await ExpectAllAsync();
         Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
 
@@ -406,7 +395,8 @@ internal static class HomeCalendarCheck
 
         async Task AddNoteAsync()
         {
-            await draft.FillAsync("Wymyślona notatka");
+            await PageNavigationCheck.SharedLink(page, "Dodaj").ClickAsync();
+            await page.GetByLabel("Wpisz notatkę").FillAsync("Wymyślona notatka");
             var submit = page.Locator("#intake button[type=submit]");
             await submit.PressAsync("Enter");
             await Assertions.Expect(page.Locator("#intake-feedback")).ToContainTextAsync("Zapisano: Wymyślone zebranie w szkole");
