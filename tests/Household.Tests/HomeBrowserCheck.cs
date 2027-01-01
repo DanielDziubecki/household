@@ -1776,6 +1776,13 @@ internal static class HomeBrowserCheck
         await ExpectWaitingAsync(page, 3);
         var list = new Uri(home, "/items?q=figi").AbsoluteUri;
         await page.GotoAsync(new Uri(home, "/items").AbsoluteUri);
+        // The back link names the page alone, without the count beside it in the navigation.
+        await page.Locator("#results .entry h3 a").First.ClickAsync();
+        await Assertions.Expect(page.Locator("#item-title")).ToBeVisibleAsync();
+        await ExpectWaitingAsync(page, 3);
+        await Assertions.Expect(page.Locator("a.back")).ToHaveTextAsync("Dokumenty");
+        await page.Locator("a.back").ClickAsync();
+        await Assertions.Expect(page.Locator("#results")).ToBeVisibleAsync();
         foreach (var (width, height) in new[] { (1280, 900), (375, 800) })
         {
             await page.SetViewportSizeAsync(width, height);

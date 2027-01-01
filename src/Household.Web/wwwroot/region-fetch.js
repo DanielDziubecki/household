@@ -941,11 +941,13 @@
     return itemIdIn(location) === itemIdIn(url) ? here.savedList : null;
   }
 
-  // The page an item was opened from, by its name in the navigation.
+  // The page an item was opened from, by its name in the navigation without the waiting count.
   function originFor(url) {
     if (!itemIdIn(url)) return null;
     if (itemIdIn(location)) return itemIdIn(location) === itemIdIn(url) ? here.origin : null;
-    const name = location.pathname.startsWith('/notes/') ? null : document.querySelector('.app-nav [aria-current="page"]')?.textContent.trim();
+    const link = location.pathname.startsWith('/notes/') ? null : document.querySelector('.app-nav [aria-current="page"]')?.cloneNode(true);
+    link?.querySelector('.count')?.remove();
+    const name = link?.textContent.trim();
     return name ? { url: location.pathname + location.search, name } : null;
   }
 
