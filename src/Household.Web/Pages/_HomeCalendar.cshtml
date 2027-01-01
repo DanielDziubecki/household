@@ -1,8 +1,8 @@
 @using Household.Web.Calendar
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 @model HomeCalendar
-<div class="events">
-<section class="card month" id="month" aria-labelledby="month-label" data-month="@HomeCalendar.MonthQuery(Model.Month)" data-shown="@Model.Shown" data-selected-day="@(Model.SelectedDay is { } selectedDay ? HomeCalendar.IsoDate(selectedDay) : null)" data-shared="@(Model.SharedHidden ? HomeCalendar.HiddenValue : null)">
+<section class="calendar" id="month" aria-labelledby="month-label" data-month="@HomeCalendar.MonthQuery(Model.Month)" data-shown="@Model.Shown" data-selected-day="@(Model.SelectedDay is { } selectedDay ? HomeCalendar.IsoDate(selectedDay) : null)" data-shared="@(Model.SharedHidden ? HomeCalendar.HiddenValue : null)">
+<div class="card month">
   <div class="month-head">
     <h2 id="month-label" tabindex="-1">@HomeCalendar.MonthName(Model.Month) <span>@Model.Month.Year</span></h2>
     <nav class="month-nav" aria-label="Zmiana miesiąca">
@@ -53,6 +53,8 @@
       }
     </tbody>
   </table>
+</div>
+<div class="calendar-events">
   <div class="list-head">
     <p class="from label">@Model.TimelineLabel</p>
     <a class="shared-toggle" href="@Model.SharedToggleLink" data-region="month"><span>@(Model.SharedHidden ? "Pokaż udostępnione" : "Ukryj udostępnione")</span></a>
@@ -78,5 +80,5 @@
       <p class="none">Nie ma jeszcze żadnych wydarzeń.</p>
       <p class="hint">Wpisz notatkę albo dodaj PDF, zdjęcie lub zrzut ekranu z terminem, na przykład wizyty albo zebrania. Wydarzenie pojawi się w kalendarzu razem z linkiem do źródła.</p>
   }
-</section>
 </div>
+</section>

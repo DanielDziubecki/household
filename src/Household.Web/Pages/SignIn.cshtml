@@ -11,29 +11,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>@title – Household</title>
-<script>
-  try {
-    if (localStorage.getItem('household-theme') === 'dark') document.documentElement.dataset.theme = 'dark';
-  } catch { /* The default remains usable when browser storage is disabled. */ }
-</script>
 <link rel="stylesheet" href="~/tokens.css">
 <link rel="stylesheet" href="~/theme.css">
 <link rel="stylesheet" href="~/home.css">
 <link rel="stylesheet" href="~/sign-in.css">
-<script src="~/home.js" defer></script>
+<partial name="_ChromeColor" />
 </head>
 <body>
 <div class="page reading entry">
-  <header class="top">
-    <div class="controls">
-      <p class="brand">Household</p>
-      <fieldset class="theme">
-        <legend class="vh">Motyw</legend>
-        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
-        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
-      </fieldset>
-    </div>
-  </header>
+  <header class="sign-in-brand">Household</header>
   <main>
     <section class="card door">
       <h1>@title</h1>

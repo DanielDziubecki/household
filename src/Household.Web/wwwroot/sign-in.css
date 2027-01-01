@@ -1,7 +1,7 @@
 /* The sign-in and refusal pages. Loaded after home.css; reuses its page, header, card and button. */
 
 /* The app's name, on the sky. The page's h1 lives in the card. */
-.brand {
+.sign-in-brand {
   display: flex;
   align-items: center;
   min-height: var(--space-touch);
@@ -9,7 +9,7 @@
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-tight);
 }
-.entry .controls { flex: 1; align-items: center; }
+.sign-in-brand { margin: var(--space-m) 0; }
 
 /* The door: the card in front */
 .door { z-index: 2; }
@@ -26,9 +26,10 @@
   margin-top: var(--space-l);
   padding: var(--space-l);
   border-radius: var(--radius-control);
-  background: var(--color-attention);
+  background: var(--color-alert-surface);
 }
 .refusal strong {
+  color: var(--color-alert);
   display: block;
   margin-bottom: var(--space-xs);
   font-size: var(--font-size-title);
@@ -36,7 +37,7 @@
   line-height: var(--line-height-tight);
 }
 
-/* Google button: the coloured G always sits on a white disc */
+/* Google button: the coloured G sits on a light disc. */
 .google {
   display: flex;
   align-items: center;
@@ -51,7 +52,7 @@
   width: calc(var(--space-peek) + var(--space-xs));
   height: calc(var(--space-peek) + var(--space-xs));
   border-radius: var(--radius-pill);
-  background: var(--color-white);
+  background: var(--color-text);
 }
 .google-mark img { display: block; width: calc(var(--space-m) + var(--space-xs)); height: calc(var(--space-m) + var(--space-xs)); }
 
@@ -61,12 +62,12 @@
   margin-top: calc(var(--space-peek) * -1);
   padding-top: calc(var(--space-peek) + var(--space-l));
   border-radius: 0 0 var(--radius-card) var(--radius-card);
-  background: var(--color-card-quiet);
+  background: var(--color-surface);
 }
 .behind h2 { font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); }
-.behind > p { margin-top: var(--space-xs); color: var(--color-ink-soft); }
+.behind > p { margin-top: var(--space-xs); color: var(--color-text-soft); }
 .behind li { display: flex; gap: var(--space-m); padding: var(--space-m) 0; }
-.behind li + li { border-top: 1px solid var(--color-tint); }
+.behind li + li { border-top: 1px solid var(--color-line); }
 .behind li:last-child { padding-bottom: 0; }
 .behind .icon { width: var(--space-l); height: var(--space-l); }
 

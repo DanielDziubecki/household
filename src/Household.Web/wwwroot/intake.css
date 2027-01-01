@@ -8,10 +8,10 @@
   gap: var(--space-s);
   padding: var(--space-m);
   border-radius: var(--radius-control);
-  background: var(--color-tint);
+  background: var(--color-raised);
   box-shadow: none;
 }
-.intake-feedback .problem { background: var(--color-attention); }
+.intake-feedback .problem { background: var(--color-alert-surface); }
 .intake-feedback .icon { width: var(--space-l); height: var(--space-l); }
 .intake-feedback .notice h2, .intake-progress strong {
   display: block;
@@ -26,8 +26,8 @@
 .notice-links { display: flex; flex-wrap: wrap; column-gap: var(--space-m); }
 
 .intake-progress > div { min-width: 0; }
-.intake-progress p { color: var(--color-ink-soft); }
-.intake-progress .what { color: var(--color-ink); overflow-wrap: anywhere; }
+.intake-progress p { color: var(--color-text-soft); }
+.intake-progress .what { color: var(--color-text); overflow-wrap: anywhere; }
 .intake-progress .what.quote { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .intake-progress .ring {
   flex: none;
@@ -43,8 +43,8 @@
 /* The button keeps its size and focus while reading. */
 .intake .button-main { position: relative; }
 .intake .button-main[aria-busy="true"] {
-  background: var(--color-tint);
-  color: var(--color-ink-soft);
+  background: var(--color-raised);
+  color: var(--color-text-soft);
   cursor: progress;
 }
 .intake .button-main[aria-busy="true"] > span { opacity: 0; animation: none; }
@@ -75,14 +75,14 @@
   padding: 0 var(--space-m);
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--color-white);
-  color: var(--color-ink);
+  background: var(--color-field);
+  color: var(--color-text);
   font: inherit;
   font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
 .paste-button .icon { width: var(--space-l); height: var(--space-l); }
-.paste-button:hover { background: var(--color-ink); color: var(--color-white); }
+.paste-button:hover { background: var(--color-text); color: var(--color-night); }
 .paste-button[hidden], .pasted[hidden], .pasted [hidden] { display: none; }
 
 .file-foot {
@@ -101,7 +101,7 @@
   margin-top: var(--space-m);
   padding: var(--space-s);
   border-radius: calc(var(--radius-control) - var(--space-s));
-  background: var(--color-white);
+  background: var(--color-field);
   scroll-margin: var(--space-l) 0;
 }
 .pasted-view {
@@ -110,7 +110,7 @@
   place-items: center;
   padding: var(--space-s);
   border-radius: var(--space-xs);
-  background: var(--color-tint);
+  background: var(--color-raised);
 }
 /* Show the whole image, without cropping. */
 .pasted-view img {
@@ -124,7 +124,7 @@
   align-items: center;
   gap: var(--space-s);
   padding: var(--space-s);
-  color: var(--color-ink-soft);
+  color: var(--color-text-soft);
   font-size: var(--font-size-small);
 }
 .pasted-none .icon { width: var(--space-l); height: var(--space-l); }
@@ -138,7 +138,7 @@
 .pasted-name { font-weight: var(--font-weight-semibold); }
 .pasted-hint {
   grid-column: 1 / -1;
-  color: var(--color-ink-soft);
+  color: var(--color-text-soft);
   font-size: var(--font-size-small);
 }
 .pasted-remove {
@@ -149,13 +149,13 @@
   padding: 0 var(--space-m) 0 calc(var(--space-s) + var(--space-xs));
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--color-tint);
-  color: var(--color-ink);
+  background: var(--color-raised);
+  color: var(--color-text);
   font: inherit;
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-semibold);
   cursor: pointer;
 }
 .pasted-remove .icon { width: var(--space-l); height: var(--space-l); }
-.pasted-remove:hover { background: var(--color-ink); color: var(--color-white); }
+.pasted-remove:hover { background: var(--color-text); color: var(--color-night); }
 .pasted:not([hidden]) ~ .file .icon { display: none; }
