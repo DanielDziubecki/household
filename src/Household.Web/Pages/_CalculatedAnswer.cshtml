@@ -2,16 +2,16 @@
 @model CalculatedAnswer
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 <p class="ask-scope">@Model.Scope</p>
-@if (Model.Partial)
-{
-  <span class="ask-partial">Suma częściowa</span>
-}
 <div class="ask-figures">
   @foreach (var figure in Model.Figures)
   {
     <p class="ask-figure@(Model.Words ? " words" : "")">@figure</p>
   }
 </div>
+@if (Model.Partial)
+{
+  <span class="ask-partial">Suma częściowa</span>
+}
 @if (Model.Start is { } start)
 {
   <p class="ask-detail">@start.Prefix<time datetime="@start.Iso">@start.Label</time></p>

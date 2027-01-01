@@ -28,8 +28,8 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         var extractor = new InventedExtractor(DogCourse());
         using var app = CreateHost(extractor);
         using var client = app.CreateClient();
-        var home = await HomeClient.UploadAsync(client, bytes, "course.png", ct);
-        var id = HomeClient.SourceId(home);
+        var id = HomeClient.ItemId(await HomeClient.UploadAsync(client, bytes, "course.png", ct));
+        var home = await GetAsync(client, "/", ct);
         var card = Card(home);
         Assert.Contains("Bez typu", card, StringComparison.Ordinal);
         Assert.Contains("Wydarzenia: 1. Płatności: 1.", card, StringComparison.Ordinal);
@@ -396,7 +396,7 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         using var client = app.CreateClient();
         var home = await GetAsync(client, "/", ct);
 
-        Assert.Contains("Dodaj do kalendarza", home, StringComparison.Ordinal);
+        Assert.Contains("Dodaj do kalendarza", await GetAsync(client, HomeClient.AddPath, ct), StringComparison.Ordinal);
         var card = Card(home);
         Assert.Contains("Kurs sprzed zmiany", card, StringComparison.Ordinal);
         Assert.Contains("Brak propozycji", card, StringComparison.Ordinal);
@@ -423,10 +423,11 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
     private IntakeHost CreateHost(InventedExtractor extractor) => new(_postgres.ConnectionString, services =>
         services.AddSingleton<IEventExtractor>(extractor));
 
+    /// <summary>Saves an item on Dodaj, then opens the page that lists the types to decide.</summary>
     private static async Task<(string Home, Guid Id)> UploadAsync(HttpClient client, CancellationToken ct)
     {
-        var home = await HomeClient.UploadAsync(client, await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct), "item.png", ct);
-        return (home, HomeClient.SourceId(home));
+        var receipt = await HomeClient.UploadAsync(client, await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct), "item.png", ct);
+        return (await GetAsync(client, "/", ct), HomeClient.ItemId(receipt));
     }
 
     private static Task<string> GetAsync(HttpClient client, string path, CancellationToken ct) =>

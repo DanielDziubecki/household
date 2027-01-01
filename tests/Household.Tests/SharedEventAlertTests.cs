@@ -94,7 +94,7 @@ public sealed class SharedEventAlertTests(PostgresFixture postgres) : IClassFixt
         await RegisterAsync(writer, OwnerPhone);
         await RegisterAsync(recipient, RecipientPhone);
         using var owner = new AuthTests.Browser(app) { Session = writer.Session ?? throw new InvalidOperationException() };
-        using var input = HomeClient.IntakeRequest(await writer.ReadAsync("/"), "Odczytaj wymyśloną wizytę", null, enhanced: false);
+        using var input = HomeClient.IntakeRequest(await writer.ReadAsync("/add"), "Odczytaj wymyśloną wizytę", null, enhanced: false);
         var reading = writer.SendAsync(input);
         try
         {

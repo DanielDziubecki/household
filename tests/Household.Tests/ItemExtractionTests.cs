@@ -51,7 +51,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
             var home = WebUtility.HtmlDecode(await HomeClient.UploadAsync(client, bytes, "insurance.png", ct));
             Assert.Contains("Zapisano: Polisa auta", home, StringComparison.Ordinal);
             Assert.Contains("Wydarzenia: 2. Płatności: 2.", home, StringComparison.Ordinal);
-            Assert.Equal(2, Regex.Count(MonthSection(home), "<span class=\"new\">Nowe</span>", RegexOptions.None, TimeSpan.FromSeconds(1)));
+            Assert.Equal(2, Regex.Count(MonthSection(await OpenEventAsync(client, home, ct)), "<span class=\"new\">Nowe</span>", RegexOptions.None, TimeSpan.FromSeconds(1)));
             detailPath = DetailPath(home);
             sourceId = HomeClient.ItemId(home);
             var detail = await ReadPageAsync(client, detailPath, ct);
@@ -119,7 +119,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
         Assert.DoesNotContain("Zdjęcia i pamiątki", detail, StringComparison.Ordinal);
         Assert.Contains("Zabrać skierowanie.", detail, StringComparison.Ordinal);
         Assert.Contains("Nie znaleziono płatności.", detail, StringComparison.Ordinal);
-        Assert.Contains("datetime=\"2026-01-16T17:00\">piątek, 16 stycznia <span>17:00</span>", home, StringComparison.Ordinal);
+        Assert.Contains("datetime=\"2026-01-16T17:00\">piątek, 16 stycznia <span>17:00</span>", await OpenEventAsync(client, home, ct), StringComparison.Ordinal);
         Assert.Equal(DetailPath(home), $"/items/{HomeClient.SourceId(detail):D}");
     }
 
@@ -151,7 +151,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
         Assert.DoesNotContain("<em>", rawDetail, StringComparison.Ordinal);
         Assert.DoesNotContain("class=\"type\"", detail, StringComparison.Ordinal);
         Assert.DoesNotContain("Bez typu", detail, StringComparison.Ordinal);
-        Assert.Contains("Pierwsze wejście", home, StringComparison.Ordinal);
+        Assert.Contains("Pierwsze wejście", await OpenEventAsync(client, home, ct), StringComparison.Ordinal);
         Assert.Contains("Pierwsze wejście", detail, StringComparison.Ordinal);
         Assert.Equal(DetailPath(home), $"/items/{HomeClient.SourceId(detail):D}");
         Assert.Single(provider.Requests);
@@ -222,7 +222,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
         Assert.DoesNotContain("Zdjęcia i pamiątki", detail, StringComparison.Ordinal);
         Assert.DoesNotContain("Typ odrzucony", detail, StringComparison.Ordinal);
         Assert.DoesNotContain("Proponowany typ", detail, StringComparison.Ordinal);
-        Assert.Contains("Pierwsze zajęcia", home, StringComparison.Ordinal);
+        Assert.Contains("Pierwsze zajęcia", await OpenEventAsync(client, home, ct), StringComparison.Ordinal);
         Assert.Contains("Wpłata za kurs", detail, StringComparison.Ordinal);
         Assert.Contains("240,00\u00a0zł", detail, StringComparison.Ordinal);
         var id = HomeClient.ItemId(home);
@@ -347,8 +347,9 @@ public sealed class ItemExtractionTests : IAsyncLifetime
 
         var (home, detail) = await SubmitUncertainAsync(client, ct);
 
-        Assert.Contains("<h3>Wizyta kominiarza</h3>", MonthSection(home), StringComparison.Ordinal);
-        Assert.DoesNotContain("Przegląd kotła", home, StringComparison.Ordinal);
+        var calendar = await OpenEventAsync(client, home, ct);
+        Assert.Contains("<h3>Wizyta kominiarza</h3>", MonthSection(calendar), StringComparison.Ordinal);
+        Assert.DoesNotContain("Przegląd kotła", calendar, StringComparison.Ordinal);
         Assert.Contains("Dom i naprawy", detail, StringComparison.Ordinal);
         Assert.Contains("<h1 id=\"item-title\">Sprawy domowe</h1>", detail, StringComparison.Ordinal);
         AssertContainsAll(Row(detail, "Przegląd kotła"), "Nie ustalono", "Niepewna data", "Odczytano nieprawidłową datę.", "Nie dodano do kalendarza.");
@@ -369,7 +370,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
 
         var (home, detail) = await SubmitUncertainAsync(client, ct);
 
-        var calendarRow = Row(MonthSection(home), "Wizyta kominiarza");
+        var calendarRow = Row(MonthSection(await OpenEventAsync(client, home, ct)), "Wizyta kominiarza");
         AssertContainsAll(calendarRow, "datetime=\"2026-01-19\"", "bez podanej godziny");
         AssertContainsAll(Row(detail, "Wizyta kominiarza"), "datetime=\"2026-01-19\"", "Odczytano nieprawidłową godzinę.");
         AssertContainsNone(detail, "Niepewna data", "Nie dodano do kalendarza", "25:00");
@@ -504,7 +505,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
 
         var (home, detail) = await SubmitUncertainAsync(client, ct);
 
-        var calendar = Rows(MonthSection(home), "Wydarzenie bez nazwy");
+        var calendar = Rows(MonthSection(await OpenEventAsync(client, home, ct)), "Wydarzenie bez nazwy");
         var saved = Rows(detail, "Wydarzenie bez nazwy");
         Assert.Equal(3, calendar.Length);
         Assert.Equal(3, saved.Length);
@@ -748,7 +749,7 @@ public sealed class ItemExtractionTests : IAsyncLifetime
             """;
     }
 
-    /// <summary>Submits a note, checks the uncertain notice on Home and returns Home and the item page.</summary>
+    /// <summary>Submits a note, checks the uncertain notice on Dodaj and returns it and the item page.</summary>
     private static async Task<(string Home, string Detail)> SubmitUncertainAsync(HttpClient client, CancellationToken ct)
     {
         var home = WebUtility.HtmlDecode(HomeClient.WithoutIntakeTemplate(await HomeClient.SubmitAsync(client, "Wymyślona notatka", null, ct)));
@@ -795,12 +796,15 @@ public sealed class ItemExtractionTests : IAsyncLifetime
     private static string DetailPath(string home)
     {
         var match = Regex.Match(home, "href=\"(/items/[0-9a-f-]{36})\">Zobacz odczytane dane", RegexOptions.None, TimeSpan.FromSeconds(1));
-        Assert.True(match.Success, "Home should link to the saved item's extracted facts.");
+        Assert.True(match.Success, "Dodaj should link to the saved item's extracted facts.");
         return match.Groups[1].Value;
     }
 
     private static async Task<string> ReadPageAsync(HttpClient client, string path, CancellationToken ct) =>
         WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(path, UriKind.Relative), ct));
+
+    /// <summary>Follows the receipt to the saved event on Kalendarz.</summary>
+    private static Task<string> OpenEventAsync(HttpClient client, string receipt, CancellationToken ct) => ReadPageAsync(client, HomeClient.EventLink(receipt), ct);
 
     private static string MonthSection(string home) => Section(home, "month-label");
 

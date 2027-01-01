@@ -330,9 +330,9 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
             {
                 await AssertMissingEquivalentAsync(target => home.Other.GetAsync(For(path, target)), id, missing);
             }
-            foreach (var query in new[] { "/?submitted={0}", "/?assigned={0}" })
+            foreach (var query in new[] { "/add?submitted={0}", "/?submitted={0}", "/?assigned={0}" })
             {
-                foreach (var region in new[] { null, "intake-feedback", "month", "types" })
+                foreach (var region in new[] { null, "page", "intake-feedback", "month", "types" })
                 {
                     await AssertMissingEquivalentAsync(target => GetAsync(home.Other, For(query, target), region), id, missing, normalizeId: false);
                 }

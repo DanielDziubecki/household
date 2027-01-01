@@ -24,12 +24,10 @@
         _ => "",
     };
 }
-<section class="card ask" id="ask" aria-labelledby="ask-label">
-  <h2 class="card-title" id="ask-label">Zapytaj</h2>
-  <p class="ask-hint" id="ask-hint">Odpowiedzi z notatek, zapisanych stron, plików, wydarzeń i rachunków, które widzisz.</p>
+<section class="ask" id="ask" aria-label="Pytanie i odpowiedź">
   <p class="vh" role="status" id="ask-status">@announcement</p>
   <div class="ask-body">
-    <form method="post" asp-page="/Index" asp-page-handler="Ask" data-ask>
+    <form class="card" method="post" asp-page="/Ask" asp-page-handler="Ask" data-ask>
       <div class="ask-field">
         <label class="vh" for="question">Twoje pytanie</label>
         <input class="ask-input" id="question" name="question" type="text" autocomplete="off" enterkeyhint="send"
@@ -41,14 +39,15 @@
       {
         <p class="ask-wrong" id="ask-wrong" role="alert" data-ask-result>@validation</p>
       }
+      <p class="ask-hint" id="ask-hint">Odpowiedzi z notatek, zapisanych stron, plików, wydarzeń i rachunków, które widzisz.</p>
     </form>
     <div class="ask-strip" data-ask-progress hidden aria-hidden="true">
       <span class="ring"></span><div><strong>Szukam odpowiedzi…</strong><p>Możesz dalej korzystać ze strony. Odpowiedź pojawi się tutaj.</p></div>
     </div>
     @if (answered)
     {
-        <div class="ask-answer" data-ask-result>
-          <h3 class="asked">@Model.Question</h3>
+        <div class="@(Model.Calculation is null ? "ask-answer" : "ask-answer ask-calculated")" data-ask-result>
+          <h2 class="asked">@Model.Question</h2>
           @if (Model.Calculation is { } receipt)
           {
             <partial name="_CalculatedAnswer" model="receipt" />
@@ -56,13 +55,15 @@
           else
           {
             <p class="said">@Model.Answer</p>
-            @foreach (var source in Model.Citations)
-            {
-              <a class="ask-source" href="@source.Url">
-                <span><span class="vh">Źródło: </span><strong>@source.Title</strong> <span class="meta">@source.Kind, dodano @HomeCalendar.IntakeLabel(source.Added)</span></span>
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg>
-              </a>
-            }
+            <ul class="ask-sources" aria-label="Źródła">
+              @foreach (var source in Model.Citations)
+              {
+                <li><a class="ask-source" href="@source.Url">
+                  <span><strong>@source.Title</strong> <span class="meta">@source.Kind, dodano @HomeCalendar.IntakeLabel(source.Added)</span></span>
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg>
+                </a></li>
+              }
+            </ul>
           }
           @if (Model.SavePayload is { } payload)
           {
@@ -73,7 +74,7 @@
     else if (Model.Outcome == AskOutcome.Unknown)
     {
         <div class="ask-answer" data-ask-result>
-          <h3 class="said">Nie wiem</h3>
+          <h2 class="said">Nie wiem</h2>
           <p class="why">Nie ma na to pewnej odpowiedzi w notatkach, zapisanych stronach i plikach, które widzisz. Możesz zapytać inaczej, na przykład o jedną datę, godzinę albo kwotę.</p>
         </div>
     }
@@ -91,6 +92,10 @@
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.800 20h18.400zM12 10v4.500M12 17.200v.1"/></svg>
           <div><strong>@(missing ? unconfigured : readingFailure)</strong><p>@(missing ? "Brakuje ustawień połączenia z AI. Pytanie nie zostało wysłane." : failureDetail)</p></div>
         </div>
+    }
+    @if (ViewData["Kept"] is Household.Web.Pages.AskKeep kept)
+    {
+        <partial name="_AskKeep" model="kept" />
     }
     @if (Model.FileReadingPaused)
     {

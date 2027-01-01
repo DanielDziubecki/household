@@ -18,7 +18,7 @@ public sealed class AskSavedAnswerTests(PostgresFixture postgres) : IClassFixtur
     internal const string Question = "O której jest przegląd komina?";
     private const string CampQuestion = "co zabrać na obóz";
     private const string CampNote = "Na obóz trzeba zabrać śpiwór i kalosze.";
-    internal const string SavePath = "/?handler=SaveAnswer";
+    internal const string SavePath = "/ask?handler=SaveAnswer";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -89,6 +89,75 @@ public sealed class AskSavedAnswerTests(PostgresFixture postgres) : IClassFixtur
         Assert.Empty(await db.Payments.IgnoreQueryFilters().ToArrayAsync(Ct));
         Assert.Equal(0, extractor.Calls);
         Assert.Equal(0, page.Accepted);
+    }
+
+    [Fact]
+    public async Task WithoutScriptsTheAnswerAndTheSaveOutcomeShowTheWholePage()
+    {
+        var google = new AuthTests.FakeGoogle();
+        var database = postgres.NewDatabase();
+        var router = new AskTransport();
+        await using var app = Host(database, google, router);
+        using var owner = new AuthTests.Browser(app);
+        await SignInOwnerAsync(google, owner);
+        var source = await HomeAskTests.SeedAsync(database, OwnerPrivacyTests.OwnerSubject, false, HomeAskTests.Fact);
+
+        var answered = await PostNativelyAsync("/ask?handler=Ask", new() { ["question"] = Question });
+        Assert.Contains($"<p class=\"said\">{HomeAskTests.Fact}</p>", answered, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/notes/{source}\"", answered, StringComparison.Ordinal);
+        var asked = router.Requests.Count;
+
+        var saved = await PostNativelyAsync(SavePath, new() { ["payload"] = Payload(answered) });
+        Assert.Contains("Zapisano jako notatkę", saved, StringComparison.Ordinal);
+        Assert.Contains(HomeAskTests.Fact, WebUtility.HtmlDecode(await owner.ReadAsync($"/notes/{SavedId(saved)}")), StringComparison.Ordinal);
+
+        var refused = await PostNativelyAsync(SavePath, new() { ["payload"] = "podmienione" });
+        Assert.Contains("Tej odpowiedzi nie można zapisać", refused, StringComparison.Ordinal);
+        Assert.Contains("Wszystkie zapisane: 2", await owner.ReadAsync("/items"), StringComparison.Ordinal);
+        Assert.Equal(asked, router.Requests.Count);
+
+        async Task<string> PostNativelyAsync(string path, Dictionary<string, string> fields)
+        {
+            using var response = await OwnerPrivacyTests.PostAsync(owner, path, fields: fields);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
+            Assert.Contains("<h1>Zapytaj</h1>", html, StringComparison.Ordinal);
+            Assert.Contains("aria-label=\"Główna nawigacja\"", html, StringComparison.Ordinal);
+            Assert.Single(Regex.Matches(html, "id=\"ask-keep\"", RegexOptions.None, TimeSpan.FromSeconds(1)));
+            return html;
+        }
+    }
+
+    [Fact]
+    public async Task AskingAndSavingWithoutAValidTokenAreRejected()
+    {
+        var google = new AuthTests.FakeGoogle();
+        var router = new AskTransport();
+        var database = postgres.NewDatabase();
+        await using var app = Host(database, google, router);
+        using var owner = new AuthTests.Browser(app);
+        await SignInOwnerAsync(google, owner);
+        await HomeAskTests.SeedAsync(database, OwnerPrivacyTests.OwnerSubject, false, HomeAskTests.Fact);
+        var payload = Payload(await AskAsync(owner));
+        var asked = router.Requests.Count;
+
+        foreach (var path in new[] { "/ask?handler=Ask", SavePath })
+        {
+            foreach (var token in new[] { null, "invalid" })
+            {
+                var fields = new Dictionary<string, string> { ["question"] = Question, ["payload"] = payload };
+                if (token is not null)
+                {
+                    fields["__RequestVerificationToken"] = token;
+                }
+                using var response = await owner.PostAsync(path, fields);
+                Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            }
+        }
+
+        Assert.Equal(asked, router.Requests.Count);
+        Assert.Contains("Wszystkie zapisane: 1", await owner.ReadAsync("/items"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -447,7 +516,7 @@ public sealed class AskSavedAnswerTests(PostgresFixture postgres) : IClassFixtur
 
     internal static async Task<string> AskAsync(AuthTests.Browser browser, string question = Question)
     {
-        using var result = await OwnerPrivacyTests.PostAsync(browser, "/?handler=Ask", "ask", new() { ["question"] = question });
+        using var result = await OwnerPrivacyTests.PostAsync(browser, "/ask?handler=Ask", "ask", new() { ["question"] = question });
         Assert.Equal(HttpStatusCode.OK, result.StatusCode);
         return await result.Content.ReadAsStringAsync(Ct);
     }

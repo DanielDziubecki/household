@@ -1,12 +1,13 @@
 # Document intake, calendar and payments
 
 ## Role
-Home accepts one PDF, image or typed note, keeps the original and opens with the calendar, whose event rows link to item details.
+Dodaj accepts one PDF, image or typed note and keeps the original; Kalendarz, the start page, lists events whose rows link to item details.
 Płatności lists dated unpaid payments (including overdue ones) in due-date order or shows a Polish explanation.
-Item detail shows saved rows, extracted facts and uncertainty reasons and lets Daniel correct them; an item that fits no type waits on Home as "Bez typu" until Daniel approves a new type or picks an existing one.
+Item detail shows saved rows, extracted facts and uncertainty reasons and lets Daniel correct them; an item that fits no type waits on Kalendarz as "Bez typu" until Daniel approves a new type or picks an existing one.
 
 ## How to get there
-- `src/Household.Web/Pages/Index.cshtml(.cs)`: intake, notices, and the ordered calendar event/source read.
+- `src/Household.Web/Pages/Add.cshtml(.cs)`: intake and its receipt at `/add`; `Calendar/EventJump.cs` builds the receipt's link to the saved event.
+  `Index.cshtml(.cs)` is Kalendarz, and `Data/VisibleEvents.cs` is the ordered event read both pages use.
   `Note.cshtml(.cs)` shows saved notes without interpreting markup.
 - `src/Household.Web/Calendar/HomeCalendar.cs` and `Pages/_HomeCalendar.cshtml`: the browsable Warsaw month grid and paged timeline from the selected day share one region.
   `wwwroot/` holds calendar styles and the tokens for Household's single dark appearance.
@@ -26,7 +27,7 @@ Item detail shows saved rows, extracted facts and uncertainty reasons and lets D
 
 ## How to verify
 - `make check` runs the PostgreSQL-backed tests in `tests/Household.Tests/`.
-- `README.md`: Compose, the real-provider walk and `--browser-check` for Home, saved items and keyboard corrections at 375 px without a credential.
+- `README.md`: Compose, the real-provider walk and `--browser-check` for the pages, saved items and keyboard corrections at 375 px without a credential.
 
 ## Keep in mind
 - Save the original first and anchor relative dates to the saved instant in Europe/Warsaw.

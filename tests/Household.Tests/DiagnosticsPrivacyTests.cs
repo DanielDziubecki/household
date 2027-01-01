@@ -67,8 +67,8 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
         Assert.Contains("Nie udało się zalogować", await browser.ReadAsync(failed.Headers.Location?.OriginalString ?? ""), StringComparison.Ordinal);
         using var signedIn = await browser.SignInAsync();
         Assert.Equal("/", signedIn.Headers.Location?.OriginalString);
-        var home = await browser.ReadAsync("/");
-        using var saved = await browser.PostAsync("/", new() { ["note"] = note, ["__RequestVerificationToken"] = RequestToken().Match(home).Groups[1].Value });
+        var add = await browser.ReadAsync("/add");
+        using var saved = await browser.PostAsync("/add", new() { ["note"] = note, ["__RequestVerificationToken"] = RequestToken().Match(add).Groups[1].Value });
         Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
         Assert.Contains(search, await browser.ReadAsync($"/items?q={search}&{queryKey}=1"), StringComparison.Ordinal);
         using var missing = await browser.GetAsync("/invented-path-marker");
@@ -194,8 +194,8 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
         await OwnerPrivacyTests.SignInAsync(google, owner, OwnerPrivacyTests.OwnerSubject, IntakeHost.AllowedEmail);
         await OwnerPrivacyTests.SaveAsync(owner, $"{answer}\n{source}");
 
-        using var success = await OwnerPrivacyTests.PostAsync(owner, "/?handler=Ask", "ask", new() { ["question"] = question });
-        using var failed = await OwnerPrivacyTests.PostAsync(owner, "/?handler=Ask", "ask", new() { ["question"] = question });
+        using var success = await OwnerPrivacyTests.PostAsync(owner, "/ask?handler=Ask", "ask", new() { ["question"] = question });
+        using var failed = await OwnerPrivacyTests.PostAsync(owner, "/ask?handler=Ask", "ask", new() { ["question"] = question });
         var shown = WebUtility.HtmlDecode(await success.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var failure = WebUtility.HtmlDecode(await failed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Contains("Szeptomierz o 16:41.", shown, StringComparison.Ordinal);

@@ -20,7 +20,6 @@
 {
     <link rel="stylesheet" href="~/gmail-proof.css">
 }
-<link rel="stylesheet" href="~/intake.css">
 <link rel="stylesheet" href="~/notify.css">
 <partial name="_PageScripts" />
 </head>
@@ -62,7 +61,7 @@
     }
     @if (Model.AssignedType is { } assigned)
     {
-        <div class="notice" role="status">
+        <div class="notice" id="assigned" role="status">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
           <div>
             <h2>Przypisano typ: @assigned.TypeName</h2>
@@ -79,60 +78,6 @@
     {
         <partial name="_TypeRegion" model="new TypeRegion(untyped)" />
     }
-    <partial name="_Ask" model="Model.AskCard" />
-    <section class="card intake" id="intake" aria-labelledby="intake-label">
-      <h2 class="card-title" id="intake-label">Dodaj notatkę lub dokument</h2>
-      <form method="post" enctype="multipart/form-data" asp-page="/Index" asp-fragment="intake-feedback" data-max-bytes="@Household.Web.Extraction.DocumentFormat.MaxBytes">
-        <div class="box">
-          <label class="note-label" for="note">Wpisz notatkę</label>
-          <textarea class="note-input" id="note" name="note" rows="3" placeholder="Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie">
-@Model.NoteText</textarea>
-          <p class="or">albo</p>
-          <div class="pasted" hidden>
-            <div class="pasted-view">
-              <img alt="Podgląd wklejonego obrazu" hidden>
-              <p class="pasted-none" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1"/></svg>Nie można pokazać podglądu.</p>
-            </div>
-            <div class="pasted-foot">
-              <p class="pasted-name">Wklejony obraz</p>
-              <button class="pasted-remove" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7.5 7.5 9 9M16.5 7.5l-9 9"/></svg><span>Usuń<span class="vh"> wklejony obraz</span></span></button>
-              <p class="pasted-hint">Zostanie wysłany dopiero, gdy wybierzesz „Dodaj do kalendarza”.</p>
-            </div>
-          </div>
-          <div class="file">
-            <input type="file" id="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" aria-labelledby="file-pick" aria-describedby="file-prompt file-name file-limit">
-            <div class="file-face">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 17.5v-6M9.5 14l2.5-2.5 2.5 2.5"/></svg>
-              <p id="file-prompt">Upuść tu PDF, zdjęcie lub zrzut ekranu</p>
-              <span class="file-pick" id="file-pick" aria-hidden="true">Wybierz plik</span>
-            </div>
-          </div>
-          <button class="paste-button" type="button" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 3.5h6v3.5H9zM12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg><span>Wklej zrzut ekranu</span></button>
-          <div class="file-foot">
-            <p class="file-name" id="file-name">Nie wybrano pliku</p>
-            <p class="file-name" id="file-limit">Do 10 MiB na plik i 20 megapikseli na zdjęcie, aby nie przeciążać aplikacji.</p>
-          </div>
-        </div>
-        <button class="button button-main" type="submit" data-reading="Odczytuję…"><span>Dodaj do kalendarza</span></button>
-      </form>
-      <p class="vh" role="status" id="intake-status"></p>
-      <partial name="_IntakeFeedback" model="Model" />
-      <template id="mixed-intake-problem">
-        <partial name="_IntakeProblem" model="IndexModel.MixedIntakeProblem" />
-      </template>
-      <template id="oversized-intake-problem">
-        <partial name="_IntakeProblem" model="IndexModel.OversizedIntakeProblem" />
-      </template>
-      <template id="unconfirmed-intake-problem">
-        <partial name="_IntakeProblem" model="IndexModel.UnconfirmedIntakeProblem" />
-      </template>
-      <template id="intake-progress-template">
-        <div class="intake-progress" aria-hidden="true">
-          <span class="ring"></span>
-          <div><strong></strong><p class="what"></p><p>Możesz dalej korzystać ze strony. Wynik pojawi się tutaj.</p></div>
-        </div>
-      </template>
-    </section>
     @if (Model.GmailProof is { } gmailProof)
     {
         <partial name="_GmailProof" model="gmailProof" />

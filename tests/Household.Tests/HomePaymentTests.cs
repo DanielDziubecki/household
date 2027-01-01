@@ -328,7 +328,7 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task DatedPaymentWithoutAReadableAmountIsListedWithItsReasonOnARejectedUploadToo()
+    public async Task DatedPaymentWithoutAReadableAmountStaysListedWithItsReasonAfterARejectedUpload()
     {
         var ct = TestContext.Current.CancellationToken;
         using var app = CreateHost(
@@ -337,9 +337,11 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
         using var client = app.CreateClient();
         await HomeClient.SubmitAsync(client, "Rozliczenie wody", null, ct);
 
-        // An empty submission renders Home directly instead of redirecting.
+        // An empty submission renders Dodaj directly instead of redirecting.
         var rejected = WebUtility.HtmlDecode(await HomeClient.SubmitAsync(client, "", null, ct));
         Assert.Contains("Nie ma czego dodać", rejected, StringComparison.Ordinal);
+        Assert.Contains("<h1>Dodaj</h1>", rejected, StringComparison.Ordinal);
+        Assert.DoesNotContain("Rozliczenie wody", rejected, StringComparison.Ordinal);
         var row = Assert.Single(PaymentRows(await ReadPaymentsAsync(client, ct)));
         Assert.Contains("<h3>Rozliczenie wody</h3>", row, StringComparison.Ordinal);
         Assert.Contains("Nie ustalono", row, StringComparison.Ordinal);
