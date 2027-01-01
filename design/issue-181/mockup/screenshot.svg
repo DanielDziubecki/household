@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="440" viewBox="0 0 720 440" font-family="Arial, sans-serif">
+  <rect width="720" height="440" fill="#ffffff"/>
+  <rect width="720" height="72" fill="#e6ebf0"/>
+  <text x="32" y="46" font-size="26" font-weight="700" fill="#1d2733">Szkoła, klasa 4b</text>
+  <rect x="32" y="104" width="500" height="212" rx="24" fill="#e6ebf0"/>
+  <text font-size="28" fill="#1d2733"><tspan x="60" y="152" font-weight="700">Zebranie rodziców</tspan><tspan x="60" y="196">środa, 19 maja, godz. 17:30</tspan><tspan x="60" y="240">sala 14, wejście od podwórka</tspan><tspan x="60" y="284">Prosimy o zgody na wycieczkę.</tspan></text>
+  <rect x="428" y="344" width="260" height="64" rx="24" fill="#2f7d6b"/>
+  <text x="558" y="385" font-size="26" fill="#ffffff" text-anchor="middle">Dziękuję, będę</text>
+</svg>

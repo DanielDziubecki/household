@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zapytaj, stany – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="pages.css">
+</head>
+<body class="screen">
+<main class="page sheet">
+  <h1>Zapytaj: pozostałe stany</h1>
+  <p class="intro">Arkusz dla projektu, nie ekran aplikacji. Każdy stan stoi pod kartą z pytaniem, oprócz błędu w samym pytaniu.</p>
+  <div class="states">
+    <section class="state">
+      <h2>Szukanie odpowiedzi</h2>
+      <div class="card">
+        <div class="ask-field">
+          <input class="field" type="text" readonly aria-label="Twoje pytanie" value="Do kiedy jest gwarancja na zmywarkę?">
+          <button class="ask-send" type="button" aria-busy="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.500 11.500 12 5l6.500 6.500"/></svg><span class="vh">Zapytaj</span></button>
+        </div>
+      </div>
+      <div class="strip result">
+        <span class="ring"></span>
+        <div><p class="strong">Szukam odpowiedzi…</p><p class="soft">Możesz dalej korzystać ze strony. Odpowiedź pojawi się tutaj.</p></div>
+      </div>
+    </section>
+    <section class="state">
+      <h2>Puste pytanie</h2>
+      <div class="card">
+        <div class="ask-field">
+          <input class="field" type="text" aria-label="Twoje pytanie" aria-invalid="true" aria-describedby="wrong" placeholder="Do której jest przychodnia?">
+          <button class="ask-send" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.500 11.500 12 5l6.500 6.500"/></svg><span class="vh">Zapytaj</span></button>
+        </div>
+        <p class="ask-wrong" id="wrong">Wpisz pytanie.</p>
+      </div>
+    </section>
+    <section class="state">
+      <h2>Brak pewnej odpowiedzi</h2>
+      <div class="answer">
+        <p class="said">Nie wiem</p>
+        <p class="why">Nie ma na to pewnej odpowiedzi w notatkach, zapisanych stronach i plikach, które widzisz. Możesz zapytać inaczej, na przykład o jedną datę, godzinę albo kwotę.</p>
+      </div>
+    </section>
+    <section class="state">
+      <h2>Zapisano, w miejscu przycisku</h2>
+      <div class="strip strip-ok">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.500 2.700 2.700L16 9.500"/></svg>
+        <div><p class="strong">Zapisano jako notatkę</p><p>Widzisz ją tylko Ty. Jest też w Zapisanych.</p><p class="links"><a href="#top">Otwórz notatkę</a></p></div>
+      </div>
+    </section>
+    <section class="state">
+      <h2>Nie zapisano, w miejscu przycisku</h2>
+      <div class="strip strip-alert">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.800 20h18.400zM12 10v4.500M12 17.200v.1"/></svg>
+        <div><p class="strong">Nie zapisano notatki</p><p>Odpowiedź można zapisać przez 10 minut. Zapytaj jeszcze raz i zapisz nową.</p></div>
+      </div>
+    </section>
+    <section class="state">
+      <h2>Limit pytań</h2>
+      <div class="strip">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.200l3.400 2"/></svg>
+        <div><p class="strong">Limit pytań na dziś jest wykorzystany</p><p>Domownicy mają razem 100 pytań dziennie. Zapytaj ponownie po północy.</p></div>
+      </div>
+    </section>
+    <section class="state">
+      <h2>Błąd połączenia</h2>
+      <div class="strip strip-alert">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.800 20h18.400zM12 10v4.500M12 17.200v.1"/></svg>
+        <div><p class="strong">Nie udało się uzyskać odpowiedzi</p><p>Odpowiedź może być w Twoich zapiskach, ale nie udało się ich teraz odczytać. Spróbuj jeszcze raz.</p></div>
+      </div>
+    </section>
+    <section class="state">
+      <h2>Odczyt plików wstrzymany, zawsze na końcu strony</h2>
+      <div class="paused">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg>
+        <div><strong>Odczyt części plików jest wstrzymany</strong><p>Dzisiejszy limit 50 odczytów jest wykorzystany. Pozostałe pliki odczytają się same w kolejnych dniach. Pytać możesz dalej.</p></div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>
