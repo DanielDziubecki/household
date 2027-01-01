@@ -91,7 +91,7 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
             await extraction.Started.Task.WaitAsync(Limit, Ct);
             detail = SavedItemLink(await ReadAsync(otherTab, "/items"));
             var confirmation = await ReadAsync(otherTab, detail + "/delete");
-            var form = Assert.Single(Regex.Matches(confirmation, "<form[^>]*action=\"([^\"]+)\"[^>]*>(.*?)</form>",
+            var form = Assert.Single(Regex.Matches(confirmation, "<form[^>]*data-page-action=\"delete\"[^>]*action=\"([^\"]+)\"[^>]*>(.*?)</form>",
                 RegexOptions.Singleline, TimeSpan.FromSeconds(1)));
             using var body = new FormUrlEncodedContent([new("__RequestVerificationToken", HomeClient.IntakeToken(form.Groups[2].Value))]);
             using var deleted = await otherTab.PostAsync(new Uri(form.Groups[1].Value, UriKind.Relative), body, Ct);
@@ -121,7 +121,7 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
         Assert.DoesNotContain(detail, await ReadAsync(otherTab, "/items"), StringComparison.Ordinal);
         var home = await ReadAsync(otherTab, "/");
         Assert.DoesNotContain("Próbny festyn", home, StringComparison.Ordinal);
-        Assert.DoesNotContain("Próbna wpłata", home, StringComparison.Ordinal);
+        Assert.DoesNotContain("Próbna wpłata", await ReadAsync(otherTab, "/payments"), StringComparison.Ordinal);
         Assert.DoesNotContain("Wybierz typ", home, StringComparison.Ordinal);
     }
 
@@ -152,7 +152,7 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
             Assert.Contains("<h2>Notatka zapisana</h2>", receipt, StringComparison.Ordinal);
             Assert.Contains("Strona z linku jest jeszcze odczytywana. Wynik pojawi się w zapisanej pozycji.", receipt, StringComparison.Ordinal);
             Assert.Contains(">Otwórz zapisaną pozycję</a>", receipt, StringComparison.Ordinal);
-            foreach (var premature in new[] { "Zapisano:", "Wydarzenia:", "data-keep-note=\"true\"", "data-calendar=\"true\"", "data-payments=\"true\"", "data-untyped=\"true\"", "role=\"alert\"" })
+            foreach (var premature in new[] { "Zapisano:", "Wydarzenia:", "data-keep-note=\"true\"", "data-calendar=\"true\"", "data-untyped=\"true\"", "role=\"alert\"" })
             {
                 Assert.DoesNotContain(premature, receipt, StringComparison.Ordinal);
             }
@@ -176,12 +176,12 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
             }
             Assert.DoesNotContain("notice problem", read, StringComparison.Ordinal);
         }
-        var fresh = await ReadAsync(client, "/");
+        var calendar = await ReadAsync(client, "/");
+        var payments = await ReadAsync(client, "/payments");
         foreach (var item in items)
         {
-            Assert.Contains($"href=\"{item}\"", fresh, StringComparison.Ordinal);
-            Assert.Contains($"href=\"{item.Replace("/items/", "/notes/", StringComparison.Ordinal)}\"",
-                fresh[fresh.IndexOf("id=\"payments\"", StringComparison.Ordinal)..], StringComparison.Ordinal);
+            Assert.Contains($"href=\"{item}\"", calendar, StringComparison.Ordinal);
+            Assert.Contains($"href=\"{item.Replace("/items/", "/notes/", StringComparison.Ordinal)}\"", payments, StringComparison.Ordinal);
         }
         Assert.Contains("Zapisano: Próbny festyn", Feedback(await ReadAsync(client, $"/?submitted={items[0].Split('/')[^1]}")), StringComparison.Ordinal);
     }

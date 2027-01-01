@@ -27,7 +27,7 @@ public sealed class PngIntakeTests(PostgresFixture postgres) : IClassFixture<Pos
         {
             var uploaded = await HomeClient.UploadAsync(client, bytes, "not-a-png.bin", ct);
             Assert.Contains("Zapisano: Kontrola pralki", uploaded, StringComparison.Ordinal);
-            sourceId = HomeClient.SourceId(uploaded);
+            sourceId = HomeClient.ItemId(uploaded);
             link = $"/sources/{sourceId:D}";
         }
 
@@ -36,9 +36,9 @@ public sealed class PngIntakeTests(PostgresFixture postgres) : IClassFixture<Pos
         using var restartedClient = restarted.CreateClient();
         var home = await restartedClient.GetStringAsync(new Uri("/", UriKind.Relative), ct);
         Assert.Contains("<h3>Kontrola pralki</h3>", home, StringComparison.Ordinal);
-        Assert.Single(Regex.Matches(home, "href=\"/sources/", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.Single(Regex.Matches(home, $"href=\"/items/{sourceId:D}\"", RegexOptions.None, TimeSpan.FromSeconds(1)));
         Assert.Contains("2026-12-09T17:00", home, StringComparison.Ordinal);
-        Assert.Contains($"href=\"{HtmlEncoder.Default.Encode(link)}\"", home, StringComparison.Ordinal);
+        Assert.Contains($"href=\"{HtmlEncoder.Default.Encode(link)}\"", await restartedClient.GetStringAsync(new Uri($"/items/{sourceId:D}", UriKind.Relative), ct), StringComparison.Ordinal);
         using var original = await restartedClient.GetAsync(new Uri(link, UriKind.Relative), ct);
         Assert.Equal("image/png", original.Content.Headers.ContentType?.MediaType);
         Assert.Equal(bytes, await original.Content.ReadAsByteArrayAsync(ct));

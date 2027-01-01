@@ -66,11 +66,11 @@ public sealed partial class HostingTests(PostgresFixture postgres) : IClassFixtu
         Assert.Equal("/", signedIn.Headers.Location?.OriginalString);
         AssertCookie(signedIn, "Household.Session", railway);
         await SaveNoteAsync(browser, "invented form note");
-        var home = await browser.ReadAsync("/");
-        var payment = PaymentId().Match(home).Groups[1].Value;
+        var payments = await browser.ReadAsync("/payments");
+        var payment = PaymentId().Match(payments).Groups[1].Value;
         Assert.NotEmpty(payment);
-        using var form = await browser.PostAsync("/?handler=Paid", new() { ["id"] = payment, ["__RequestVerificationToken"] = RequestToken().Match(home).Groups[1].Value });
-        Assert.Equal("/#payments", form.Headers.Location?.OriginalString);
+        using var form = await browser.PostAsync("/payments?handler=Paid", new() { ["id"] = payment, ["__RequestVerificationToken"] = RequestToken().Match(payments).Groups[1].Value });
+        Assert.Equal("/payments", form.Headers.Location?.OriginalString);
         AssertCookie(form, "TempData", railway);
     }
 
@@ -146,7 +146,7 @@ public sealed partial class HostingTests(PostgresFixture postgres) : IClassFixtu
                 using var home = await browser.SendAsync(request, timeout.Token);
 
                 Assert.Equal(HttpStatusCode.OK, home.StatusCode);
-                Assert.Contains("<h1>Dzisiaj</h1>", await home.Content.ReadAsStringAsync(timeout.Token), StringComparison.Ordinal);
+                Assert.Contains("<h1>Kalendarz</h1>", await home.Content.ReadAsStringAsync(timeout.Token), StringComparison.Ordinal);
             }
             finally
             {

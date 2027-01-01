@@ -32,7 +32,7 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
         var storage = new Storage { Answer = Captured("verified") };
         using var home = await Home.OpenAsync(postgres, storage, NextDeadline.AddSeconds(-1));
 
-        AssertOnly(Current, await home.ReadAsync(region));
+        AssertOnly(null, await home.ReadAsync(region));
         home.Clock.Now = NextDeadline;
         AssertOnly(Overdue, await home.ReadAsync(region));
 
@@ -62,7 +62,7 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
         AssertOnly(Overdue, await home.ReadAsync());
         Assert.Equal(2, storage.Requests.Count);
         home.Clock.Now = AfterRun.AddSeconds(60);
-        AssertOnly(Current, await home.ReadAsync());
+        AssertOnly(null, await home.ReadAsync());
         Assert.Equal(4, storage.Requests.Count);
     }
 
@@ -73,22 +73,34 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
         var storage = new Storage { Answer = name => name == "last-failure.json" ? (HttpStatusCode.NotFound, "") : captured(name) };
         using var home = await Home.OpenAsync(postgres, storage, AfterRun);
 
-        AssertOnly(Current, await home.ReadAsync());
+        AssertOnly(null, await home.ReadAsync());
     }
 
-    [Fact]
-    public async Task WorkersFailedAttemptShowsBeforeTheDeadlineDespiteAnEarlierCopyAndClearsAfterRecovery()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("page")]
+    public async Task WorkersFailedAttemptWarnsOnlyTheOwnerBelowTheCalendarAndClearsAfterRecovery(string? region)
     {
         var storage = new Storage { Answer = Captured("failed") };
         // The worker kept the record of its earlier verified copy.
         Assert.Equal(Fixture("verified", "last-success.json"), Fixture("failed", "last-success.json"));
         using var home = await Home.OpenAsync(postgres, storage, AfterRun);
 
-        AssertOnly(Failed, await home.ReadAsync());
+        var calendar = await home.ReadAsync(region);
+        AssertOnly(Failed, calendar);
+        Assert.True(calendar.IndexOf(Failed, StringComparison.Ordinal) > calendar.IndexOf("class=\"none\"", StringComparison.Ordinal));
+        var payments = await home.ReadAsync(region, "/payments");
+        Assert.Contains("id=\"payments\"", payments, StringComparison.Ordinal);
+        Assert.DoesNotContain("class=\"backup", payments, StringComparison.Ordinal);
+
+        using var member = new AuthTests.Browser(home.App);
+        await OwnerPrivacyTests.SignInAsync(home.Google, member, OwnerPrivacyTests.SecondSubject, OwnerPrivacyTests.SecondEmail);
+        using var memberCalendar = await OwnerPrivacyTests.GetAsync(member, "/", region);
+        AssertOnly(null, await memberCalendar.Content.ReadAsStringAsync(Ct));
 
         storage.Answer = Captured("recovered");
         home.Clock.Now = AfterRun.AddSeconds(60);
-        AssertOnly(Current, await home.ReadAsync());
+        AssertOnly(null, await home.ReadAsync(region));
     }
 
     [Fact]
@@ -110,7 +122,7 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
         {
             release.TrySetResult();
         }
-        AssertOnly(Current, await home.ReadAsync());
+        AssertOnly(null, await home.ReadAsync());
     }
 
     [Fact]
@@ -136,12 +148,12 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
             release.TrySetResult();
         }
 
-        AssertOnly(Current, await home.ReadAsync().WaitAsync(Watchdog, Ct));
+        AssertOnly(null, await home.ReadAsync().WaitAsync(Watchdog, Ct));
         Assert.Equal([FailureUrl, SuccessUrl], storage.Requests.Order());
 
         storage.Answer = Captured("failed");
         home.Clock.Now = AfterRun.AddSeconds(61);
-        AssertOnly(Current, await home.ReadAsync().WaitAsync(Watchdog, Ct));
+        AssertOnly(null, await home.ReadAsync().WaitAsync(Watchdog, Ct));
         Assert.Equal(2, storage.Requests.Count);
         home.Clock.Now = AfterRun.AddSeconds(62);
         AssertOnly(Failed, await home.ReadAsync().WaitAsync(Watchdog, Ct));
@@ -158,7 +170,7 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
         using var home = await Home.OpenAsync(postgres, storage, AfterRun);
         if (afterExpiry)
         {
-            AssertOnly(Current, await home.ReadAsync().WaitAsync(Watchdog, Ct));
+            AssertOnly(null, await home.ReadAsync().WaitAsync(Watchdog, Ct));
             home.Clock.Now = AfterRun.AddSeconds(60);
             storage.Gate = release.Task;
         }
@@ -189,8 +201,8 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
             release.TrySetResult();
         }
 
-        AssertOnly(Current, await remaining.WaitAsync(Watchdog, Ct));
-        AssertOnly(Current, await home.ReadAsync().WaitAsync(Watchdog, Ct));
+        AssertOnly(null, await remaining.WaitAsync(Watchdog, Ct));
+        AssertOnly(null, await home.ReadAsync().WaitAsync(Watchdog, Ct));
         Assert.Equal(expectedRequests, storage.Requests.Count);
     }
 
@@ -214,7 +226,7 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
         AssertOnly(Unverified, await home.ReadAsync());
         Assert.Equal(sent, storage.Requests.Count);
         home.Clock.Now = AfterRun.AddSeconds(60);
-        AssertOnly(Current, await home.ReadAsync());
+        AssertOnly(null, await home.ReadAsync());
     }
 
     [Theory]
@@ -305,7 +317,7 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
         var storage = new Storage { Answer = Captured("verified") };
         using var home = await Home.OpenAsync(postgres, storage, AfterRun);
         await storage.WaitForRequestsAsync(2);
-        AssertOnly(Current, await home.ReadAsync());
+        AssertOnly(null, await home.ReadAsync());
         using var second = new AuthTests.Browser(home.App);
         await OwnerPrivacyTests.SignInAsync(home.Google, second, OwnerPrivacyTests.SecondSubject, OwnerPrivacyTests.SecondEmail);
         using var anonymous = new AuthTests.Browser(home.App);
@@ -386,9 +398,9 @@ public sealed class BackupStatusTests(PostgresFixture postgres) : IClassFixture<
             return home;
         }
 
-        public async Task<string> ReadAsync(string? region = null)
+        public async Task<string> ReadAsync(string? region = null, string path = "/")
         {
-            using var response = await OwnerPrivacyTests.GetAsync(Owner, "/", region);
+            using var response = await OwnerPrivacyTests.GetAsync(Owner, path, region);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
         }

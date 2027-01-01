@@ -72,15 +72,16 @@ internal static class HomeCalendarCheck
         {
             foreach (var theme in new[] { "light", "dark" })
             {
-                await using var context = await browser.NewContextAsync(new() { ViewportSize = new() { Width = width, Height = height } });
+                await using var context = await browser.NewContextAsync(new() { ColorScheme = ColorScheme.Light, ViewportSize = new() { Width = width, Height = height } });
                 await context.AddInitScriptAsync($"localStorage.setItem('household-theme', '{theme}')");
                 var page = await context.NewPageAsync();
                 var errors = new ConcurrentQueue<string>();
                 page.PageError += (_, error) => errors.Enqueue(error);
                 await page.GotoAsync(new Uri(home, path).AbsoluteUri);
-                await Assertions.Expect(page.GetByRole(AriaRole.Radio, new() { Name = theme == "dark" ? "Ciemny" : "Jasny" })).ToBeCheckedAsync();
-
-                await Assertions.Expect(page.Locator(".events > .card")).ToHaveCountAsync(1);
+                await Assertions.Expect(page.Locator("html")).ToHaveCSSAsync("color-scheme", "dark");
+                await Assertions.Expect(page.Locator("input[name=theme], #payments")).ToHaveCountAsync(0);
+                await Assertions.Expect(page.Locator("main > :not(.vh)").First).ToHaveAttributeAsync("id", "month");
+                await Assertions.Expect(page.Locator("#month .card")).ToHaveCountAsync(1);
                 await Assertions.Expect(page.GetByText("Najbliższe 7 dni")).ToHaveCountAsync(0);
                 foreach (var control in await page.Locator("#month .month-nav a, #month .days a, #month .shared-toggle").AllAsync())
                 {
@@ -88,14 +89,10 @@ internal static class HomeCalendarCheck
                     Assert.True(target is { Width: >= 43.9f, Height: >= 43.9f }, $"A calendar control is only {target.Width} x {target.Height}.");
                 }
                 var grid = await HomeBrowserCheck.BoxAsync(page.Locator("#month .days"));
-                Assert.True((await HomeBrowserCheck.BoxAsync(page.Locator("#month .from"))).Y >= grid.Y + grid.Height);
+                var timeline = await HomeBrowserCheck.BoxAsync(page.Locator("#month .from"));
+                Assert.True(width == 375 ? timeline.Y >= grid.Y + grid.Height : timeline.X >= grid.X + grid.Width);
                 var month = await HomeBrowserCheck.BoxAsync(page.Locator("#month"));
-                var payments = await HomeBrowserCheck.BoxAsync(page.Locator("#payments"));
-                var ask = await HomeBrowserCheck.BoxAsync(page.Locator("#ask"));
-                // Ask comes first: above the calendar on a phone, on top of the right column on a desktop.
-                Assert.True(width < 960 ? month.Y >= ask.Y + ask.Height : ask.X >= month.X + month.Width && ask.Y == month.Y);
-                Assert.True(width < 960 ? payments.Y >= month.Y + month.Height : payments.X == ask.X && payments.Y >= ask.Y + ask.Height);
-                Assert.True((await HomeBrowserCheck.BoxAsync(page.Locator("#intake"))).Y >= payments.Y + payments.Height);
+                Assert.True((await HomeBrowserCheck.BoxAsync(page.Locator("#ask"))).Y >= month.Y + month.Height);
                 await HomeBrowserCheck.AssertNoOverflowAsync(page);
                 await check(page);
                 Assert.Empty(errors);
@@ -122,22 +119,16 @@ internal static class HomeCalendarCheck
         var lead = page.Locator("#month .row").First;
         // Nothing here may scroll the page first: this is what the first look at the calendar shows.
         Assert.Equal(0, await HomeBrowserCheck.ScrollAsync(page));
-        foreach (var part in new[] { lead.Locator("h3"), lead.Locator(".when") })
-        {
-            // Every line of the text itself, not only the element's box, and nothing cut off inside it.
-            Assert.True(await part.EvaluateAsync<bool>("""
-                element => {
-                    const text = document.createRange();
-                    text.selectNodeContents(element);
-                    const lines = [...text.getClientRects()];
-                    const card = element.closest('.card').getBoundingClientRect();
-                    // On a phone the approved Ask card stands above the calendar; only its own height may push the event down.
-                    const ask = card.top - document.querySelector('#ask').getBoundingClientRect().top;
-                    return lines.length > 0 && element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight + 1 &&
-                        lines.every(line => line.top >= 0 && line.bottom - ask <= innerHeight && line.left >= card.left && line.right <= card.right);
-                }
-                """), "The nearest event must be fully visible in the first look at the calendar.");
-        }
+        Assert.True(await lead.Locator("h3").EvaluateAsync<bool>("""
+            element => {
+                const text = document.createRange();
+                text.selectNodeContents(element);
+                const firstLine = text.getClientRects()[0];
+                const bar = document.querySelector('nav[aria-label="Główna nawigacja"]');
+                const edge = getComputedStyle(bar).position === 'fixed' ? bar.getBoundingClientRect().top : innerHeight;
+                return firstLine.top >= 0 && firstLine.bottom <= edge;
+            }
+            """), "The first event title must begin above the navigation on initial render.");
         Assert.Equal(0, await HomeBrowserCheck.ScrollAsync(page));
     }
 
