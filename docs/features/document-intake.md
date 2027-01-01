@@ -1,16 +1,17 @@
-# Document intake, calendar and payments on Home
+# Document intake, calendar and payments
 
 ## Role
-Home accepts one PDF, image or typed note, keeps the original, and shows confirmed source-linked calendar events and dated unpaid payments (including overdue ones) in due-date order, or a Polish explanation.
+Home accepts one PDF, image or typed note, keeps the original and opens with the calendar, whose event rows link to item details.
+Płatności lists dated unpaid payments (including overdue ones) in due-date order or shows a Polish explanation.
 Item detail shows saved rows, extracted facts and uncertainty reasons and lets Daniel correct them; an item that fits no type waits on Home as "Bez typu" until Daniel approves a new type or picks an existing one.
 
 ## How to get there
 - `src/Household.Web/Pages/Index.cshtml(.cs)`: intake, notices, and the ordered calendar event/source read.
   `Note.cshtml(.cs)` shows saved notes without interpreting markup.
-- `src/Household.Web/Calendar/HomeCalendar.cs` and `Pages/_HomeCalendar.cshtml`: one card with the browsable Warsaw month grid above the paged timeline from the selected day; `wwwroot/`: calendar styles, design tokens, and browser-local theme.
-- `src/Household.Web/Pages/_UpcomingPayments.cshtml` and `wwwroot/payments.css`: the payments card.
-  `IndexModel` loads it for every Home render and handles `Cofnij` on Home.
-  A native paid mark shows its confirmation once after the redirect; an in-place confirmation stays on the current document across month changes and unpaid-list refreshes.
+- `src/Household.Web/Calendar/HomeCalendar.cs` and `Pages/_HomeCalendar.cshtml`: the browsable Warsaw month grid and paged timeline from the selected day share one region.
+  `wwwroot/` holds calendar styles and the tokens for Household's single dark appearance.
+- `src/Household.Web/Pages/Payments.cshtml(.cs)` loads `_UpcomingPayments.cshtml` at `/payments` and handles the paid and `Cofnij` forms.
+  Enhanced submissions replace only the payment region; native submissions redirect to `/payments` and show the paid confirmation once.
 - `src/Household.Web/Pages/Items.cshtml(.cs)`: `/items` lists the saved sources visible to the signed-in account with reading status, text search and a stored-type filter.
 - `src/Household.Web/Pages/Item.cshtml(.cs)`: `/items/{id}` shows saved rows alongside extracted facts or the reading status and links to the original, even without extracted facts.
   Only the item's own account sees the sharing panel (`_Sharing.cshtml`) and the link to `ItemDelete.cshtml(.cs)`, also without extracted facts.
