@@ -89,7 +89,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         {
             var home = await HomeClient.UploadAsync(client, bytes, "policy.png", ct);
             path = DetailPath(home);
-            originalPath = $"/sources/{HomeClient.SourceId(home):D}";
+            originalPath = $"/sources/{HomeClient.ItemId(home):D}";
             var before = await ReadPageAsync(client, path, ct);
             eventIds = RowIds(before, "event");
             paymentIds = RowIds(before, "payment");
@@ -114,7 +114,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
             Assert.Contains("Wymyślona polisa do poprawy.", originalNote, StringComparison.Ordinal);
             await SaveAsync(client, noteItem, new() { ["title"] = "Nowy tytuł notatki" }, ct);
             Assert.Contains($"href=\"{notePath}\">Pokaż źródło", await ReadPageAsync(client, noteItem, ct), StringComparison.Ordinal);
-            Assert.Equal(originalNote, await ReadPageAsync(client, notePath, ct));
+            Assert.Equal(OwnerPrivacyTests.Normalize(originalNote, null), OwnerPrivacyTests.Normalize(await ReadPageAsync(client, notePath, ct), null));
         }
 
         using var restarted = CreateHost();
@@ -129,7 +129,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         var calendar = await ReadPageAsync(reader, "/", ct);
         AssertContains(Row(calendar, "event", eventIds[0]), "Oględziny", "2026-01-17T12:15");
         Assert.DoesNotContain("2026-01-16T10:30", Row(calendar, "event", eventIds[0]), StringComparison.Ordinal);
-        foreach (var row in new[] { Row(detail, "payment", paymentIds[0]), PaymentWidgetRow(calendar, paymentIds[0]) })
+        foreach (var row in new[] { Row(detail, "payment", paymentIds[0]), PaymentWidgetRow(await ReadPageAsync(reader, "/payments", ct), paymentIds[0]) })
         {
             Assert.Contains("642,50\u00a0zł", row, StringComparison.Ordinal);
             Assert.DoesNotContain("642,00\u00a0zł", row, StringComparison.Ordinal);
@@ -183,9 +183,10 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         AssertContains(Row(detail, "payment", payments[0]), "Zaliczka");
         AssertContains(Row(detail, "payment", payments[1]), "Etui", "Nie zapłacono");
         var home = await ReadPageAsync(client, "/?month=2026-01", ct);
-        AssertContains(PaymentWidgetRow(home, payments[1]), "Etui");
+        var paymentList = await ReadPageAsync(client, "/payments", ct);
+        AssertContains(PaymentWidgetRow(paymentList, payments[1]), "Etui");
         Assert.DoesNotContain(oldEvent, home, StringComparison.Ordinal);
-        Assert.DoesNotContain(oldPayments[1], home, StringComparison.Ordinal);
+        Assert.DoesNotContain(oldPayments[1], paymentList, StringComparison.Ordinal);
 
         await SaveAsync(client, path, new()
         {
@@ -199,9 +200,11 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         Assert.Empty(RowIds(detail, "payment"));
         AssertContains(detail, $"href=\"{path}/edit\"");
         home = await ReadPageAsync(client, "/?month=2026-01", ct);
-        Assert.All(payments.Append(newEvent), id => Assert.DoesNotContain(id, home, StringComparison.Ordinal));
+        Assert.DoesNotContain(newEvent, home, StringComparison.Ordinal);
+        paymentList = await ReadPageAsync(client, "/payments", ct);
+        Assert.All(payments, id => Assert.DoesNotContain(id, paymentList, StringComparison.Ordinal));
         Assert.Equal(WithoutRequestToken(otherBefore), WithoutRequestToken(await ReadPageAsync(client, other, ct)));
-        Assert.Equal(original, await ReadPageAsync(client, notePath, ct));
+        Assert.Equal(WithoutRequestToken(original), WithoutRequestToken(await ReadPageAsync(client, notePath, ct)));
     }
 
     [Theory]
@@ -221,7 +224,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         using var client = app.CreateClient();
         var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct);
         var intake = await HomeClient.UploadAsync(client, bytes, "karta.png", ct);
-        var id = hasFacts ? Guid.Parse(DetailPath(intake)["/items/".Length..]) : HomeClient.SourceId(intake);
+        var id = hasFacts ? Guid.Parse(DetailPath(intake)["/items/".Length..]) : HomeClient.ItemId(intake);
         var path = $"/items/{id:D}";
         var original = $"/sources/{id:D}";
         var before = await ReadPageAsync(client, path, ct);
@@ -279,30 +282,31 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
             Assert.DoesNotContain("Odczytane dane", detail, StringComparison.Ordinal);
         }
         var home = await ReadPageAsync(client, "/?month=2026-01&day=2026-01-15", ct);
-        var month = CalendarSection(home, "month");
+        var month = CalendarSection(home);
+        var paymentList = await ReadPageAsync(client, "/payments", ct);
         await CheckLinkAsync(month, "Odbiór kluczy");
         await CheckLinkAsync(month, "Odbiór tablic");
         Assert.DoesNotContain("Przegląd nadwozia", home, StringComparison.Ordinal);
-        Assert.DoesNotContain("Opłata za klucze", home, StringComparison.Ordinal);
+        Assert.DoesNotContain("Opłata za klucze", paymentList, StringComparison.Ordinal);
         var paymentId = RowIds(detail, "payment")[0];
-        var widgetRow = PaymentWidgetRow(home, paymentId);
+        var widgetRow = PaymentWidgetRow(paymentList, paymentId);
         AssertContains(widgetRow, "Opłata za tablice", "Nie ustalono", "po terminie");
-        Assert.True(home.IndexOf("Opłata za tablice", StringComparison.Ordinal) < home.IndexOf("Opłata warsztatu", StringComparison.Ordinal));
-        AssertContains(home, "Opłata warsztatu");
+        Assert.True(paymentList.IndexOf("Opłata za tablice", StringComparison.Ordinal) < paymentList.IndexOf("Opłata warsztatu", StringComparison.Ordinal));
+        AssertContains(paymentList, "Opłata warsztatu");
         Assert.Equal(bytes, await client.GetByteArrayAsync(new Uri(original, UriKind.Relative), ct));
 
         await HomeClient.MarkPaidAsync(client, widgetRow, ct);
         var paidRow = Row(await ReadPageAsync(client, path, ct), "payment", paymentId);
         AssertContains(paidRow, ">Zapłacono", "Cofnij");
-        Assert.DoesNotContain("Opłata za tablice", await ReadPageAsync(client, "/", ct), StringComparison.Ordinal);
+        Assert.DoesNotContain("Opłata za tablice", await ReadPageAsync(client, "/payments", ct), StringComparison.Ordinal);
         await HomeClient.UndoPaidAsync(client, paidRow, ct);
         AssertContains(Row(await ReadPageAsync(client, path, ct), "payment", paymentId), "Nie zapłacono");
-        AssertContains(PaymentWidgetRow(await ReadPageAsync(client, "/", ct), paymentId), "Opłata za tablice");
+        AssertContains(PaymentWidgetRow(await ReadPageAsync(client, "/payments", ct), paymentId), "Opłata za tablice");
 
         async Task CheckLinkAsync(string section, string label)
         {
-            var link = Assert.Single(Regex.Matches(section, $"href=\"(/items/[0-9a-f-]{{36}})\">Szczegóły<span class=\"vh\">: {label}</span>",
-                RegexOptions.None, TimeSpan.FromSeconds(1)));
+            var link = Assert.Single(Regex.Matches(section, $"href=\"(/items/[0-9a-f-]{{36}})\">(?:(?!</a>).)*<h3>{label}</h3>",
+                RegexOptions.Singleline, TimeSpan.FromSeconds(1)));
             Assert.Equal(path, link.Groups[1].Value);
             AssertContains(await ReadPageAsync(client, link.Groups[1].Value, ct), label, $"href=\"{original}\"");
         }
@@ -322,7 +326,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         var ids = RowIds(await ReadPageAsync(client, path, ct), "payment");
         foreach (var id in ids)
         {
-            await HomeClient.MarkPaidAsync(client, PaymentWidgetRow(await ReadPageAsync(client, "/", ct), id), ct);
+            await HomeClient.MarkPaidAsync(client, PaymentWidgetRow(await ReadPageAsync(client, "/payments", ct), id), ct);
         }
         var edit = await ReadPageAsync(client, path + "/edit", ct);
         AssertContains(edit, "id=\"payment-1-paid\"", "id=\"payment-2-paid\"");
@@ -333,9 +337,9 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         Assert.Equal(ids, RowIds(detail, "payment"));
         AssertContains(Row(detail, "payment", ids[0]), "2026-01-20", "642,00\u00a0zł");
         AssertContains(Row(detail, "payment", ids[1]), expected, "Nie zapłacono");
-        var home = await ReadPageAsync(client, "/", ct);
-        Assert.DoesNotContain("Pierwsza rata", home, StringComparison.Ordinal);
-        AssertContains(PaymentWidgetRow(home, ids[1]), expected);
+        var paymentList = await ReadPageAsync(client, "/payments", ct);
+        Assert.DoesNotContain("Pierwsza rata", paymentList, StringComparison.Ordinal);
+        AssertContains(PaymentWidgetRow(paymentList, ids[1]), expected);
         edit = await ReadPageAsync(client, path + "/edit", ct);
         AssertContains(edit, "id=\"payment-1-paid\"");
         Assert.DoesNotContain("id=\"payment-2-paid\"", edit, StringComparison.Ordinal);
@@ -350,7 +354,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         using var client = app.CreateClient();
         var path = await AddNoteAsync(client, ct);
         var id = RowIds(await ReadPageAsync(client, path, ct), "payment")[0];
-        await HomeClient.MarkPaidAsync(client, PaymentWidgetRow(await ReadPageAsync(client, "/", ct), id), ct);
+        await HomeClient.MarkPaidAsync(client, PaymentWidgetRow(await ReadPageAsync(client, "/payments", ct), id), ct);
 
         await SaveAsync(client, path, new() { ["title"] = "Ubezpieczenie", ["event-1-date"] = "17.01.2026" }, ct);
 
@@ -371,7 +375,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         using var client = app.CreateClient();
         var path = await AddNoteAsync(client, ct);
         var id = RowIds(await ReadPageAsync(client, path, ct), "payment")[0];
-        await HomeClient.MarkPaidAsync(client, PaymentWidgetRow(await ReadPageAsync(client, "/", ct), id), ct);
+        await HomeClient.MarkPaidAsync(client, PaymentWidgetRow(await ReadPageAsync(client, "/payments", ct), id), ct);
 
         await SaveAsync(client, path, new() { ["payment-1-name"] = "Rata styczniowa" }, ct);
 
@@ -401,7 +405,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         var id = RowIds(detail, "payment")[0];
         AssertContains(Row(detail, "payment", id), formatted + "\u00a0zł");
         AssertContains(detail, $"{formatted}\u00a0zł</span> <span class=\"what\">Składka roczna");
-        AssertContains(PaymentWidgetRow(await ReadPageAsync(client, "/", ct), id), formatted + "\u00a0zł");
+        AssertContains(PaymentWidgetRow(await ReadPageAsync(client, "/payments", ct), id), formatted + "\u00a0zł");
     }
 
     [Theory]
@@ -429,6 +433,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         var path = await AddNoteAsync(client, ct);
         var detail = await ReadPageAsync(client, path, ct);
         var home = await ReadPageAsync(client, "/", ct);
+        var beforePayments = await ReadPageAsync(client, "/payments", ct);
         var editPath = path + "/edit";
         var edit = await client.GetStringAsync(new Uri(editPath, UriKind.Relative), ct);
 
@@ -450,9 +455,10 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         {
             Assert.Equal(Row(home, "event", id), Row(after, "event", id));
         }
+        var afterPayments = await ReadPageAsync(client, "/payments", ct);
         foreach (var id in RowIds(detail, "payment"))
         {
-            Assert.Equal(WithoutRequestToken(PaymentWidgetRow(home, id)), WithoutRequestToken(PaymentWidgetRow(after, id)));
+            Assert.Equal(WithoutRequestToken(PaymentWidgetRow(beforePayments, id)), WithoutRequestToken(PaymentWidgetRow(afterPayments, id)));
         }
     }
 
@@ -529,7 +535,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         foreach (var item in new[] { path, other })
         {
             var paid = RowIds(await ReadPageAsync(client, item, ct), "payment")[0];
-            await HomeClient.MarkPaidAsync(client, PaymentWidgetRow(await ReadPageAsync(client, "/", ct), paid), ct);
+            await HomeClient.MarkPaidAsync(client, PaymentWidgetRow(await ReadPageAsync(client, "/payments", ct), paid), ct);
         }
         var detail = await ReadPageAsync(client, path, ct);
         var otherDetail = await ReadPageAsync(client, other, ct);
@@ -917,7 +923,7 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         using var client = app.CreateClient();
         var path = hasFacts
             ? await AddNoteAsync(client, ct)
-            : $"/items/{HomeClient.SourceId(await HomeClient.UploadAsync(client, await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct), "obóz.png", ct)):D}";
+            : $"/items/{HomeClient.ItemId(await HomeClient.UploadAsync(client, await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct), "obóz.png", ct)):D}";
         var saved = RowIds(await ReadPageAsync(client, path, ct), "event");
 
         await SaveAsync(client, path, new()
@@ -1096,8 +1102,8 @@ public sealed class ItemCorrectionTests : IAsyncLifetime
         }
     }
 
-    private static string CalendarSection(string home, string kind) => Assert.Single(Regex.Matches(home,
-        $"<section class=\"card {kind}\".*?</section>", RegexOptions.Singleline, TimeSpan.FromSeconds(1))).Value;
+    private static string CalendarSection(string home) => Assert.Single(Regex.Matches(home,
+        "<section class=\"calendar\".*?</section>", RegexOptions.Singleline, TimeSpan.FromSeconds(1))).Value;
 
     private static string[] RowIds(string detail, string kind) => Regex.Matches(detail, $"id=\"{kind}-([0-9a-f-]{{36}})\"", RegexOptions.None, TimeSpan.FromSeconds(1))
         .Select(match => match.Groups[1].Value).ToArray();

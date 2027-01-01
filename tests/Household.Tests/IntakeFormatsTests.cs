@@ -84,7 +84,8 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         Assert.Contains("Zapisano: Wymyślony termin", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
         var calendar = await client.GetStringAsync(new Uri("/?month=2027-02&day=2027-02-01", UriKind.Relative), ct);
         Assert.Contains("<h3>Wymyślony termin</h3>", WebUtility.HtmlDecode(calendar), StringComparison.Ordinal);
-        var link = HomeClient.SourceId(calendar);
+        var link = HomeClient.ItemId(home);
+        Assert.Contains($"href=\"/items/{link:D}\"", calendar, StringComparison.Ordinal);
         using var original = await client.GetAsync(new Uri($"/sources/{link:D}", UriKind.Relative), ct);
         original.EnsureSuccessStatusCode();
         Assert.Equal(mediaType, original.Content.Headers.ContentType?.MediaType);

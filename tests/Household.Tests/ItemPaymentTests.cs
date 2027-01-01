@@ -24,7 +24,7 @@ public sealed partial class ItemPaymentTests : IAsyncLifetime
             new("Bilety", new DateOnly(2026, 1, 29), null, 85, "PLN", null));
         using var client = app.CreateClient();
         var item = await AddItemAsync(client, ct);
-        var home = await ReadPageAsync(client, "/", ct);
+        var home = await ReadPageAsync(client, "/payments", ct);
         await MarkPaidAsync(client, PaymentRow(home, "Zaliczka"), ct);
 
         var detail = await ReadPageAsync(client, item, ct);
@@ -36,7 +36,7 @@ public sealed partial class ItemPaymentTests : IAsyncLifetime
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task UndoReturnsToSameItemAndRestoresOnlySelectedPaymentToHome(bool enhanced)
+    public async Task UndoReturnsToSameItemAndRestoresOnlySelectedPaymentToTheList(bool enhanced)
     {
         var ct = TestContext.Current.CancellationToken;
         using var app = CreateHost(
@@ -46,10 +46,10 @@ public sealed partial class ItemPaymentTests : IAsyncLifetime
         using var client = app.CreateClient();
         using var withoutRedirects = app.CreateClient(new() { AllowAutoRedirect = false });
         var item = await AddItemAsync(client, ct);
-        var originalHome = await ReadPageAsync(client, "/", ct);
+        var originalHome = await ReadPageAsync(client, "/payments", ct);
         await MarkPaidAsync(client, PaymentRow(originalHome, "Autokar i nocleg"), ct);
         await MarkPaidAsync(client, PaymentRow(originalHome, "Zaliczka"), ct);
-        var beforeHome = PaymentCard(await ReadPageAsync(client, "/", ct));
+        var beforeHome = PaymentCard(await ReadPageAsync(client, "/payments", ct));
         Assert.DoesNotContain("<h3>Autokar i nocleg</h3>", beforeHome, StringComparison.Ordinal);
         Assert.DoesNotContain("<h3>Zaliczka</h3>", beforeHome, StringComparison.Ordinal);
         var before = await ReadPageAsync(withoutRedirects, item, ct);
@@ -99,7 +99,7 @@ public sealed partial class ItemPaymentTests : IAsyncLifetime
             Assert.Contains("datetime=\"2026-01-29\"", stillUnpaid, StringComparison.Ordinal);
             Assert.Contains("85,00\u00a0zł", stillUnpaid, StringComparison.Ordinal);
         }
-        var home = await ReadPageAsync(freshClient, "/", ct);
+        var home = await ReadPageAsync(freshClient, "/payments", ct);
         Assert.Contains("2026-01-14", PaymentRow(home, "Autokar i nocleg"), StringComparison.Ordinal);
         Assert.DoesNotContain("<h3>Zaliczka</h3>", PaymentCard(home), StringComparison.Ordinal);
         Assert.Contains("<h3>Bilety</h3>", PaymentCard(home), StringComparison.Ordinal);
@@ -114,9 +114,9 @@ public sealed partial class ItemPaymentTests : IAsyncLifetime
         using var app = CreateHost(new ExtractedPayment("Zaliczka", new DateOnly(2026, 1, 14), null, 150, "PLN", null));
         using var client = app.CreateClient();
         var firstItem = await AddItemAsync(client, ct);
-        await MarkPaidAsync(client, PaymentRow(await ReadPageAsync(client, "/", ct), "Zaliczka"), ct);
+        await MarkPaidAsync(client, PaymentRow(await ReadPageAsync(client, "/payments", ct), "Zaliczka"), ct);
         var secondItem = await AddItemAsync(client, ct);
-        await MarkPaidAsync(client, PaymentRow(await ReadPageAsync(client, "/", ct), "Zaliczka"), ct);
+        await MarkPaidAsync(client, PaymentRow(await ReadPageAsync(client, "/payments", ct), "Zaliczka"), ct);
         var firstRow = PaymentRow(await ReadPageAsync(client, firstItem, ct), "Zaliczka");
         var secondRow = PaymentRow(await ReadPageAsync(client, secondItem, ct), "Zaliczka");
         var (action, fields) = ReadForm(firstRow);
@@ -143,7 +143,7 @@ public sealed partial class ItemPaymentTests : IAsyncLifetime
         using var app = CreateHost(new ExtractedPayment("Zaliczka", new DateOnly(2026, 1, 14), null, 150, "PLN", null));
         using var client = app.CreateClient();
         var item = await AddItemAsync(client, ct);
-        await MarkPaidAsync(client, PaymentRow(await ReadPageAsync(client, "/", ct), "Zaliczka"), ct);
+        await MarkPaidAsync(client, PaymentRow(await ReadPageAsync(client, "/payments", ct), "Zaliczka"), ct);
         var (action, fields) = ReadForm(PaymentRow(await ReadPageAsync(client, item, ct), "Zaliczka"));
         fields.Remove("__RequestVerificationToken");
         if (enhanced)

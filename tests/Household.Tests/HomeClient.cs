@@ -135,7 +135,11 @@ internal static partial class HomeClient
     [GeneratedRegex("<option value=\"([^\"]*)\" selected(?:=\"selected\")?>")]
     private static partial Regex SelectedType();
 
+    /// <summary>The item whose original the page links to.</summary>
     public static Guid SourceId(string html) => Guid.Parse(SourceLink().Match(html).Groups[1].Value);
+
+    /// <summary>The first item whose details the page links to: a calendar row has no link to the original.</summary>
+    public static Guid ItemId(string html) => Guid.Parse(ItemLink().Match(html).Groups[1].Value);
 
     /// <summary>
     /// Removes the hidden notices that home.js clones, so assertions see only what the page shows.
@@ -157,4 +161,7 @@ internal static partial class HomeClient
 
     [GeneratedRegex("href=\"/sources/([0-9a-f-]{36})\"")]
     private static partial Regex SourceLink();
+
+    [GeneratedRegex("href=\"/items/([0-9a-f-]{36})\"")]
+    private static partial Regex ItemLink();
 }

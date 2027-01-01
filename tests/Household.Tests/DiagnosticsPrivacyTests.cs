@@ -272,7 +272,7 @@ public sealed partial class DiagnosticsPrivacyTests(PostgresFixture postgres) : 
         unreachable = false;
         clock.Now += TimeSpan.FromMinutes(1);
         var current = await owner.ReadAsync("/");
-        Assert.Contains("Kopia zapasowa jest aktualna", current, StringComparison.Ordinal);
+        Assert.DoesNotContain("Kopia zapasowa jest aktualna", current, StringComparison.Ordinal);
         fails = true;
         clock.Now += TimeSpan.FromMinutes(1);
         var unverified = await owner.ReadAsync("/");

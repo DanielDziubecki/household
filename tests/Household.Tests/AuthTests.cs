@@ -60,7 +60,7 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
             using var signedIn = await browser.SignInAsync();
 
             Assert.Equal("/", signedIn.Headers.Location?.OriginalString);
-            Assert.Contains("<h1>Dzisiaj</h1>", await browser.ReadAsync("/"), StringComparison.Ordinal);
+            Assert.Contains("<h1>Kalendarz</h1>", await browser.ReadAsync("/"), StringComparison.Ordinal);
             var ticket = app.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
                 .Get(CookieAuthenticationDefaults.AuthenticationScheme).TicketDataFormat.Unprotect(browser.Session);
             Assert.Equal(Subject, ticket?.Principal.FindFirstValue(ClaimTypes.NameIdentifier));
@@ -145,14 +145,14 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         await database.SaveChangesAsync(Ct);
         var sourcesBefore = await database.Sources.IgnoreQueryFilters().CountAsync(Ct);
 
-        foreach (var path in new[] { "/", "/items", $"/items/{saved.Id}", $"/items/{saved.Id}/edit", $"/items/{saved.Id}/delete", $"/notes/{saved.Id}", saved.Link, "/unknown" })
+        foreach (var path in new[] { "/", "/payments", "/items", $"/items/{saved.Id}", $"/items/{saved.Id}/edit", $"/items/{saved.Id}/delete", $"/notes/{saved.Id}", saved.Link, "/unknown" })
         {
             using var response = await browser.GetAsync(path);
             Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
             Assert.Equal(path == $"/items/{saved.Id}" ? $"/sign-in?destination=%2Fitems%2F{saved.Id}" : "/sign-in", LocationOf(response));
             Assert.Empty(await response.Content.ReadAsStringAsync(Ct));
         }
-        foreach (var path in new[] { "/", $"/?handler=Pick&id={saved.Id}", $"/items/{saved.Id}", $"/items/{saved.Id}/edit", $"/items/{saved.Id}/delete", "/sign-out" })
+        foreach (var path in new[] { "/", "/payments?handler=Paid", "/payments?handler=UndoPaid", $"/?handler=Pick&id={saved.Id}", $"/items/{saved.Id}", $"/items/{saved.Id}/edit", $"/items/{saved.Id}/delete", "/sign-out" })
         {
             using var response = await browser.PostAsync(path, new() { ["note"] = "Nieproszona notatka" });
             Assert.Equal("/sign-in", LocationOf(response));
@@ -212,7 +212,10 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         using var app = CreateHost(new FakeGoogle());
         using var browser = new Browser(app);
 
-        Assert.Contains("<h1>Zaloguj się</h1>", await browser.ReadAsync("/sign-in"), StringComparison.Ordinal);
+        var page = await browser.ReadAsync("/sign-in");
+        Assert.Contains("<h1>Zaloguj się</h1>", page, StringComparison.Ordinal);
+        Assert.Contains("<meta name=\"theme-color\" content=\"#070b16\">", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("household-theme", page, StringComparison.Ordinal);
         foreach (var asset in new[] { "/tokens.css", "/home.css", "/sign-in.css", "/home.js", "/google-g.svg",
             "/notify.css", "/notification-worker.js", "/household-192.png", "/household-512.png" })
         {
@@ -233,6 +236,9 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal("Household", manifest.RootElement.GetProperty("short_name").GetString());
         Assert.Equal("/", manifest.RootElement.GetProperty("start_url").GetString());
         Assert.Equal("standalone", manifest.RootElement.GetProperty("display").GetString());
+        Assert.Equal("/", manifest.RootElement.GetProperty("scope").GetString());
+        Assert.Equal("#070b16", manifest.RootElement.GetProperty("theme_color").GetString());
+        Assert.Equal("#070b16", manifest.RootElement.GetProperty("background_color").GetString());
         Assert.Equal(["/household-192.png", "/household-512.png"],
             manifest.RootElement.GetProperty("icons").EnumerateArray().Select(icon => icon.GetProperty("src").GetString()));
         await AssertSignInRequiredAsync(browser);
@@ -467,7 +473,7 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         using var forged = await browser.PostAsync("/sign-out", new() { ["__RequestVerificationToken"] = "forged" });
         Assert.Equal(HttpStatusCode.BadRequest, withoutToken.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, forged.StatusCode);
-        Assert.Contains("<h1>Dzisiaj</h1>", await browser.ReadAsync("/"), StringComparison.Ordinal);
+        Assert.Contains("<h1>Kalendarz</h1>", await browser.ReadAsync("/"), StringComparison.Ordinal);
 
         using var signedOut = await browser.PostAsync("/sign-out", new() { ["__RequestVerificationToken"] = form.Groups[1].Value });
 

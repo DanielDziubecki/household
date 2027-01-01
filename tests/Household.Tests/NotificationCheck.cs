@@ -102,11 +102,14 @@ internal static class NotificationCheck
         await page.AddInitScriptAsync(FakePush);
         await page.GotoAsync(new Uri(home, $"/items/{item}").AbsoluteUri);
         await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
-        await page.GetByRole(AriaRole.Link, new() { Name = "Dzisiaj" }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Powiadomienia" }).ClickAsync();
+        await Assertions.Expect(page).ToHaveURLAsync(new Uri(home, "/#notifications").AbsoluteUri);
+        await Assertions.Expect(page.Locator("#notifications")).ToBeInViewportAsync();
         await ExpectStateAsync(page, "off", "Wyłączone");
         await Assertions.Expect(page.Locator("#notifications .notify-about")).ToHaveTextAsync(
             "Włącz, a damy znać o nowościach we wspólnym kalendarzu i przypomnimy dzień wcześniej o wydarzeniach i płatnościach. W powiadomieniu zobaczysz nazwę i datę, nigdy kwotę.");
         Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
+        await HomeBrowserCheck.AssertDarkAsync(page);
         await Assertions.Expect(page.Locator("link[rel=manifest]")).ToHaveAttributeAsync("href", "/manifest.webmanifest");
         await Assertions.Expect(page.Locator("link[rel=apple-touch-icon]")).ToHaveAttributeAsync("href", "/household-192.png");
 
@@ -124,7 +127,7 @@ internal static class NotificationCheck
         Assert.Equal("google:invented-subject", Assert.Single(await RegistrationsAsync(host)).AccountKey);
         await AssertNoOverflowAsync(page);
 
-        await page.GetByRole(AriaRole.Link, new() { Name = "Zapisane" }).ClickAsync();
+        await PageNavigationCheck.SharedLink(page, "Dokumenty").ClickAsync();
         await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveTextAsync("Zapisane");
         await page.GoBackAsync();
         await ExpectStateAsync(page, "on", "Włączone");
