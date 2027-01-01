@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pole notatki, stany – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="note.css">
+</head>
+<body class="screen">
+<main class="page sheet">
+  <h1>Pole notatki na telefonie</h1>
+  <p class="intro">Arkusz dla projektu, nie ekran aplikacji.</p>
+  <div class="states">
+    <section class="state">
+      <h2>Na komputerze i bez JavaScriptu: zwykłe pole, bez zmian</h2>
+      <div class="card">
+        <label class="name" for="plain">Wpisz notatkę</label>
+        <textarea class="note-input" id="plain" rows="4" placeholder="Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie"></textarea>
+      </div>
+    </section>
+    <section class="state">
+      <h2>Na telefonie, puste: wygląda tak samo</h2>
+      <div class="card">
+        <p class="name" id="l1">Wpisz notatkę</p>
+        <div class="note-input note-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="l1" aria-placeholder="Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie" data-empty></div>
+      </div>
+    </section>
+    <section class="state">
+      <h2>W trakcie pisania: żółta ramka, zachowane puste wiersze</h2>
+      <div class="card">
+        <p class="name" id="l2">Wpisz notatkę</p>
+        <div class="note-input note-editor shown-focused" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="l2" aria-placeholder="Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie">Przegląd kotła w sobotę rano
+
+Pan z serwisu zadzwoni dzień wcześniej
+serwis.example/umowione-wizyty/przeglad-kotla-gazowego-2027</div>
+      </div>
+    </section>
+    <section class="state">
+      <h2>Długa notatka: pole rośnie do ośmiu wysokości przycisku, potem przewija się w środku</h2>
+      <div class="card">
+        <p class="name" id="l3">Wpisz notatkę</p>
+        <div class="note-input note-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="l3" aria-placeholder="Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie">Wycieczka klasy 4b do Torunia, czwartek 27 maja
+
+Zbiórka o 7:15 przed szkołą, powrót około 19:00.
+
+Zabrać:
+– legitymację szkolną
+– drugie śniadanie i wodę
+– kurtkę przeciwdeszczową
+– wygodne buty
+– 30 zł na pamiątki
+
+Wpłata 120 zł do 14 maja u skarbnika klasy. Jeśli dziecko bierze leki, trzeba oddać wychowawczyni kartkę z dawkami najpóźniej dzień przed wyjazdem.
+
+Telefon do opiekuna wycieczki będzie podany na zebraniu.</div>
+      </div>
+    </section>
+    <section class="state">
+      <h2>Po zapisaniu: pole jest puste, wraca przykład</h2>
+      <div class="card">
+        <p class="name" id="l4">Wpisz notatkę</p>
+        <div class="note-input note-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="l4" aria-placeholder="Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie" data-empty></div>
+        <div class="strip strip-ok result">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.500 2.700 2.700L16 9.500"/></svg>
+          <div><h3>Zapisano: Przegląd kotła gazowego</h3><p>Typ: Dom i naprawy. Wydarzenia: 1. Płatności: 0.</p><p class="links"><a href="#top">Zobacz odczytane dane</a> <a href="#top">Przejdź do wydarzenia</a></p></div>
+        </div>
+      </div>
+    </section>
+    <section class="state">
+      <h2>Wklejone zdjęcie jest za duże (druga wersja: „Plik przekracza 10 MiB.”)</h2>
+      <div class="card">
+        <div class="strip strip-alert">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9.800 12l4.400 4.400M14.200 12l-4.400 4.400"/></svg>
+          <div><h3>Nie można odczytać pliku</h3><p><strong>Nie dodano wydarzenia.</strong></p><p>Plik jest uszkodzony, zabezpieczony hasłem albo ma nieobsługiwany format. Obsługujemy PDF, PNG, JPG i WebP. Nie został zapisany ani nigdzie wysłany. Wybierz inny plik.</p><p>Zdjęcie przekracza 20 megapikseli.</p></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>
