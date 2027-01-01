@@ -42,7 +42,7 @@ A milestone is done when Daniel has used it with real household data, not when t
 - Sign in with Google. Only addresses on a configured list get in; everyone else is refused with a clear message.
 - A session lasts 30 days and is extended by use, so nobody signs in every few days. Updating the app does not sign anyone out.
 - The app runs on Railway in the EU region, over HTTPS, and works on a phone.
-- Data already saved on Daniel's computer moves over. Backups exist, and a restore has been tried.
+- The hosted app starts fresh: nothing is moved from Daniel's computer (decided 2027-01-01). Backups exist, and a restore has been tried.
 
 ### M3 — my calendar, yours and ours
 - Each person has their own calendar, and there is one shared calendar. The same rule covers documents and payments.
