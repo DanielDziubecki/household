@@ -1,4 +1,21 @@
 let disposeIntake = () => {};
+// A screenshot pasted on Kalendarz, only until Dodaj opens with it.
+let handedImage;
+
+const pastedImageIn = clipboard => Array.from(clipboard?.files ?? []).find(file => file.type.startsWith('image/'));
+
+async function handImageToIntake(event) {
+  const pages = window.householdPages;
+  if (event.defaultPrevented || !pages || !document.getElementById('month')) return;
+  const image = pastedImageIn(event.clipboardData);
+  if (!image) return;
+  // Text copied with an image still belongs in the field it is pasted into.
+  if (event.clipboardData.types.includes('text/plain') && event.target.closest?.('input, textarea')) return;
+  event.preventDefault();
+  handedImage = image;
+  await pages.open('/add');
+  if (handedImage === image) handedImage = undefined;
+}
 
 function setUpIntake() {
   disposeIntake();
@@ -88,7 +105,7 @@ function setUpIntake() {
   });
 
   function resetClipboard() {
-    form.querySelector('.box > .action-problem')?.remove();
+    form.querySelector('.drop > .action-problem')?.remove();
     return ++clipboardRevision;
   }
 
@@ -100,7 +117,7 @@ function setUpIntake() {
     if (!form.isConnected || event.defaultPrevented) return;
     resetClipboard();
     const clipboard = event.clipboardData;
-    const image = Array.from(clipboard?.files ?? []).find(file => file.type.startsWith('image/'));
+    const image = pastedImageIn(clipboard);
     if (!image) return;
     // Mixed clipboard data must still insert text at the note's caret or selection.
     if (!clipboard.types.includes('text/plain')) event.preventDefault();
@@ -129,6 +146,15 @@ function setUpIntake() {
       }
     });
   }
+  if (handedImage) {
+    const image = handedImage;
+    handedImage = undefined;
+    stageImage(image);
+    // A live region announces only what changes after it is on the page.
+    const announcement = status.textContent;
+    status.textContent = '';
+    setTimeout(() => { if (pastedImage === image && !pending) status.textContent = announcement; }, 100);
+  }
   disposeIntake = () => {
     document.removeEventListener('paste', onPaste);
     releasePreview();
@@ -150,7 +176,9 @@ function setUpIntake() {
     status.textContent = `${title}: ${what.textContent}. Możesz dalej korzystać ze strony. Wynik pojawi się tutaj.`;
   }
 
+  // Only the page that lists the items without a type shows the new one at once; any later visit reads it from the server.
   async function addUntyped(sourceId) {
+    if (!document.getElementById('types')) return;
     try {
       const url = new URL(location.pathname, location.href);
       url.searchParams.set('submitted', sourceId);
@@ -161,14 +189,8 @@ function setUpIntake() {
       if (!added) return;
       const current = document.getElementById('untyped');
       if (!current) {
-        // Intake may have finished on a new Home after in-place navigation.
-        const liveForm = document.querySelector('#intake form');
-        if (!liveForm) return;
         next.replaceChildren(next.querySelector('h2'), added);
-        // The first card goes above Home; keep the intake in the same place on screen.
-        const top = liveForm.getBoundingClientRect().top;
-        document.getElementById('types').prepend(next);
-        window.scrollBy({ top: liveForm.getBoundingClientRect().top - top, behavior: 'instant' });
+        regions.preserveScroll(() => document.getElementById('types')?.prepend(next));
         return;
       }
       regions.preserveScroll(() => {
@@ -239,11 +261,11 @@ function setUpIntake() {
         if (feedback.firstElementChild && outcome.keepNote !== 'true' && noteRevision === submittedNote && note.value === text) note.value = '';
       }
       await Promise.all([
-        outcome.calendar === 'true' && regions.refreshCalendar(outcome.source, { anchorIntake: true }),
+        outcome.calendar === 'true' && regions.refreshCalendar(outcome.source),
         outcome.untyped === 'true' && addUntyped(outcome.source),
       ]);
     } catch {
-      // The user has left this Home, and its templates went with it.
+      // The user has left this Dodaj, and its templates went with it.
       if (!form.isConnected) return;
       status.textContent = '';
       showFeedback(template('unconfirmed-intake-problem'));
@@ -418,6 +440,7 @@ function setUpPage() {
 }
 
 setUpPage();
+document.addEventListener('paste', handImageToIntake);
 // The member may come back from the browser or phone settings.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) recheckBlocked(); });
 // region-fetch.js replaced the page without loading a new document.

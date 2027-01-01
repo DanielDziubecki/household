@@ -68,7 +68,8 @@ public sealed class HomeCalendar
     private static IEnumerable<EventView> From(IEnumerable<EventView> events, DateOnly day) => events.Where(item => item.LastDay >= day);
 
     public string TodayLabel => Today.ToString("dddd, d MMMM yyyy", Polish);
-    public string DateLabel(EventView item) => item.Date.ToString(item.Date.Year == Today.Year ? "dddd, d MMMM" : "dddd, d MMMM yyyy", Polish);
+    public string DateLabel(EventView item) => DateLabel(item, Today);
+    public static string DateLabel(EventView item, DateOnly today) => item.Date.ToString(item.Date.Year == today.Year ? "dddd, d MMMM" : "dddd, d MMMM yyyy", Polish);
     public bool IsNew(EventView item) => item.SourceId == JustAdded?.SourceId;
     public string RowAnchor(EventView item) => item == JustAdded ? NewEventAnchor : $"event-{item.Id:D}";
 

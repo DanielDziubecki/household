@@ -502,9 +502,10 @@ internal static class PageActionCheck
             "document.querySelector('.paid')");
         await TimeAsync(page, timings, "Płatności: undo a payment", () => page.Locator(".undo-button").ClickAsync(),
             "!document.querySelector('.paid')");
-        await TimeAsync(page, timings, "Płatności → Dodaj on Kalendarz", () => PageNavigationCheck.SharedLink(page, "Dodaj").ClickAsync(),
-            "location.hash === '#intake' && document.querySelector('#intake')");
+        await TimeAsync(page, timings, "Płatności → Dodaj", () => PageNavigationCheck.SharedLink(page, "Dodaj").ClickAsync(),
+            "location.pathname === '/add' && document.querySelector('#intake')");
 
+        await PageNavigationCheck.SharedLink(page, "Kalendarz").ClickAsync();
         var card = page.Locator("article[data-type-item]").First;
         await card.GetByText("Popraw", new() { Exact = true }).ClickAsync();
         await card.GetByLabel("Nazwa typu").FillAsync("Inne");
@@ -521,13 +522,14 @@ internal static class PageActionCheck
         await TimeAsync(page, timings, "Home: pick an existing type", () => card.GetByRole(AriaRole.Button, new() { Name = "Przypisz wybrany typ" }).ClickAsync(),
             "document.querySelector('[data-type-confirmation]')?.textContent.includes('Umowy')");
 
-        await TimeAsync(page, timings, "Home: add nothing → error", () => Button(page, "Dodaj do kalendarza").ClickAsync(),
+        await PageNavigationCheck.SharedLink(page, "Dodaj").ClickAsync();
+        await TimeAsync(page, timings, "Dodaj: add nothing → error", () => Button(page, "Dodaj do kalendarza").ClickAsync(),
             "document.querySelector('#intake-feedback [role=alert]')");
         await page.GetByLabel("Wpisz notatkę").FillAsync($"Wymyślona notatka {round}");
-        await TimeAsync(page, timings, "Home: add a note → saved (invented instant answer)", () => Button(page, "Dodaj do kalendarza").ClickAsync(),
+        await TimeAsync(page, timings, "Dodaj: add a note → saved (invented instant answer)", () => Button(page, "Dodaj do kalendarza").ClickAsync(),
             "document.querySelector('#intake-feedback .notice h2')?.textContent.startsWith('Zapisano')");
 
-        await TimeAsync(page, timings, "Home: jump to the new event (Przejdź do wydarzenia)", () => Link(page, "Przejdź do wydarzenia").ClickAsync(),
+        await TimeAsync(page, timings, "Dodaj: jump to the new event (Przejdź do wydarzenia)", () => Link(page, "Przejdź do wydarzenia").ClickAsync(),
             "document.activeElement?.id === 'event-new' || document.querySelector('#event-new:target')");
 
         // Undo on the details page: pay on Płatności, then open the item of the payment.

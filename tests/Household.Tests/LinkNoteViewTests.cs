@@ -108,7 +108,7 @@ public sealed class LinkNoteViewTests : IAsyncLifetime
         Assert.Contains(Failure, saved, StringComparison.Ordinal);
         Assert.DoesNotContain("Zapisana treść strony", saved, StringComparison.Ordinal);
         Assert.DoesNotContain($"href=\"{Address}\"", saved, StringComparison.Ordinal);
-        var home = await ReadHomeReceiptAsync(client, item);
+        var home = await ReadReceiptAsync(client, item);
         Assert.Contains(Failure, home, StringComparison.Ordinal);
         Assert.Contains("Notatka jest zapisana. Nie dodano wydarzenia.", home, StringComparison.Ordinal);
         Assert.Contains($"href=\"{note}\">Pokaż zapisaną notatkę", home, StringComparison.Ordinal);
@@ -143,7 +143,7 @@ public sealed class LinkNoteViewTests : IAsyncLifetime
         }
 
         var finished = await WaitForAsync(client, item, ReadTitle);
-        var home = await ReadHomeReceiptAsync(client, item);
+        var home = await ReadReceiptAsync(client, item);
         foreach (var html in new[] { finished, home })
         {
             Assert.Contains(Failure, html, StringComparison.Ordinal);
@@ -538,7 +538,7 @@ public sealed class LinkNoteViewTests : IAsyncLifetime
 
     private static async Task AssertPendingAsync(HttpClient client, string item)
     {
-        var home = await ReadHomeReceiptAsync(client, item);
+        var home = await ReadReceiptAsync(client, item);
         Assert.Contains("Notatka zapisana", home, StringComparison.Ordinal);
         Assert.DoesNotContain("Nie dodano wydarzenia", home, StringComparison.Ordinal);
         Assert.DoesNotContain("data-keep-note=\"true\"", home, StringComparison.Ordinal);
@@ -551,8 +551,8 @@ public sealed class LinkNoteViewTests : IAsyncLifetime
     }
 
     private static string Notes(string item) => item.Replace("/items/", "/notes/", StringComparison.Ordinal);
-    private static async Task<string> ReadHomeReceiptAsync(HttpClient client, string item) =>
-        WebUtility.HtmlDecode(HomeClient.WithoutIntakeTemplate(await ReadAsync(client, "/?submitted=" + item.Split('/')[^1])));
+    private static async Task<string> ReadReceiptAsync(HttpClient client, string item) =>
+        WebUtility.HtmlDecode(HomeClient.WithoutIntakeTemplate(await ReadAsync(client, "/add?submitted=" + item.Split('/')[^1])));
 
     private IntakeHost LinkHost(PageServer page, IEventExtractor extractor, TimeSpan? timeout = null, PageFetchNetwork? network = null,
         TimeProvider? clock = null) => new(_postgres.ConnectionString, services =>
@@ -577,7 +577,7 @@ public sealed class LinkNoteViewTests : IAsyncLifetime
         string receipt;
         if (enhanced)
         {
-            using var request = HomeClient.IntakeRequest(await ReadAsync(client, "/"), note, null, enhanced: true);
+            using var request = HomeClient.IntakeRequest(await ReadAsync(client, "/add"), note, null, enhanced: true);
             using var response = await client.SendAsync(request, Ct);
             response.EnsureSuccessStatusCode();
             receipt = await response.Content.ReadAsStringAsync(Ct);

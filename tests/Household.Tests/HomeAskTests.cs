@@ -16,7 +16,7 @@ namespace Household.Tests;
 [Trait("Category", "Integration")]
 public sealed class HomeAskTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
-    private const string Path = "/?handler=Ask";
+    private const string Path = "/ask?handler=Ask";
     private const string Question = "O której jest przegląd komina?";
     internal const string Fact = "Przegląd komina jest o 10:30.";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

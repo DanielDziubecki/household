@@ -121,8 +121,9 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         var home = await HomeClient.UploadAsync(client, bytes, FilenameMarker, ct);
         var id = HomeClient.ItemId(home);
         Assert.Contains("Zapisano: " + ResponseMarker, home, StringComparison.Ordinal);
-        Assert.Contains("<time datetime=\"2026-12-04\">", home, StringComparison.Ordinal);
-        Assert.Contains("bez podanej godziny", home, StringComparison.Ordinal);
+        var calendar = await client.GetStringAsync(new Uri(HomeClient.EventLink(WebUtility.HtmlDecode(home)), UriKind.Relative), ct);
+        Assert.Contains("<time datetime=\"2026-12-04\">", calendar, StringComparison.Ordinal);
+        Assert.Contains("bez podanej godziny", calendar, StringComparison.Ordinal);
         using var captured = JsonDocument.Parse(Assert.Single(transport.Requests).Body);
         var prompt = captured.RootElement.GetProperty("messages")[0].GetProperty("content").GetString() ?? "";
         string[] typeNames =
@@ -460,8 +461,8 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         Assert.DoesNotContain("Resolve relative dates using the Warsaw intake day", instructions, StringComparison.Ordinal);
         Assert.DoesNotContain("on or after the intake day", instructions, StringComparison.Ordinal);
         Assert.Contains("Zapisano: Dentysta Oli", home, StringComparison.Ordinal);
-        Assert.Contains($"<time datetime=\"{friday}T17:00\">", home, StringComparison.Ordinal);
-        await AssertLinkOpensOriginalAsync(client, home, "Pokaż źródło", fixture, ct);
+        Assert.Contains($"<time datetime=\"{friday}T17:00\">", await client.GetStringAsync(new Uri(HomeClient.EventLink(home), UriKind.Relative), ct), StringComparison.Ordinal);
+        await AssertLinkOpensOriginalAsync(client, await client.GetStringAsync(new Uri($"/items/{HomeClient.ItemId(home):D}", UriKind.Relative), ct), "Pokaż źródło", fixture, ct);
     }
 
     [Theory]
@@ -589,13 +590,17 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         Assert.DoesNotContain("Nie udało się odczytać danych", home, StringComparison.Ordinal);
         Assert.DoesNotContain("2026-02-31", home, StringComparison.Ordinal);
         Assert.DoesNotContain("24:00", home, StringComparison.Ordinal);
+        var calendar = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/", UriKind.Relative), ct));
+        Assert.DoesNotContain("2026-02-31", calendar, StringComparison.Ordinal);
+        Assert.DoesNotContain("24:00", calendar, StringComparison.Ordinal);
+        Assert.Equal(isInCalendar, home.Contains("Przejdź do wydarzenia", StringComparison.Ordinal));
         if (isInCalendar)
         {
-            Assert.Matches("<time datetime=\"2026-02-28\">[^/]*bez podanej godziny", home);
+            Assert.Matches("<time datetime=\"2026-02-28\">[^/]*bez podanej godziny", calendar);
         }
         else
         {
-            AssertContainsNoEvent(home);
+            AssertContainsNoEvent(calendar);
         }
         var link = Regex.Match(home, "href=\"(/items/[0-9a-f-]{36})\"", RegexOptions.None, TimeSpan.FromSeconds(1));
         Assert.True(link.Success);
@@ -684,8 +689,9 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         using (var host = RouterHost(transport, TimeProvider.System, logs))
         using (var client = host.CreateClient())
         {
-            var home = await HomeClient.UploadAsync(client, bytes, FilenameMarker, ct);
-            var confirmed = WebUtility.HtmlDecode(await HomeClient.PostTypeFormAsync(client, home, "Accept", HomeClient.SourceId(home), [], ct));
+            var id = HomeClient.ItemId(await HomeClient.UploadAsync(client, bytes, FilenameMarker, ct));
+            var home = await client.GetStringAsync(new Uri("/", UriKind.Relative), ct);
+            var confirmed = WebUtility.HtmlDecode(await HomeClient.PostTypeFormAsync(client, home, "Accept", id, [], ct));
             Assert.Contains($"Przypisano typ: {approved}", confirmed, StringComparison.Ordinal);
             Assert.Single(transport.Requests);
             await HomeClient.UploadAsync(client, bytes, FilenameMarker, ct);
@@ -707,8 +713,9 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         Assert.True(request.RootElement.GetProperty("provider").GetProperty("zdr").GetBoolean());
         Assert.False(request.RootElement.GetProperty("provider").GetProperty("allow_fallbacks").GetBoolean());
         Assert.Contains($"Typ: {approved}.", typed, StringComparison.Ordinal);
-        Assert.Contains($"<option value=\"{approved}\">{approved}</option>", typed, StringComparison.Ordinal);
-        Assert.Equal("Regulamin altany", Assert.Single(Regex.Matches(typed, "<h3 id=\"item-[^>]+>([^<]+)</h3>",
+        var decisions = WebUtility.HtmlDecode(await restartedClient.GetStringAsync(new Uri("/", UriKind.Relative), ct));
+        Assert.Contains($"<option value=\"{approved}\">{approved}</option>", decisions, StringComparison.Ordinal);
+        Assert.Equal("Regulamin altany", Assert.Single(Regex.Matches(decisions, "<h3 id=\"item-[^>]+>([^<]+)</h3>",
             RegexOptions.None, TimeSpan.FromSeconds(1))).Groups[1].Value);
         AssertPrivate(logs, bytes, transport);
         AssertPrivate(logs, bytes, next);
@@ -730,7 +737,8 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         using var host = RouterHost(transport, TimeProvider.System, new CaptureLogs());
         using var client = host.CreateClient();
 
-        var home = await HomeClient.UploadAsync(client, bytes, "chimney.png", ct);
+        var id = HomeClient.ItemId(await HomeClient.UploadAsync(client, bytes, "chimney.png", ct));
+        var home = await client.GetStringAsync(new Uri("/", UriKind.Relative), ct);
 
         var text = WebUtility.HtmlDecode(home);
         Assert.Contains("<span class=\"type-none\">Bez typu</span>", text, StringComparison.Ordinal);
@@ -739,7 +747,7 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         Assert.Matches("<option value=\"Dom i naprawy\" selected(=\"selected\")?>Dom i naprawy</option>", text);
         Assert.DoesNotContain("Zaakceptuj typ", text, StringComparison.Ordinal);
         Assert.Contains("<h3>Czyszczenie komina</h3>", text, StringComparison.Ordinal);
-        var resolved = await HomeClient.PostTypeFormAsync(client, home, "Approve", HomeClient.SourceId(home),
+        var resolved = await HomeClient.PostTypeFormAsync(client, home, "Approve", id,
             new() { ["name"] = "Kominy", ["description"] = "Przeglądy kominiarskie." }, ct);
         Assert.Contains("Przypisano typ: Kominy", WebUtility.HtmlDecode(resolved), StringComparison.Ordinal);
         Assert.Single(transport.Requests);
@@ -760,7 +768,8 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         using var host = RouterHost(transport, TimeProvider.System, new CaptureLogs());
         using var client = host.CreateClient();
 
-        var home = WebUtility.HtmlDecode(await HomeClient.UploadAsync(client, bytes, "chimney.png", ct));
+        await HomeClient.UploadAsync(client, bytes, "chimney.png", ct);
+        var home = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/", UriKind.Relative), ct));
 
         Assert.Contains("Brak propozycji", home, StringComparison.Ordinal);
         Assert.Contains("Nie udało się zaproponować nazwy i opisu, których można użyć. Wpisz własny typ albo wybierz istniejący.", home, StringComparison.Ordinal);
@@ -788,7 +797,8 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         var home = WebUtility.HtmlDecode(await HomeClient.UploadAsync(client, bytes, "photo.png", ct));
 
         Assert.Contains(isKeepsake ? "Typ: Zdjęcia i pamiątki." : "Typ: Bez typu.", home, StringComparison.Ordinal);
-        Assert.Equal(!isKeepsake, home.Contains("Zaakceptuj typ", StringComparison.Ordinal));
+        var decisions = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/", UriKind.Relative), ct));
+        Assert.Equal(!isKeepsake, decisions.Contains("Zaakceptuj typ", StringComparison.Ordinal));
     }
 
     private static string UntypedItem(string title, string typeName, string typeDescription) => WithSuggestion(

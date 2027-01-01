@@ -196,7 +196,7 @@ public sealed partial class LinkNoteWorker(LinkNoteJobs jobs, IServiceScopeFacto
         var result = pageText is null
             ? await extractor.ExtractAsync(bytes, "text/plain", intakeDay, catalog, cancellationToken)
             : await extractor.ExtractPageAsync(bytes, intakeDay, catalog, cancellationToken);
-        if (IndexModel.IsFailedReading(result.Status))
+        if (AddModel.IsFailedReading(result.Status))
         {
             LogReadingFailed(logger, result.Status);
         }

@@ -1,0 +1,28 @@
+@page "/ask"
+@model Household.Web.Pages.AskModel
+@using Household.Web.Pages
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zapytaj – Household</title>
+<link rel="stylesheet" href="~/tokens.css">
+<link rel="stylesheet" href="~/theme.css">
+<link rel="stylesheet" href="~/home.css">
+<link rel="stylesheet" href="~/ask.css">
+<link rel="stylesheet" href="~/feedback.css">
+<partial name="_PageScripts" />
+</head>
+<body data-household-page>
+<div class="page">
+  <partial name="_AppNavigation" model='new AppHeading("Zapytaj")' />
+  <main>
+    <p class="vh" role="status" id="action-status"></p>
+    @{ ViewData["Kept"] = Model.Kept; }
+    <partial name="_Ask" model="Model.Card" />
+  </main>
+</div>
+</body>
+</html>

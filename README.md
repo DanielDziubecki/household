@@ -62,11 +62,11 @@ Run the start command again after changing settings so Compose recreates the app
 
 1. First open Home with no key.
    Use `docker compose ps` to check that the web port is bound to `127.0.0.1` and that the database has no host binding.
-   Submit an invented readable file: Home should say **Nie udało się odczytać danych**, offer links to the original file and the saved item, and not add an event.
+   Submit an invented readable file on **Dodaj** (`/add`): the page should say **Nie udało się odczytać danych**, offer links to the original file and the saved item, and not add an event.
    `docker compose logs app` should show one warning with `MissingKey`.
 2. Configure your app key locally.
    Make an invented PDF with two distinct events and two payments (for example a fictional insurance policy with an inspection, a coverage start date and two instalments).
-   Submit it with **Dodaj do kalendarza**.
+   Submit it on **Dodaj** with **Dodaj do kalendarza**.
    Open **Zobacz odczytane dane** and check the type, facts and both payments.
    Both confirmed events should appear on **Kalendarz**; open either event and use **Pokaż źródło** on its details page to see the same original PDF.
    Try an invented photo, screenshot or note separately in the same box.
@@ -76,7 +76,7 @@ Run the start command again after changing settings so Compose recreates the app
    Check **Zdrowie** and Friday at **17:00** Warsaw time, then submit the same text as a note and check that it gives the same type, day and time.
    Also try a keepsake photo without a document or other subject matter, and a photo about a matter outside the catalog (for example a fictional dog training schedule).
    Check **Zdjęcia i pamiątki** and **Bez typu**, respectively.
-   For the second, Home should show **Wybierz typ** with a suggested type: accept it, submit a similar item, and check that it gets the approved type.
+   For the second, **Kalendarz** should show **Wybierz typ** with a suggested type: accept it, submit a similar item, and check that it gets the approved type.
    The automated test freezes the Warsaw date at 14 January 2026 and stubs the provider; this walk checks the configured provider's interpretation.
 4. Choose **Dokumenty** in the shared navigation to open the **Zapisane** list.
    Search for a word in a title or note, choose a stored type or **Bez typu**, and check that both filters apply.
@@ -118,9 +118,9 @@ The flags serve different purposes and both are required.
 For intake, PDFs are passed as files with the explicit `native` engine, without an OCR or text-extraction fallback.
 If no eligible route can handle a request, Household says the file or note was not read and logs `NoEligibleRoute` instead of trying a weaker route.
 
-Ask on Home first sends only the question and today's date, and the model says whether it asks for a count, dates, a total or what is due.
+**Zapytaj** (`/ask`) first sends only the question and today's date, and the model says whether it asks for a count, dates, a total or what is due.
 Household calculates those answers itself from the saved events and payments you can see; neither the rows nor the result go to the model.
-For any other question, and when no saved event or payment has the title you asked about, Ask on Home sends the question and a bounded set of excerpts from visible notes, saved pages, files and their current saved fields, using the same app key and only the configured zero-data-retention route, without fallbacks or tools.
+For any other question, and when no saved event or payment has the title you asked about, **Zapytaj** sends the question and a bounded set of excerpts from visible notes, saved pages, files and their current saved fields, using the same app key and only the configured zero-data-retention route, without fallbacks or tools.
 The model then writes the answer and quotes its sources; Household shows it only when every quote and number stands in a source you can still see, and the model does not calculate values.
 Embeddings are disabled and unpinned by default.
 When explicitly enabled, indexing sends excerpts from notes, saved snapshots and files (including PDF text read locally), as well as current saved fields, to the configured embedding route.
@@ -205,10 +205,10 @@ dotnet run --project tests/Household.Tests -- --browser-review
 ```
 
 Open the printed loopback URL and set the viewport to 375 px.
-In `tests/Household.Tests/Fixtures/`, submit `event-document.pdf`, `event-photo.jpg`, `event-screenshot.png` and `event-screenshot.jpg` separately with **Dodaj do kalendarza**.
+On **Dodaj**, from `tests/Household.Tests/Fixtures/`, submit `event-document.pdf`, `event-photo.jpg`, `event-screenshot.png` and `event-screenshot.jpg` separately with **Dodaj do kalendarza**.
 Each adds two invented events, the first dated tomorrow in Warsaw.
 Open **Zobacz odczytane dane** and check the type, two events and two payments.
-Return to **Kalendarz**, open an event, then choose **Pokaż źródło** on its details page to see the submitted file.
+Follow **Przejdź do wydarzenia** to **Kalendarz**, open the event, then choose **Pokaż źródło** on its details page to see the submitted file.
 Submit a multiline note containing `<b>skierowanie</b>` and check that its source displays those characters and preserves the line breaks.
 Use both month arrows and check that the month changes while the event list stays the same.
 Select a day with a dot and check that the list starts on that day, then use **Dziś** to start it from today again.

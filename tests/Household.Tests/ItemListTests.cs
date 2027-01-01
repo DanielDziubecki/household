@@ -159,7 +159,7 @@ public sealed class ItemListTests : IAsyncLifetime
         using var client = app.CreateClient();
         var empty = WebUtility.HtmlDecode(await ReadAsync(client, "/items"));
         Assert.Contains("Nic jeszcze nie zapisano", empty, StringComparison.Ordinal);
-        Assert.Contains("href=\"/#intake\"", empty, StringComparison.Ordinal);
+        Assert.Contains("href=\"/add\"", empty, StringComparison.Ordinal);
         Assert.DoesNotContain("name=\"q\"", empty, StringComparison.Ordinal);
 
         await SaveAsync(app, Intake, title: "Polisa auta", type: "Ubezpieczenia");

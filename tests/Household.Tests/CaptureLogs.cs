@@ -22,7 +22,7 @@ internal sealed class CaptureLogs : ILoggerProvider
     public void AssertNoFailedReading() => Assert.Empty(ReadingWarnings());
 
     private IEnumerable<string> ReadingWarnings() => _entries
-        .Where(entry => entry.Level >= LogLevel.Warning && entry.Category == typeof(IndexModel).FullName).Select(entry => entry.Message);
+        .Where(entry => entry.Level >= LogLevel.Warning && entry.Category == typeof(AddModel).FullName).Select(entry => entry.Message);
 
     private sealed record Entry(LogLevel Level, string Category, string Message);
 

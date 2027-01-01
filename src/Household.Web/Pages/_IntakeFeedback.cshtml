@@ -1,4 +1,4 @@
-@model Household.Web.Pages.IndexModel
+@model Household.Web.Pages.AddModel
 @using Household.Web.Calendar
 @using Household.Web.Pages
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
@@ -15,14 +15,14 @@
         <div>
           <h2>Notatka zapisana</h2>
           <p>Strona z linku jest jeszcze odczytywana. Wynik pojawi się w zapisanej pozycji.</p>
-          <a href="/items/@Model.SubmittedSource">Otwórz zapisaną pozycję</a>
+          <div class="notice-links"><a href="/items/@Model.SubmittedSource">Otwórz zapisaną pozycję</a></div>
         </div>
       </div>
   }
   else if (Model.IsPageUnread && Model.SavedItem is { } fromNote)
   {
       <div class="notice problem" role="alert">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@IndexModel.UnreadIcon"/></svg>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="@AddModel.UnreadIcon"/></svg>
         <div>
           <h2>@ReadingStatus.PageFailureMessage</h2>
           @if (fromNote.IsUncertain && fromNote.EventCount == 0)
@@ -42,7 +42,7 @@
             <a href="/items/@fromNote.Item.SourceId">Zobacz odczytane dane</a>
             @if (jump is not null)
             {
-                <a href="@jump.Href" data-region="month" data-intake-event="@jump.Event.SourceId">Przejdź do wydarzenia</a>
+                <a href="@jump.Href">Przejdź do wydarzenia</a>
             }
           </div>
         </div>
@@ -71,11 +71,13 @@
               <h2>Zapisano: @(saved.Item.Title ?? "Bez tytułu")</h2>
           }
           <p>Typ: @saved.TypeLabel. Wydarzenia: @saved.EventCount. Płatności: @saved.PaymentCount.</p>
-          <a href="/items/@saved.Item.SourceId">Zobacz odczytane dane</a>
-          @if (jump is not null)
-          {
-              <a href="@jump.Href" data-region="month" data-intake-event="@jump.Event.SourceId">Przejdź do wydarzenia</a>
-          }
+          <div class="notice-links">
+            <a href="/items/@saved.Item.SourceId">Zobacz odczytane dane</a>
+            @if (jump is not null)
+            {
+                <a href="@jump.Href">Przejdź do wydarzenia</a>
+            }
+          </div>
         </div>
       </div>
   }
@@ -85,8 +87,8 @@
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
         <div>
           <h2>Dodano do kalendarza</h2>
-          <p>@jump.Event.Title, @Model.Calendar.DateLabel(jump.Event), @HomeCalendar.TimeLabel(jump.Event)</p>
-          <a href="@jump.Href" data-region="month" data-intake-event="@jump.Event.SourceId">Przejdź do wydarzenia</a>
+          <p>@jump.Event.Title, @HomeCalendar.DateLabel(jump.Event, Model.Today), @HomeCalendar.TimeLabel(jump.Event)</p>
+          <div class="notice-links"><a href="@jump.Href">Przejdź do wydarzenia</a></div>
         </div>
       </div>
   }

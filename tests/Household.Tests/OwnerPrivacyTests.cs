@@ -219,7 +219,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         Assert.DoesNotContain("has-events", emptyDay, StringComparison.Ordinal);
         Assert.Contains("Nic jeszcze nie zapisano", await second.ReadAsync("/items"), StringComparison.Ordinal);
         var birch = await SaveEntriesAsync(second, "Birch", "Podróże", bytes);
-        covered.Add("POST /Index");
+        covered.Add("POST /Add");
 
         foreach (var (reader, owned, other) in new[] { (owner, aster, birch), (second, birch, aster) })
         {
@@ -228,6 +228,12 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
             covered.Add("GET /Payments");
             covered.Add("GET /Items");
             var missing = Guid.NewGuid();
+            await AssertMissingEquivalentAsync(target => GetAsync(reader, WithId("/add?submitted={0}", target)), other.Untyped, missing, normalizeId: false);
+            covered.Add("GET /Add");
+            var ask = await reader.ReadAsync("/ask");
+            Assert.Contains("id=\"ask\"", ask, StringComparison.Ordinal);
+            Assert.DoesNotContain(other.Marker, ask, StringComparison.Ordinal);
+            covered.Add("GET /Ask");
             foreach (var (entry, path, id, range) in new (string, string, Guid, bool)[]
             {
                 ("GET /Item", "/items/{0}", other.Untyped, false),
@@ -343,8 +349,8 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         {
             var privateNote = await SaveAsync(reader, $"Przegląd {marker} jest o 10:37.");
             var question = $"O której jest {marker}?";
-            using var ownAsk = await PostAsync(reader, "/?handler=Ask", "ask", new() { ["question"] = question });
-            using var outsiderAsk = await PostAsync(outsider, "/?handler=Ask", "ask", new() { ["question"] = question });
+            using var ownAsk = await PostAsync(reader, "/ask?handler=Ask", "ask", new() { ["question"] = question });
+            using var outsiderAsk = await PostAsync(outsider, "/ask?handler=Ask", "ask", new() { ["question"] = question });
             Assert.Equal(HttpStatusCode.OK, ownAsk.StatusCode);
             Assert.Equal(HttpStatusCode.OK, outsiderAsk.StatusCode);
             var visible = WebUtility.HtmlDecode(await ownAsk.Content.ReadAsStringAsync(Ct));
@@ -356,10 +362,10 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
             Assert.DoesNotContain(privateNote.ToString(), hidden, StringComparison.Ordinal);
         }
         Assert.Equal(2, router.ContentRequests.Count());
-        covered.Add("POST /Index Ask");
+        covered.Add("POST /Ask Ask");
         var invalidSave = await AskSavedAnswerTests.SaveAsync(second, null);
         Assert.Contains("Nie zapisano notatki", WebUtility.HtmlDecode(invalidSave), StringComparison.Ordinal);
-        covered.Add("POST /Index SaveAnswer");
+        covered.Add("POST /Ask SaveAnswer");
         await AssertInventoryAsync(app, covered);
     }
 
@@ -491,21 +497,31 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         var missing = Guid.NewGuid();
         var receipts = new[]
         {
-            (Query: "/?submitted={0}&month=2026-12&day=2026-12-28&shown=200", Id: successful, Text: "Zapisano: Aster untyped"),
-            (Query: "/?submitted={0}&month=2026-12&day=2026-12-28&shown=200", Id: failed, Text: retry),
+            (Query: "/add?submitted={0}", Id: successful, Text: "Zapisano: Aster untyped"),
+            (Query: "/add?submitted={0}", Id: failed, Text: retry),
         };
         foreach (var (query, id, text) in receipts)
         {
-            foreach (var region in new[] { null, "intake-feedback", "month", "types" })
+            foreach (var region in new[] { null, "page", "intake-feedback" })
             {
                 using var visible = await GetAsync(owner, WithId(query, id), region);
                 Assert.Contains(text, WebUtility.HtmlDecode(await visible.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
                 await AssertMissingEquivalentAsync(target => GetAsync(second, WithId(query, target), region), id, missing, normalizeId: false);
             }
+            foreach (var region in new[] { null, "page", "month", "types" })
+            {
+                await AssertMissingEquivalentAsync(target => GetAsync(second, WithId("/?submitted={0}&month=2026-12&day=2026-12-28&shown=200", target), region),
+                    id, missing, normalizeId: false);
+            }
         }
+        var receipt = WebUtility.HtmlDecode(await owner.ReadAsync($"/add?submitted={successful}"));
+        Assert.Contains("id=\"event-new\"", await owner.ReadAsync(HomeClient.EventLink(receipt)), StringComparison.Ordinal);
 
         using var picked = await PostAsync(owner, $"/?handler=Pick&id={successful}", fields: new() { ["type"] = "Zdrowie" });
         var assigned = Assert.IsType<Uri>(picked.Headers.Location).OriginalString;
+        // Without scripts the browser lands on the confirmation, which is below the calendar.
+        Assert.EndsWith("#assigned", assigned, StringComparison.Ordinal);
+        Assert.Contains("id=\"assigned\"", await owner.ReadAsync(assigned), StringComparison.Ordinal);
         foreach (var region in new[] { null, "types", "month" })
         {
             using var visible = await GetAsync(owner, assigned, region);
@@ -722,7 +738,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
 
     internal static async Task<Guid> SaveAsync(AuthTests.Browser browser, string? note = null, (byte[], string)? upload = null)
     {
-        using var response = await browser.SendAsync(HomeClient.IntakeRequest(await browser.ReadAsync("/"), note, upload, enhanced: false));
+        using var response = await browser.SendAsync(HomeClient.IntakeRequest(await browser.ReadAsync("/add"), note, upload, enhanced: false));
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         var location = Assert.IsType<Uri>(response.Headers.Location).OriginalString;
         return Guid.Parse(QueryHelpers.ParseQuery(new Uri(new Uri("http://localhost"), location).Query)["submitted"].ToString());

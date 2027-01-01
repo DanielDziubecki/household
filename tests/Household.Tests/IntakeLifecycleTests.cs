@@ -39,7 +39,7 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
         using var reader = host.CreateClient();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), Ct);
-        using var post = HomeClient.IntakeRequest(await ReadAsync(owner, "/"), null, (bytes, "festyn.png"), enhanced: true);
+        using var post = HomeClient.IntakeRequest(await ReadAsync(owner, "/add"), null, (bytes, "festyn.png"), enhanced: true);
         var reading = owner.SendAsync(post, stop.Token);
         string detail;
         string original;
@@ -83,7 +83,7 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
         });
         using var owner = host.CreateClient();
         using var otherTab = host.CreateClient();
-        using var post = HomeClient.IntakeRequest(await ReadAsync(owner, "/"), "Festyn sąsiedzki", null, enhanced: true);
+        using var post = HomeClient.IntakeRequest(await ReadAsync(owner, "/add"), "Festyn sąsiedzki", null, enhanced: true);
         var reading = owner.SendAsync(post, Ct);
         string detail;
         try
@@ -138,9 +138,9 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
         });
         await using var host = LinkHost(page, new NoteReading());
         using var client = host.CreateClient();
-        var home = await ReadAsync(client, "/");
+        var add = await ReadAsync(client, "/add");
 
-        using var enhancedPost = HomeClient.IntakeRequest(home, enhancedNote, null, enhanced: true);
+        using var enhancedPost = HomeClient.IntakeRequest(add, enhancedNote, null, enhanced: true);
         using var enhancedAnswer = await client.SendAsync(enhancedPost, Ct);
         var enhanced = WebUtility.HtmlDecode(await enhancedAnswer.Content.ReadAsStringAsync(Ct));
         var native = WebUtility.HtmlDecode(await HomeClient.SubmitAsync(client, nativeNote, null, Ct));
@@ -183,7 +183,7 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
             Assert.Contains($"href=\"{item}\"", calendar, StringComparison.Ordinal);
             Assert.Contains($"href=\"{item.Replace("/items/", "/notes/", StringComparison.Ordinal)}\"", payments, StringComparison.Ordinal);
         }
-        Assert.Contains("Zapisano: Próbny festyn", Feedback(await ReadAsync(client, $"/?submitted={items[0].Split('/')[^1]}")), StringComparison.Ordinal);
+        Assert.Contains("Zapisano: Próbny festyn", Feedback(await ReadAsync(client, $"/add?submitted={items[0].Split('/')[^1]}")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -252,7 +252,7 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
         Assert.Equal(2, Regex.Count(list, "Nie udało się odczytać strony", RegexOptions.None, TimeSpan.FromSeconds(1)));
         Assert.DoesNotContain("Odczyt jeszcze trwa", list, StringComparison.Ordinal);
 
-        var home = await ReadAsync(client, $"/?submitted={described.Split('/')[^1]}");
+        var home = await ReadAsync(client, $"/add?submitted={described.Split('/')[^1]}");
         var feedback = Feedback(home);
         foreach (var text in new[] { pageFailure, "Notatka jest zapisana. Dodano tylko to, co jest w jej treści.", "Typ: Szkoła i przedszkole. Wydarzenia: 1. Płatności: 1.",
             "Zobacz odczytane dane", "Przejdź do wydarzenia" })
@@ -260,8 +260,8 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
             Assert.Contains(text, feedback, StringComparison.Ordinal);
         }
         Assert.DoesNotContain("Nie dodano wydarzenia.", feedback, StringComparison.Ordinal);
-        Assert.Contains("<h3>Próbny festyn</h3>", home, StringComparison.Ordinal);
-        var emptyHome = await ReadAsync(client, $"/?submitted={bare.Split('/')[^1]}");
+        Assert.Contains("<h3>Próbny festyn</h3>", await ReadAsync(client, "/"), StringComparison.Ordinal);
+        var emptyHome = await ReadAsync(client, $"/add?submitted={bare.Split('/')[^1]}");
         var emptyFeedback = Feedback(emptyHome);
         foreach (var text in new[] { pageFailure, "Notatka jest zapisana. Nie dodano wydarzenia.", "Pokaż zapisaną notatkę", "Otwórz zapisaną pozycję" })
         {
@@ -849,7 +849,7 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
         {
             app.Use(async (context, following) =>
             {
-                if (context.Request.Method != "POST" || context.Request.Path != "/" || context.Request.QueryString.HasValue)
+                if (context.Request.Method != "POST" || context.Request.Path != HomeClient.AddPath || context.Request.QueryString.HasValue)
                 {
                     await following(context);
                     return;

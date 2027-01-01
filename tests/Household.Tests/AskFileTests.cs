@@ -226,9 +226,9 @@ public sealed class AskFileTests(PostgresFixture postgres) : IClassFixture<Postg
             var local = await UploadAsync(owner, "event-document.pdf");
             await OwnerPrivacyTests.SaveAsync(owner, note);
 
-            var home = await EventuallyAsync(() => owner.ReadAsync("/"), html => html.Contains(pause, StringComparison.Ordinal));
-            Assert.Contains("Pytać możesz dalej.", home, StringComparison.Ordinal);
-            Assert.DoesNotContain(pause, await other.ReadAsync("/"), StringComparison.Ordinal);
+            var page = await EventuallyAsync(() => owner.ReadAsync("/ask"), html => html.Contains(pause, StringComparison.Ordinal));
+            Assert.Contains("Pytać możesz dalej.", page, StringComparison.Ordinal);
+            Assert.DoesNotContain(pause, await other.ReadAsync("/ask"), StringComparison.Ordinal);
             var noteAnswer = await HomeAskTests.AskAsync(owner, "Fikus?");
             Assert.Contains(note, noteAnswer, StringComparison.Ordinal);
             Assert.Contains(pause, noteAnswer, StringComparison.Ordinal);
@@ -243,7 +243,7 @@ public sealed class AskFileTests(PostgresFixture postgres) : IClassFixture<Postg
         await using var restarted = Host(database, google, router, clock);
         using var member = new AuthTests.Browser(restarted);
         await SignInAsync(google, member);
-        Assert.Contains(pause, await member.ReadAsync("/"), StringComparison.Ordinal);
+        Assert.Contains(pause, await member.ReadAsync("/ask"), StringComparison.Ordinal);
         Assert.Empty(router.Transcriptions);
         clock.CrossMidnight();
 
