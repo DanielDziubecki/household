@@ -35,6 +35,7 @@ internal static class HomeBrowserCheck
         await CheckPastedImageSubmitAsync(browser, clock);
         await CheckClipboardButtonAndKeyboardAsync(browser, database.ConnectionString, clock);
         await CheckPastedImageRecoveryAsync(browser, clock);
+        await CheckPhoneIntakeAsync(browser, database.NewDatabase(), clock, playwright.Devices["iPhone 13"]);
         await CheckDelayedIntakeAndNoticeAsync(browser, page, clock);
         await using (var host = BrowserReviewHost.Create(database.ConnectionString, SourceStatus.Succeeded, clock))
         {
@@ -895,14 +896,379 @@ internal static class HomeBrowserCheck
         }
     }
 
-    private static Task<bool> PasteAsync(ILocator target, byte[]? bytes = null, string? text = null, int size = 0, byte[]? another = null) =>
+    private static async Task CheckPhoneIntakeAsync(IBrowser browser, string connectionString, TimeProvider clock, BrowserNewContextOptions iphone)
+    {
+        var posts = new IntakePosts();
+        await using var host = BrowserReviewHost.Create(connectionString, SourceStatus.Succeeded, clock, observer: posts);
+        using var client = host.CreateClient();
+        var home = Assert.IsType<Uri>(client.BaseAddress);
+        await using var context = await browser.NewContextAsync(iphone);
+        var page = await context.NewPageAsync();
+        await page.GotoAsync(new Uri(home, HomeClient.AddPath).AbsoluteUri);
+        Assert.True(await page.EvaluateAsync<bool>("matchMedia('(pointer: coarse)').matches"));
+        var label = page.GetByText("Wpisz notatkę", new() { Exact = true });
+        var editor = page.GetByRole(AriaRole.Textbox, new() { Name = "Wpisz notatkę", Exact = true });
+        var textarea = page.Locator("textarea[name=note]");
+        await Assertions.Expect(editor).ToHaveCountAsync(1);
+        await Assertions.Expect(page.GetByLabel("Wpisz notatkę", new() { Exact = true })).ToHaveCountAsync(1);
+        await Assertions.Expect(editor).ToHaveAttributeAsync("contenteditable", "true");
+        await Assertions.Expect(editor).ToHaveAttributeAsync("aria-multiline", "true");
+        await Assertions.Expect(textarea).ToBeHiddenAsync();
+        await label.TapAsync();
+        await Assertions.Expect(editor).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Tab");
+        await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Wybierz plik" })).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Shift+Tab");
+        await Assertions.Expect(editor).ToBeFocusedAsync();
+        await Assertions.Expect(editor).ToHaveCSSAsync("outline-style", "solid");
+        const string example = "Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie";
+        await Assertions.Expect(editor).ToHaveAttributeAsync("aria-placeholder", example);
+        Assert.NotEqual("none", await editor.EvaluateAsync<string>("node => getComputedStyle(node, '::before').content"));
+        await page.Keyboard.InsertTextAsync("Rower");
+        Assert.Equal("none", await editor.EvaluateAsync<string>("node => getComputedStyle(node, '::before').content"));
+        Assert.Equal(["Rower"], await textarea.EvaluateAsync<string[]>("node => new FormData(node.form).getAll('note')"));
+
+        await editor.FillAsync("");
+        var jpeg = await File.ReadAllBytesAsync(HomeClient.FixturePath("event-screenshot.jpg"));
+        var preview = page.GetByRole(AriaRole.Img, new() { Name = "Podgląd wklejonego obrazu" });
+        var remove = page.GetByRole(AriaRole.Button, new() { Name = "Usuń wklejony obraz" });
+        var submit = page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" });
+        var feedback = page.Locator("#intake-feedback");
+        var requests = 0;
+        page.Request += (_, request) =>
+        {
+            if (request.Method == "POST")
+            {
+                Interlocked.Increment(ref requests);
+            }
+        };
+        Assert.False(await PasteAsync(editor, jpeg, mime: "image/jpeg"));
+        await Assertions.Expect(preview).ToBeVisibleAsync();
+        await Assertions.Expect(editor).ToBeFocusedAsync();
+        await Assertions.Expect(editor.Locator("img")).ToHaveCountAsync(0);
+        await Assertions.Expect(textarea).ToHaveValueAsync("");
+        await Assertions.Expect(remove).ToBeVisibleAsync();
+        Assert.Equal(0, Volatile.Read(ref requests));
+        await remove.TapAsync();
+        await Assertions.Expect(preview).ToBeHiddenAsync();
+        Assert.Empty(posts.Files);
+        Assert.Equal(0, Volatile.Read(ref requests));
+        await editor.TapAsync();
+        Assert.False(await PasteAsync(editor, jpeg, mime: "image/jpeg"));
+        await Assertions.Expect(preview).ToBeVisibleAsync();
+        await submit.TapAsync();
+        await Assertions.Expect(feedback).ToContainTextAsync("Zapisano: Wymyślone zebranie w szkole");
+        await Assertions.Expect(preview).ToBeHiddenAsync();
+        Assert.Equal(jpeg, Assert.Single(Assert.Single(posts.Files)));
+        Assert.Equal(1, Volatile.Read(ref requests));
+
+        var savedPage = await context.NewPageAsync();
+        await savedPage.GotoAsync(new Uri(home, "/items").AbsoluteUri);
+        var entries = savedPage.Locator(".saved .entry");
+        await Assertions.Expect(entries).ToHaveCountAsync(1);
+        const string draft = "Odebrać rower";
+        await editor.FillAsync(draft);
+        Assert.False(await PasteAsync(editor, jpeg, mime: "image/jpeg"));
+        Assert.False(await PasteAsync(editor, jpeg, text: "Tekst i obraz", html: "<b>Tekst i obraz</b>", mime: "image/jpeg"));
+        await Assertions.Expect(preview).ToBeVisibleAsync();
+        await Assertions.Expect(editor).ToBeFocusedAsync();
+        Assert.Equal(draft, await editor.TextContentAsync());
+        await Assertions.Expect(editor.Locator("*")).ToHaveCountAsync(0);
+        await submit.TapAsync();
+        await Assertions.Expect(feedback.GetByRole(AriaRole.Alert)).ToContainTextAsync("Wybierz plik albo notatkę");
+        await Assertions.Expect(preview).ToBeHiddenAsync();
+        Assert.Equal(draft, await editor.TextContentAsync());
+        await Assertions.Expect(textarea).ToHaveValueAsync(draft);
+        await savedPage.ReloadAsync();
+        await Assertions.Expect(entries).ToHaveCountAsync(1);
+        await submit.TapAsync();
+        await Assertions.Expect(feedback).ToContainTextAsync("Zapisano: Wymyślone zebranie w szkole");
+        Assert.Empty(posts.Files.Last());
+        await savedPage.ReloadAsync();
+        await Assertions.Expect(entries).ToHaveCountAsync(2);
+
+        var alert = feedback.GetByRole(AriaRole.Alert);
+        var beforeLimits = Volatile.Read(ref requests);
+        await editor.TapAsync();
+        Assert.False(await PasteAsync(editor, size: 10 * 1024 * 1024 + 1));
+        await submit.TapAsync();
+        await Assertions.Expect(alert.GetByText("Plik przekracza 10 MiB.", new() { Exact = true })).ToBeVisibleAsync();
+        Assert.Equal(beforeLimits, Volatile.Read(ref requests));
+        await savedPage.ReloadAsync();
+        await Assertions.Expect(entries).ToHaveCountAsync(2);
+
+        await editor.TapAsync();
+        Assert.False(await PasteAsync(editor, IntakeFormatsTests.OverPixelLimitPng()));
+        await submit.TapAsync();
+        await Assertions.Expect(alert.GetByText("Zdjęcie przekracza 20 megapikseli.", new() { Exact = true })).ToBeVisibleAsync();
+        Assert.Equal(beforeLimits + 1, Volatile.Read(ref requests));
+        await savedPage.ReloadAsync();
+        await Assertions.Expect(entries).ToHaveCountAsync(2);
+
+        await CheckPlainPhoneEditingAsync(page, editor, textarea);
+        await CheckPhoneNoteOriginalAsync(page, editor, textarea, submit, feedback);
+        await CheckPhoneDraftsAsync(page, home, editor, textarea, submit, feedback);
+        await CheckNativeIntakeFallbacksAsync(browser, home, iphone);
+
+        await using var uncertain = BrowserReviewHost.Create(connectionString, SourceStatus.Uncertain, clock);
+        using var uncertainClient = uncertain.CreateClient();
+        var uncertainHome = Assert.IsType<Uri>(uncertainClient.BaseAddress);
+        await page.GotoAsync(new Uri(uncertainHome, HomeClient.AddPath).AbsoluteUri);
+        await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
+        const string keep = "Może w sobotę spotkanie";
+        await editor.FillAsync(keep);
+        await submit.TapAsync();
+        await Assertions.Expect(feedback.GetByRole(AriaRole.Alert)).ToContainTextAsync("Część danych jest niepewna");
+        await PageNavigationCheck.SharedLink(page, "Kalendarz").TapAsync();
+        await Assertions.Expect(page).ToHaveURLAsync(uncertainHome.AbsoluteUri);
+        await PageNavigationCheck.SharedLink(page, "Dodaj").TapAsync();
+        await Assertions.Expect(textarea).ToHaveValueAsync(keep);
+        Assert.Equal(keep, await editor.TextContentAsync());
+        Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
+    }
+
+    private static async Task CheckPlainPhoneEditingAsync(IPage page, ILocator editor, ILocator textarea)
+    {
+        await editor.FillAsync("Ala ma rower.");
+        await editor.EvaluateAsync("node => getSelection().setBaseAndExtent(node.firstChild, 7, node.firstChild, 12)");
+        Assert.False(await PasteAsync(editor, text: "<tramwaj>", html: "<b>Nie ten tekst</b>"));
+        const string pasted = "Ala ma <tramwaj>.";
+        await Assertions.Expect(textarea).ToHaveValueAsync(pasted);
+        Assert.Equal(pasted, await editor.TextContentAsync());
+        Assert.False(await PasteAsync(editor, html: "<a href='/items'>Odnośnik</a>"));
+        Assert.False(await editor.EvaluateAsync<bool>("""
+            node => {
+                const dataTransfer = new DataTransfer();
+                dataTransfer.setData('text/html', '<a href="/items">Odnośnik</a>');
+                dataTransfer.setData('text/plain', 'Upuszczony tekst');
+                return node.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }));
+            }
+            """));
+        Assert.Equal(pasted, await editor.TextContentAsync());
+        await page.Keyboard.PressAsync("Control+b");
+        await page.Keyboard.InsertTextAsync(" z balkonu");
+        await page.Keyboard.PressAsync("Backspace");
+        await Assertions.Expect(textarea).ToHaveValueAsync("Ala ma <tramwaj> z balkon.");
+        await Assertions.Expect(editor.Locator("*")).ToHaveCountAsync(0);
+        await editor.FillAsync("Rower.");
+        await page.Keyboard.PressAsync("Home");
+        Assert.False(await PasteAsync(editor, text: "Plan:\r\n\r\n", html: "<p>Plan:</p><p><br></p>"));
+        Assert.Equal("Plan:\n\nRower.", await textarea.InputValueAsync());
+        await Assertions.Expect(editor.Locator(":not(div, br)")).ToHaveCountAsync(0);
+    }
+
+    private static async Task CheckPhoneNoteOriginalAsync(IPage page, ILocator editor, ILocator textarea, ILocator submit, ILocator feedback)
+    {
+        await editor.FillAsync("");
+        await page.Keyboard.PressAsync("Enter");
+        Assert.Equal("none", await editor.EvaluateAsync<string>("node => getComputedStyle(node, '::before').content"));
+        await page.Keyboard.InsertTextAsync("Przegląd roweru");
+        await page.Keyboard.PressAsync("Enter");
+        await page.Keyboard.PressAsync("Enter");
+        await page.Keyboard.InsertTextAsync("Zabrać <b>kartę</b>.");
+        await page.Keyboard.PressAsync("Enter");
+        const string text = "\nPrzegląd roweru\n\nZabrać <b>kartę</b>.\n";
+        Assert.Equal(text, await textarea.InputValueAsync());
+        await submit.TapAsync();
+        await Assertions.Expect(feedback).ToContainTextAsync("Zapisano: Wymyślone zebranie w szkole");
+        await Assertions.Expect(textarea).ToHaveValueAsync("");
+        Assert.Equal("", await editor.TextContentAsync());
+        Assert.NotEqual("none", await editor.EvaluateAsync<string>("node => getComputedStyle(node, '::before').content"));
+        await feedback.GetByRole(AriaRole.Link, new() { Name = "Zobacz odczytane dane" }).TapAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Pokaż źródło" }).TapAsync();
+        var original = Assert.IsType<string>(await page.Locator(".note-text").TextContentAsync());
+        Assert.Equal(text, original.Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
+    private static async Task CheckPhoneDraftsAsync(IPage page, Uri home, ILocator editor, ILocator textarea, ILocator submit, ILocator feedback)
+    {
+        var add = new Uri(home, HomeClient.AddPath).AbsoluteUri;
+        var calendarLink = PageNavigationCheck.SharedLink(page, "Kalendarz");
+        var addLink = PageNavigationCheck.SharedLink(page, "Dodaj");
+        await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
+        await addLink.TapAsync();
+        await Assertions.Expect(page).ToHaveURLAsync(add);
+        Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
+        const string unsent = "Serwis roweru";
+        await editor.FillAsync(unsent);
+        await RoundTripAsync();
+        await ExpectDraftAsync(unsent);
+        await editor.FillAsync("");
+        await RoundTripAsync();
+        await ExpectDraftAsync("");
+
+        await HoldConfirmationAsync("Przegląd lampy", async (release, _) =>
+        {
+            await OpenCalendarAsync();
+            var newEvent = page.Locator("#event-new");
+            await Assertions.Expect(newEvent).ToHaveCountAsync(0);
+            release.TrySetResult();
+            await Assertions.Expect(newEvent).ToBeVisibleAsync();
+            await addLink.TapAsync();
+            await Assertions.Expect(page).ToHaveURLAsync(add);
+            await ExpectDraftAsync("");
+        });
+        const string returned = "Odebrać nowe klucze";
+        await HoldConfirmationAsync(returned, async (release, _) =>
+        {
+            await RoundTripAsync();
+            await ExpectDraftAsync(returned);
+            release.TrySetResult();
+            await ExpectDraftAsync("");
+        });
+        const string edited = "Kupić farbę";
+        await HoldConfirmationAsync(edited, async (release, originalButton) =>
+        {
+            await RoundTripAsync();
+            await ExpectDraftAsync(edited);
+            await editor.FillAsync("Kupić dwie farby");
+            await editor.FillAsync(edited);
+            release.TrySetResult();
+            // The replacement form shows no receipt for the old form; wait for its submit to finish.
+            await page.WaitForFunctionAsync("button => !button.hasAttribute('aria-busy')", originalButton);
+            await ExpectDraftAsync(edited);
+        });
+
+        Func<IRoute, Task> abort = route => route.Request.Method == "POST" ? route.AbortAsync() : route.ContinueAsync();
+        await page.RouteAsync(add, abort);
+        try
+        {
+            const string interrupted = "Podlać zioła na balkonie";
+            await editor.FillAsync(interrupted);
+            await submit.TapAsync();
+            await Assertions.Expect(feedback.GetByRole(AriaRole.Alert)).ToContainTextAsync("Nie udało się potwierdzić wyniku");
+            await RoundTripAsync();
+            await ExpectDraftAsync(interrupted);
+        }
+        finally
+        {
+            await page.UnrouteAsync(add, abort);
+        }
+
+        async Task OpenCalendarAsync()
+        {
+            await calendarLink.TapAsync();
+            await Assertions.Expect(page).ToHaveURLAsync(home.AbsoluteUri);
+            Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
+        }
+
+        async Task RoundTripAsync()
+        {
+            await OpenCalendarAsync();
+            await addLink.TapAsync();
+            await Assertions.Expect(page).ToHaveURLAsync(add);
+            Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
+        }
+
+        async Task ExpectDraftAsync(string text)
+        {
+            await Assertions.Expect(textarea).ToHaveValueAsync(text);
+            Assert.Equal(text, await editor.TextContentAsync());
+        }
+
+        async Task HoldConfirmationAsync(string text, Func<TaskCompletionSource, IElementHandle, Task> whileHeld)
+        {
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Func<IRoute, Task> hold = async route =>
+            {
+                if (route.Request.Method != "POST")
+                {
+                    await route.ContinueAsync();
+                    return;
+                }
+                var response = await route.FetchAsync();
+                ready.TrySetResult();
+                await release.Task;
+                await route.FulfillAsync(new() { Response = response });
+            };
+            await page.RouteAsync(add, hold);
+            try
+            {
+                await editor.FillAsync(text);
+                await using var originalButton = await submit.ElementHandleAsync();
+                await submit.TapAsync();
+                await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                await Assertions.Expect(submit).ToHaveAttributeAsync("aria-busy", "true");
+                await whileHeld(release, originalButton);
+            }
+            finally
+            {
+                release.TrySetResult();
+                await page.UnrouteAsync(add, hold);
+            }
+        }
+    }
+
+    private static async Task CheckNativeIntakeFallbacksAsync(IBrowser browser, Uri home, BrowserNewContextOptions iphone)
+    {
+        var add = new Uri(home, HomeClient.AddPath).AbsoluteUri;
+        await using var desktop = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 375, Height = 800 } });
+        await desktop.GrantPermissionsAsync(["clipboard-read", "clipboard-write"], new() { Origin = home.GetLeftPart(UriPartial.Authority) });
+        var page = await desktop.NewPageAsync();
+        var posts = 0;
+        page.Request += (_, request) =>
+        {
+            if (request.Method == "POST")
+            {
+                Interlocked.Increment(ref posts);
+            }
+        };
+        await page.GotoAsync(add);
+        Assert.True(await page.EvaluateAsync<bool>("matchMedia('(pointer: fine)').matches"));
+        var note = page.GetByLabel("Wpisz notatkę", new() { Exact = true });
+        Assert.Equal("TEXTAREA", await note.EvaluateAsync<string>("node => node.tagName"));
+        await Assertions.Expect(note).ToBeVisibleAsync();
+        var preview = page.GetByRole(AriaRole.Img, new() { Name = "Podgląd wklejonego obrazu" });
+        var png = await File.ReadAllBytesAsync(HomeClient.FixturePath("event-screenshot.png"));
+        var clipboardImage = "data:image/png;base64," + Convert.ToBase64String(png);
+        await WriteClipboardAsync();
+        await note.PressAsync("Control+V");
+        await Assertions.Expect(preview).ToBeVisibleAsync();
+        Assert.Equal(0, Volatile.Read(ref posts));
+
+        await page.GotoAsync(home.AbsoluteUri);
+        await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
+        await WriteClipboardAsync();
+        await PageNavigationCheck.SharedLink(page, "Kalendarz").PressAsync("Control+V");
+        await Assertions.Expect(page).ToHaveURLAsync(add);
+        await Assertions.Expect(preview).ToBeVisibleAsync();
+        Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
+        Assert.Equal(0, Volatile.Read(ref posts));
+
+        await using var native = await browser.NewContextAsync(new BrowserNewContextOptions(iphone) { JavaScriptEnabled = false });
+        var nativePage = await native.NewPageAsync();
+        await nativePage.GotoAsync(add);
+        var textarea = nativePage.GetByLabel("Wpisz notatkę", new() { Exact = true });
+        Assert.Equal("TEXTAREA", await textarea.EvaluateAsync<string>("node => node.tagName"));
+        const string text = "Odebrać książkę z biblioteki";
+        await textarea.FillAsync(text);
+        await nativePage.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" }).TapAsync();
+        var feedback = nativePage.Locator("#intake-feedback");
+        await Assertions.Expect(feedback).ToContainTextAsync("Zapisano: Wymyślone zebranie w szkole");
+        await feedback.GetByRole(AriaRole.Link, new() { Name = "Zobacz odczytane dane" }).TapAsync();
+        await nativePage.GetByRole(AriaRole.Link, new() { Name = "Pokaż źródło" }).TapAsync();
+        Assert.Equal(text, await nativePage.Locator(".note-text").TextContentAsync());
+
+        Task WriteClipboardAsync() => page.EvaluateAsync("""
+            async image => {
+                const png = await fetch(image).then(response => response.blob());
+                await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+            }
+            """, clipboardImage);
+    }
+
+    private static Task<bool> PasteAsync(ILocator target, byte[]? bytes = null, string? text = null, int size = 0, byte[]? another = null,
+        string? html = null, string mime = "image/png") =>
         target.EvaluateAsync<bool>("""
-            (target, { image, text, size, another }) => {
+            (target, { image, text, size, another, html, mime }) => {
                 const clipboardData = new DataTransfer();
                 if (text !== null) clipboardData.setData('text/plain', text);
+                if (html !== null) clipboardData.setData('text/html', html);
                 if (image !== null || size) {
                     const data = image === null ? new Uint8Array(size) : Uint8Array.from(atob(image), ch => ch.charCodeAt(0));
-                    clipboardData.items.add(new File([data], 'schowek.png', { type: 'image/png' }));
+                    const extension = mime === 'image/jpeg' ? 'jpg' : 'png';
+                    clipboardData.items.add(new File([data], `schowek.${extension}`, { type: mime }));
                 }
                 if (another !== null) {
                     const data = Uint8Array.from(atob(another), ch => ch.charCodeAt(0));
@@ -910,7 +1276,7 @@ internal static class HomeBrowserCheck
                 }
                 return target.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
             }
-            """, new { image = bytes is null ? null : Convert.ToBase64String(bytes), text, size, another = another is null ? null : Convert.ToBase64String(another) });
+            """, new { image = bytes is null ? null : Convert.ToBase64String(bytes), text, size, another = another is null ? null : Convert.ToBase64String(another), html, mime });
 
     // Chromium's request events omit multipart file bytes; capture the actual HTTP body before intake reads it.
     private sealed class IntakePosts : IStartupFilter

@@ -1,6 +1,9 @@
 let disposeIntake = () => {};
 // A screenshot pasted on Kalendarz, only until Dodaj opens with it.
 let handedImage;
+// Each phone edit gets a new identity, even when it restores older text.
+let phoneDraft;
+let writeCurrentPhoneNote;
 
 const pastedImageIn = clipboard => Array.from(clipboard?.files ?? []).find(file => file.type.startsWith('image/'));
 
@@ -17,6 +20,28 @@ async function handImageToIntake(event) {
   if (handedImage === image) handedImage = undefined;
 }
 
+// Enter creates browser line blocks; the last BR (or standalone LF) only holds the caret.
+// innerText counts those placeholders differently across browsers, and textContent misses block breaks.
+function readNoteText(element) {
+  const nodes = [...element.childNodes].filter(node => node.nodeType !== Node.TEXT_NODE || node.data);
+  let text = '';
+  let previousBlock = false;
+  for (const [index, node] of nodes.entries()) {
+    const block = node.nodeName === 'DIV' || node.nodeName === 'P';
+    const last = index === nodes.length - 1;
+    if (index && (previousBlock || (block && !text.endsWith('\n')))) text += '\n';
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (!last || node.data !== '\n') text += node.data;
+    } else if (node.nodeName === 'BR') {
+      if (!last) text += '\n';
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      text += readNoteText(node);
+    }
+    previousBlock = block;
+  }
+  return text;
+}
+
 function setUpIntake() {
   disposeIntake();
   disposeIntake = () => {};
@@ -24,6 +49,7 @@ function setUpIntake() {
   if (!input) return;
   const fileName = document.getElementById('file-name');
   const note = document.getElementById('note');
+  const editor = matchMedia('(pointer: coarse)').matches ? document.getElementById('note-editor') : null;
   const form = input.form;
   const button = form.querySelector('button[type="submit"]');
   const feedback = document.getElementById('intake-feedback');
@@ -91,8 +117,65 @@ function setUpIntake() {
     status.textContent = 'Wklejono obraz. Możesz go wysłać albo usunąć.';
   }
 
+  function writeNote(text) {
+    note.value = text;
+    if (!editor) return;
+    if (text.includes('\n')) {
+      editor.replaceChildren(...text.split('\n').map(line => {
+        const block = document.createElement('div');
+        if (line) block.textContent = line;
+        else block.append(document.createElement('br'));
+        return block;
+      }));
+    } else {
+      editor.textContent = text;
+    }
+    editor.toggleAttribute('data-empty', !text);
+  }
+
   showFileName();
   note.addEventListener('input', () => noteRevision++);
+  if (editor) {
+    const label = document.getElementById('note-label');
+    editor.contentEditable = 'true';
+    editor.setAttribute('aria-labelledby', label.id);
+    editor.setAttribute('aria-placeholder', note.placeholder);
+    if (!phoneDraft && note.value) phoneDraft = { text: note.value };
+    writeNote(phoneDraft?.text ?? note.value);
+    writeCurrentPhoneNote = writeNote;
+    editor.hidden = false;
+    note.hidden = true;
+    label.removeAttribute('for');
+    label.addEventListener('click', () => editor.focus());
+    editor.addEventListener('input', () => {
+      note.value = readNoteText(editor);
+      if ([...editor.querySelectorAll('*')].some(node => node.attributes.length || !['DIV', 'P', 'BR'].includes(node.nodeName))) {
+        // If a browser editing command inserted formatting despite beforeinput, keep only its text.
+        writeNote(note.value);
+        if (document.activeElement === editor) getSelection().collapse(editor, editor.childNodes.length);
+      }
+      editor.toggleAttribute('data-empty', !note.value);
+      phoneDraft = { text: note.value };
+    });
+    editor.addEventListener('beforeinput', event => {
+      if (event.inputType.startsWith('format') || ['insertLink', 'insertOrderedList', 'insertUnorderedList', 'insertHorizontalRule',
+        'insertFromDrop', 'insertFromPaste', 'insertFromPasteAsQuotation', 'insertFromYank'].includes(event.inputType)) event.preventDefault();
+    });
+    editor.addEventListener('dragover', event => event.preventDefault());
+    editor.addEventListener('drop', event => event.preventDefault());
+    editor.addEventListener('paste', event => {
+      event.preventDefault();
+      resetClipboard();
+      const image = pastedImageIn(event.clipboardData);
+      if (image) {
+        stageImage(image);
+      } else {
+        const text = event.clipboardData?.getData('text/plain');
+        // Insert through the browser's plain-text editing command to retain selection and undo.
+        if (text) document.execCommand('insertText', false, text.replace(/\r\n?/g, '\n'));
+      }
+    });
+  }
   input.addEventListener('change', () => {
     resetClipboard();
     setPastedImage();
@@ -157,6 +240,7 @@ function setUpIntake() {
   }
   disposeIntake = () => {
     document.removeEventListener('paste', onPaste);
+    writeCurrentPhoneNote = undefined;
     releasePreview();
   };
 
@@ -192,7 +276,7 @@ function setUpIntake() {
       return;
     }
 
-    const submittedNote = noteRevision;
+    const submittedNote = editor ? phoneDraft : noteRevision;
     const submittedFile = fileRevision;
     const data = new FormData(form);
     if (file) data.set(input.name, file);
@@ -206,13 +290,17 @@ function setUpIntake() {
       const next = await regions.loadRegion(form.action, feedback.id, { method: 'POST', body: data, timeout: 0 });
       if (!next) return;
       const outcome = next.dataset;
+      if (editor && hasNote && outcome.source && next.firstElementChild && outcome.keepNote !== 'true' && phoneDraft === submittedNote) {
+        phoneDraft = { text: '' };
+        writeCurrentPhoneNote?.('');
+      }
       if (form.isConnected) {
         status.textContent = '';
         showFeedback(...next.children);
         const heading = feedback.querySelector('.notice:not([role="alert"]) h2');
         if (heading) status.textContent = heading.textContent;
         if (submittedFile === fileRevision) clearFile();
-        if (feedback.firstElementChild && outcome.keepNote !== 'true' && noteRevision === submittedNote && note.value === text) note.value = '';
+        if (!editor && feedback.firstElementChild && outcome.keepNote !== 'true' && noteRevision === submittedNote && note.value === text) note.value = '';
       }
       await Promise.all([
         outcome.calendar === 'true' && regions.refreshCalendar(outcome.source),
