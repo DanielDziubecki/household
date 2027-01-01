@@ -1,7 +1,7 @@
 # Product plan
 
 ## One-liner
-Household: a private household organizer. Drop in documents, photos, screenshots and notes, or let it read your email; then ask it questions and see upcoming events and payments on one home screen.
+Household: a private household organizer. Drop in documents, photos, screenshots and notes, or let it read your email; then ask it questions and see upcoming events and payments at a glance.
 
 ## Problem
 Household information is spread over email, paper, photos, chats and memory. Finding something takes too long, and dates and payments get missed.
@@ -15,7 +15,7 @@ Household information is spread over email, paper, photos, chats and memory. Fin
 ## Outcomes (what "done" looks like)
 1. Every item gets a type by itself, from a fixed list (bills and payments, contracts, insurance, warranties and purchases, health, school, car, home and repairs, offices and taxes, travel, photos and keepsakes). When none fits, the app suggests a new type and the owner accepts it with one click.
 2. A PDF, photo, screenshot or typed note goes in through one box; the app recognises its type and key facts.
-3. The home screen shows widgets: a calendar with upcoming events and a list of upcoming payments, each linking to its source.
+3. The app opens on a calendar with upcoming events. Upcoming payments have their own page. Each entry links to its source.
 4. A question in Polish gets an answer with links to its sources, or "nie wiem".
 5. Email is scanned and matching messages and attachments appear by themselves.
 6. Anything uncertain or unreadable is shown with the reason. Nothing fails silently.
@@ -33,10 +33,10 @@ A milestone is done when Daniel has used it with real household data, not when t
 - An event can have an optional last day, which counts as part of the event.
   The user can add, change or clear it in the correction form, and the item page shows both dates.
 - One item can create several events or payments. Example: the note "w piątek 17:00 dentysta Oli, zabrać skierowanie" creates a calendar event.
-- Home screen: calendar widget (browsable month and a chronological event list from the selected day) and upcoming payments widget with "mark as paid".
+- Separate pages with one shared navigation: calendar (the start page: browsable month and a chronological event list from the selected day), payments with "mark as paid", adding, documents, and questions. Moving between them does not reload the page.
 - List of all items with text search and a filter by type.
 - Every button and filter updates only its part of the page, without a full reload.
-- Two looks, "Jasny" and "Ciemny", with a switch on screen; the browser remembers the choice.
+- One dark look, without a switch.
 
 ### M2 — sign in and use it anywhere
 - Sign in with Google. Only addresses on a configured list get in; everyone else is refused with a clear message.
