@@ -58,11 +58,14 @@ internal static partial class HomeClient
         return request;
     }
 
-    /// <summary>Submits one of the item's own type forms from the given page that lists them, with its antiforgery token.</summary>
-    public static async Task<string> PostTypeFormAsync(HttpClient client, string home, string handler, Guid sourceId,
+    public static Task<string> DocumentsAsync(HttpClient client, CancellationToken cancellationToken, string filters = "") =>
+        client.GetStringAsync(new Uri("/items" + filters, UriKind.Relative), cancellationToken);
+
+    /// <summary>Submits one of the item's own type forms from the given Dokumenty page, with its antiforgery token.</summary>
+    public static async Task<string> PostTypeFormAsync(HttpClient client, string documents, string handler, Guid sourceId,
         Dictionary<string, string> fields, CancellationToken cancellationToken, bool enhanced = false)
     {
-        var form = Assert.Single(TypeForm().Matches(home), match =>
+        var form = Assert.Single(TypeForm().Matches(documents), match =>
             match.Value.Contains(sourceId.ToString("D"), StringComparison.Ordinal) && match.Value.Contains($"handler={handler}", StringComparison.Ordinal));
         var token = RequestToken().Match(form.Value).Groups[1].Value;
         Assert.NotEmpty(token);

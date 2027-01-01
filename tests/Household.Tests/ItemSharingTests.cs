@@ -73,15 +73,18 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
 
         var list = await home.Other.ReadAsync("/items");
         Assert.Equal(new[] { note, file, own }.Order(), ListedItems(list).Order());
-        Assert.Contains("<option value=\"Podróże\"", list, StringComparison.Ordinal);
-        Assert.DoesNotContain("<option value=\"Zdrowie\"", list, StringComparison.Ordinal);
+        Assert.Contains("<option value=\"Podróże\"", OwnerPrivacyTests.ListFilter(list), StringComparison.Ordinal);
+        Assert.DoesNotContain("<option value=\"Zdrowie\"", OwnerPrivacyTests.ListFilter(list), StringComparison.Ordinal);
         Assert.Equal([note], ListedItems(await home.Other.ReadAsync("/items?q=Aster")));
         Assert.Empty(ListedItems(await home.Other.ReadAsync("/items?type=Zdrowie")));
 
         var otherHome = await home.Other.ReadAsync(December);
-        foreach (var section in new[] { "month-label", "untyped-label" })
+        Assert.Contains("Aster untyped", Section(otherHome, "month-label"), StringComparison.Ordinal);
+        // A shared item waits for a type in both accounts.
+        Assert.Contains("Aster untyped", Section(list, "untyped-label"), StringComparison.Ordinal);
+        foreach (var page in new[] { otherHome, list, await home.Sharer.ReadAsync("/") })
         {
-            Assert.Contains("Aster untyped", Section(otherHome, section), StringComparison.Ordinal);
+            Assert.Contains(", bez typu: 1<", page, StringComparison.Ordinal);
         }
         var payments = await home.Other.ReadAsync("/payments");
         Assert.Contains("Aster untyped payment", payments, StringComparison.Ordinal);
@@ -103,7 +106,7 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
         }
 
         await SetSharedAsync(home.Sharer, privateNote, true);
-        Assert.Contains("<option value=\"Zdrowie\"", await home.Other.ReadAsync("/items"), StringComparison.Ordinal);
+        Assert.Contains("<option value=\"Zdrowie\"", OwnerPrivacyTests.ListFilter(await home.Other.ReadAsync("/items")), StringComparison.Ordinal);
         Assert.Equal([privateNote], ListedItems(await home.Other.ReadAsync("/items?type=Zdrowie")));
     }
 
@@ -176,7 +179,7 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
         {
             foreach (var handler in new[] { "Accept", "Approve" })
             {
-                using var refused = await PostAsync(home.Other, $"/?handler={handler}&id={id}", "types",
+                using var refused = await PostAsync(home.Other, $"/items?handler={handler}&id={id}", "types",
                     new() { ["name"] = "Invented direct type", ["description"] = "Invented direct description." });
                 Assert.Contains("Nie dodano typu. Wybierz jeden z listy.", WebUtility.HtmlDecode(await refused.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
             }
@@ -190,7 +193,7 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
         }
 
         // The same suggestion is valid: only the role was missing.
-        using var accepted = await PostAsync(home.Sharer, $"/?handler=Accept&id={shared}");
+        using var accepted = await PostAsync(home.Sharer, $"/items?handler=Accept&id={shared}");
         Assert.Equal(HttpStatusCode.Redirect, accepted.StatusCode);
         Assert.Contains("Owner workshop type", await home.Other.ReadAsync($"/items/{shared}"), StringComparison.Ordinal);
     }
@@ -249,7 +252,7 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
             await SetSharedAsync(home.Sharer, id, true);
             var detail = await home.Other.ReadAsync($"/items/{id}");
             Assert.Contains("Popraw dane", detail, StringComparison.Ordinal);
-            foreach (var control in new[] { "id=\"sharing\"", "handler=Share", "Udostępnij", "Przestań udostępniać", "/delete", "Usuń" })
+            foreach (var control in new[] { "id=\"sharing\"", "handler=Share", "<span>Udostępnij</span>", "Przestań udostępniać", "/delete", "Usuń" })
             {
                 Assert.DoesNotContain(control, detail, StringComparison.Ordinal);
             }
@@ -319,9 +322,9 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
         var emptyPayments = await home.Other.ReadAsync("/payments");
         Assert.DoesNotContain("Aster", emptyPayments, StringComparison.Ordinal);
         Assert.DoesNotContain("Oznaczono jako zapłacone", WebUtility.HtmlDecode(emptyPayments), StringComparison.Ordinal);
-        foreach (var region in new[] { "month", "types" })
+        foreach (var (path, region) in new[] { (December, "month"), ("/items", "types") })
         {
-            using var response = await GetAsync(home.Other, December, region);
+            using var response = await GetAsync(home.Other, path, region);
             Assert.DoesNotContain("Aster", await response.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
         }
         foreach (var id in all)
@@ -330,7 +333,7 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
             {
                 await AssertMissingEquivalentAsync(target => home.Other.GetAsync(For(path, target)), id, missing);
             }
-            foreach (var query in new[] { "/add?submitted={0}", "/?submitted={0}", "/?assigned={0}" })
+            foreach (var query in new[] { "/add?submitted={0}", "/?submitted={0}", "/items?submitted={0}", "/items?assigned={0}" })
             {
                 foreach (var region in new[] { null, "page", "intake-feedback", "month", "types" })
                 {
@@ -598,7 +601,7 @@ public sealed class ItemSharingTests(PostgresFixture postgres) : IClassFixture<P
     }
 
     private static Task<HttpResponseMessage> PickAsync(AuthTests.Browser browser, Guid id, string type, string? region) =>
-        PostAsync(browser, $"/?handler=Pick&id={id}", region, new() { ["type"] = type });
+        PostAsync(browser, $"/items?handler=Pick&id={id}", region, new() { ["chosenType"] = type });
 
     private static Task<HttpResponseMessage> UndoOnDetailsAsync(AuthTests.Browser browser, Guid id, Guid payment) =>
         PostAsync(browser, $"/items/{id}?handler=UndoPaid", fields: new() { ["paymentId"] = payment.ToString() });

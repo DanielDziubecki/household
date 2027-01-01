@@ -85,7 +85,7 @@
   }
 
   // Every history entry has its own scroll position. Entries of one visit share a page and differ only in a region.
-  // `savedList` is the Zapisane entry the shown item was opened from, and `origin` the page its back link leads to.
+  // `savedList` is the Dokumenty entry the shown item was opened from, and `origin` the page its back link leads to.
   const newId = () => Math.random().toString(36).slice(2);
   const scrollKey = entry => `household-scroll-${entry.id}`;
   let here = history.state?.visit ? history.state : { id: newId(), visit: newId(), index: 0, savedList: null, origin: null };
@@ -278,19 +278,56 @@
   let typeRequest;
   let typeVersion = 0;
 
-  // A type action replaces the whole card. Read a new item only when none is running, and again if one started meanwhile,
-  // so neither answer undoes the other.
-  async function loadUntyped(url) {
-    let next;
-    let version;
-    do {
-      while (typeRequest) await typeRequest;
-      version = typeVersion;
-      next = await loadRegion(url, 'untyped');
-    } while (next && version !== typeVersion);
-    return next;
+  let countVersion = 0;
+
+  // The number of visible items without a type, on Dokumenty in the navigation. Each page brings its own.
+  function showCount(page) {
+    const counted = page.querySelector('.app-nav a[href="/items"]');
+    const link = document.querySelector('.app-nav a[href="/items"]');
+    if (!counted) throw new Error('Missing navigation');
+    countVersion++;
+    if (!link) return;
+    link.querySelector('.count')?.remove();
+    const count = counted.querySelector('.count');
+    if (count) link.append(count);
   }
-  window.householdRegions = { loadRegion, loadUntyped, preserveScroll, refreshCalendar, setBusy, showError };
+
+  // After an intake or a page that was read too early: the current count and, in Dokumenty, the current rows.
+  // A type action brings both itself. Wait for a running one, and read again if one started meanwhile,
+  // so neither answer undoes the other.
+  async function refreshPending(sourceId) {
+    try {
+      let loaded;
+      let version;
+      do {
+        while (typeRequest) await typeRequest;
+        version = typeVersion;
+        const url = new URL(savedView?.applied() ?? '/items', location.origin);
+        if (sourceId) url.searchParams.set('submitted', sourceId);
+        loaded = await load(url, 'pending');
+        if (!loaded) return;
+        if (!loaded.ok) throw new Error('Region request failed');
+      } while (version !== typeVersion);
+      const { page } = loaded;
+      showCount(page);
+      const types = byId('types');
+      const current = byId('untyped');
+      const next = page.getElementById('untyped');
+      // Keep decisions in progress and any confirmation already shown.
+      if (types && !current?.querySelector('.pending[open]') && !current?.contains(document.activeElement)) {
+        preserveScroll(() => {
+          if (current && next) {
+            const rest = next.querySelector('.rest');
+            if (rest && current.querySelector('.rest')?.open) rest.open = true;
+            current.replaceWith(next);
+          } else if (current) current.remove();
+          else if (next) types.prepend(next);
+        });
+      }
+      await savedView?.update(page, new URL(loaded.url));
+    } catch { /* The next page brings the count and the rows. */ }
+  }
+  window.householdRegions = { loadRegion, preserveScroll, refreshCalendar, refreshPending, setBusy, showError };
 
   async function changePayment(form, control, url, current) {
     const status = byId('action-status');
@@ -392,7 +429,7 @@
       status.textContent = link ? 'Zapisano jako notatkę.' : '';
     } catch {
       if (current.isConnected) showError(form, null, 'Nie udało się potwierdzić zapisu',
-        'Sprawdź w Zapisanych, czy notatka już tam jest. Jeśli nie, spróbuj jeszcze raz.');
+        'Sprawdź w Dokumentach, czy notatka już tam jest. Jeśli nie, spróbuj jeszcze raz.');
     } finally {
       setBusy(button, false);
     }
@@ -476,25 +513,11 @@
 
   function bindTypes(typeRegion) {
     const status = byId('action-status');
-    const itemIn = (region, id) => [...region.querySelectorAll('article[data-type-item]')]
-      .find(item => item.dataset.typeItem === id);
+    const itemIn = (region, id) => [...region.querySelectorAll('.pending')].find(item => item.dataset.typeItem === id);
 
-    function applyAssignment(next, item, confirmation) {
-      const card = next.querySelector('.untyped');
-      if (card) {
-        const oldRest = typeRegion.querySelector('.rest');
-        const rest = card.querySelector('.rest');
-        const wasInRest = oldRest?.contains(item);
-        if (rest && oldRest?.open) rest.open = true;
-        const group = wasInRest && rest ? rest : card;
-        const ordered = [...typeRegion.querySelectorAll('article[data-type-item]')];
-        const before = ordered.slice(ordered.indexOf(item) + 1)
-          .map(later => itemIn(card, later.dataset.typeItem))
-          .find(later => later?.parentElement === group);
-        if (before) before.before(confirmation);
-        else if (!wasInRest && rest) rest.before(confirmation);
-        else group.append(confirmation);
-      }
+    function applyAssignment(next, confirmation) {
+      const rest = next.querySelector('.rest');
+      if (rest && typeRegion.querySelector('.rest')?.open) rest.open = true;
       const hadFocus = typeRegion.contains(document.activeElement);
       preserveScroll(() => typeRegion.replaceChildren(...next.children));
       if (hadFocus) focusNearby(confirmation.querySelector('a'));
@@ -514,6 +537,7 @@
       try {
         const next = await loadRegion(url, typeRegion.id, { method: 'POST', body: new URLSearchParams(data) });
         if (!next) return;
+        const page = next.ownerDocument;
         if (next.dataset.typeItem !== item.dataset.typeItem) throw new Error('Unexpected type response');
         const updated = itemIn(next, item.dataset.typeItem);
         if (next.dataset.typeOutcome === 'assigned') {
@@ -521,7 +545,14 @@
           if (updated || !confirmation?.dataset.typeConfirmation || !confirmation.querySelector('a[href]')) {
             throw new Error('Missing assignment');
           }
-          applyAssignment(next, item, confirmation);
+          showCount(page);
+          if (!typeRegion.isConnected) {
+            // Another page is shown by now, and it may have been read before the assignment.
+            void refreshPending();
+            return;
+          }
+          applyAssignment(next, confirmation);
+          void savedView?.update(page, url);
         } else if (next.dataset.typeOutcome === 'refused') {
           const problem = next.querySelector('[data-type-refusal]');
           if (updated?.querySelector('[role="alert"]')) {
@@ -552,8 +583,14 @@
       const form = event.target;
       if (event.defaultPrevented || !form.matches('form[data-type-action]')) return;
       const url = new URL(form.action);
-      const item = form.closest('article[data-type-item]');
+      const item = form.closest('.pending');
       if (!item || url.origin !== location.origin) return;
+      // The form was rendered with the filters of its own page; a search since then has changed them.
+      const applied = savedView?.applied().searchParams;
+      for (const name of applied ? ['q', 'type'] : []) {
+        if (applied.get(name)) url.searchParams.set(name, applied.get(name));
+        else url.searchParams.delete(name);
+      }
       event.preventDefault();
       if (typeRequest) return;
       typeVersion++;
@@ -581,6 +618,54 @@
     let renderedUrl = location.href;
     let renderedIndex = here.index;
     let searchRequest;
+    let searching;
+
+    const sameFilters = (one, other) => ['q', 'type'].every(name =>
+      (one.searchParams.get(name) ?? '') === (other.searchParams.get(name) ?? ''));
+
+    function readList(page) {
+      const view = { found: page.getElementById('found'), results: page.getElementById('results'),
+        query: page.getElementById('q'), type: page.getElementById('type') };
+      view.count = view.found?.querySelector('p');
+      if (!view.found || !view.results?.firstElementChild ||
+          (!view.found.hidden && (!view.count || !view.query || !view.type))) throw new Error('Missing saved view');
+      return view;
+    }
+
+    function showTypes(next) {
+      if (next && type.innerHTML !== next.innerHTML) type.replaceChildren(...next.children);
+    }
+
+    // The list under the applied filters after an item changed. What is typed in the search stays.
+    async function update(page, url) {
+      try {
+        // A search that was running may have read the list before the change.
+        const overtaken = !!searchRequest;
+        while (searching) await searching;
+        if (!searchForm.isConnected) return;
+        if (overtaken || !sameFilters(url, new URL(renderedUrl))) {
+          const loaded = await load(renderedUrl, 'results');
+          if (!loaded) return;
+          page = loaded.page;
+          if (searchRequest || !searchForm.isConnected) return;
+        }
+        const next = readList(page);
+        const active = document.activeElement;
+        const href = active?.getAttribute('href');
+        const hadFocus = byId('results').contains(active) || byId('found').contains(active);
+        const chosen = type.value;
+        preserveScroll(() => {
+          byId('found').replaceWith(next.found);
+          byId('results').replaceWith(next.results);
+          showTypes(next.type);
+          if (![...type.options].some(option => option.value === chosen)) type.add(new Option(chosen, chosen));
+          type.value = chosen;
+        });
+        if (hadFocus) {
+          focusNearby([...next.results.querySelectorAll('a')].find(link => link.getAttribute('href') === href) || next.count);
+        }
+      } catch { /* The saved type is confirmed; the next search or visit shows the list. */ }
+    }
 
     async function showSaved(url, control, clearLink, historyIndex) {
       const request = new AbortController();
@@ -589,21 +674,14 @@
       const results = byId('results');
       const finder = searchForm.parentElement;
       preserveScroll(() => {
-        finder.querySelector('.action-problem')?.remove();
-        results.querySelector('.action-problem')?.remove();
+        for (const host of [finder, results.parentElement]) host.querySelector('.action-problem')?.remove();
       });
       setBusy(control, true);
       status.textContent = clearLink ? 'Wczytuję wszystkie zapisane…' : 'Szukam…';
       try {
         const nextResults = await loadRegion(url, 'results', { signal: request.signal });
         if (!nextResults || request.signal.aborted) return;
-        const page = nextResults.ownerDocument;
-        const nextFound = page.getElementById('found');
-        const nextCount = nextFound?.querySelector('p');
-        const nextQuery = page.getElementById('q');
-        const nextType = page.getElementById('type');
-        if (!nextFound || !nextResults.firstElementChild ||
-            (!nextFound.hidden && (!nextCount || !nextQuery || !nextType))) throw new Error('Missing saved view');
+        const { found: nextFound, count: nextCount, query: nextQuery, type: nextType } = readList(nextResults.ownerDocument);
 
         const active = document.activeElement;
         const needsFocus = found.contains(active) || results.contains(active);
@@ -613,7 +691,7 @@
           found.replaceWith(nextFound);
           results.replaceWith(nextResults);
           query.value = nextQuery?.value ?? url.searchParams.get('q') ?? '';
-          if (nextType && type.innerHTML !== nextType.innerHTML) type.replaceChildren(...nextType.children);
+          showTypes(nextType);
           type.value = selectedType;
         });
         if (needsFocus) {
@@ -639,6 +717,12 @@
       }
     }
 
+    function search(...request) {
+      const running = showSaved(...request).finally(() => { if (searching === running) searching = null; });
+      searching = running;
+      return running;
+    }
+
     searchForm.addEventListener('submit', event => {
       if (event.defaultPrevented) return;
       event.preventDefault();
@@ -647,17 +731,19 @@
       for (const [name, value] of new FormData(searchForm)) {
         if (value) url.searchParams.set(name, value);
       }
-      void showSaved(url, event.submitter || searchForm.querySelector('button'));
+      void search(url, event.submitter || searchForm.querySelector('button'));
     });
 
     searchForm.closest('main').addEventListener('click', event => {
       const link = event.target.closest('a[data-clear-saved]');
       if (!plainLink(event, link)) return;
       event.preventDefault();
-      if (!searchRequest) void showSaved(new URL(link.href), link, link);
+      if (!searchRequest) void search(new URL(link.href), link, link);
     });
 
     return {
+      applied: () => new URL(renderedUrl),
+      update,
       stop() {
         if (!searchRequest) return;
         searchRequest.abort();
@@ -665,7 +751,7 @@
         status.textContent = '';
       },
       async restore(url, index) {
-        if (url.href !== renderedUrl || index !== renderedIndex) await showSaved(url, null, null, index);
+        if (url.href !== renderedUrl || index !== renderedIndex) await search(url, null, null, index);
       },
     };
   }
@@ -754,6 +840,7 @@
     stopRegionRequests();
     const request = new AbortController();
     pageRequest = request;
+    const counted = countVersion;
     try {
       const loaded = brought ?? await load(url, 'page', { signal: request.signal });
       if (!loaded || request.signal.aborted) return;
@@ -771,6 +858,8 @@
       swapPage(page, wanted);
       showPosition(here, scrollY);
       announce(message);
+      // An item was added or got its type while this page was loading.
+      if (counted !== countVersion) void refreshPending();
     } catch {
       if (request.signal.aborted) return;
       if (entry) location.reload();
@@ -907,7 +996,7 @@
   window.householdPages = {
     // Resolves when the page is shown, or when another visit has replaced this one.
     open: path => showPage(new URL(path, location.origin), {}),
-    // The Zapisane URL and scroll position its item was opened from, or null.
+    // The Dokumenty URL and scroll position its item was opened from, or null.
     savedListReturn: () => here.savedList && { ...here.savedList },
   };
 })();

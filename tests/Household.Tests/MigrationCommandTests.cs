@@ -149,10 +149,8 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         }
         Assert.Contains("Wszystkie zapisane: 3", await owner.ReadAsync("/items"), StringComparison.Ordinal);
         var home = await owner.ReadAsync("/");
-        foreach (var text in new[] { "Dawne kursy", "Dawne zajęcia" })
-        {
-            Assert.Contains(text, home, StringComparison.Ordinal);
-        }
+        Assert.Contains("Dawne zajęcia", home, StringComparison.Ordinal);
+        Assert.Contains("Dawne kursy", await owner.ReadAsync("/items"), StringComparison.Ordinal);
         Assert.Contains("Dawna rata", await owner.ReadAsync("/payments"), StringComparison.Ordinal);
         Assert.Equal("Notatka z poprzedniej wersji", await owner.ReadAsync($"/sources/{later}"));
         using var original = await owner.GetAsync($"/sources/{file}");

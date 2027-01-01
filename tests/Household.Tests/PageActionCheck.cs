@@ -320,7 +320,7 @@ internal static class PageActionCheck
         await Assertions.Expect(page.Locator("#confirm-title")).ToBeVisibleAsync();
         Assert.Equal(1, posts);
 
-        await TimeAsync(page, timings, "Delete confirmation: confirm → filtered Zapisane", () => Button(page, "Usuń na zawsze").ClickAsync(),
+        await TimeAsync(page, timings, "Delete confirmation: confirm → filtered Dokumenty", () => Button(page, "Usuń na zawsze").ClickAsync(),
             $"document.querySelector('#found p')?.textContent === 'Znaleziono: {count - 1}'");
         await ExpectListAsync();
         await Assertions.Expect(page.Locator("#action-status")).ToHaveTextAsync($"Usunięto: {title}.");
@@ -378,7 +378,7 @@ internal static class PageActionCheck
             var path = await ItemPathAsync(page, home, $"Wymyślona pozycja {number}");
             await page.GotoAsync(new Uri(home, path + "/delete").AbsoluteUri);
             await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
-            await TimeAsync(page, timings, "Delete confirmation: confirm → whole Zapisane", () => Button(page, "Usuń na zawsze").ClickAsync(),
+            await TimeAsync(page, timings, "Delete confirmation: confirm → whole Dokumenty", () => Button(page, "Usuń na zawsze").ClickAsync(),
                 "document.querySelector('#found p')?.textContent.startsWith('Wszystkie zapisane')");
             await Assertions.Expect(page).ToHaveURLAsync(new Uri(home, "/items").AbsoluteUri);
             Assert.Equal(0, await page.EvaluateAsync<int>("() => scrollY"));
@@ -505,21 +505,23 @@ internal static class PageActionCheck
         await TimeAsync(page, timings, "Płatności → Dodaj", () => PageNavigationCheck.SharedLink(page, "Dodaj").ClickAsync(),
             "location.pathname === '/add' && document.querySelector('#intake')");
 
-        await PageNavigationCheck.SharedLink(page, "Kalendarz").ClickAsync();
-        var card = page.Locator("article[data-type-item]").First;
+        await PageNavigationCheck.SharedLink(page, "Dokumenty").ClickAsync();
+        var card = page.Locator(".pending").First;
+        await card.Locator("> summary").ClickAsync();
         await card.GetByText("Popraw", new() { Exact = true }).ClickAsync();
         await card.GetByLabel("Nazwa typu").FillAsync("Inne");
-        await TimeAsync(page, timings, "Home: refused type name → error", () => card.GetByRole(AriaRole.Button, new() { Name = "Zapisz i przypisz typ" }).ClickAsync(),
+        await TimeAsync(page, timings, "Dokumenty: refused type name → error", () => card.GetByRole(AriaRole.Button, new() { Name = "Zapisz i przypisz typ" }).ClickAsync(),
             "document.querySelector('#types .fields .wrong')");
         await card.GetByLabel("Nazwa typu").FillAsync($"Poprawiony typ {round}");
-        await TimeAsync(page, timings, "Home: approve a corrected type", () => card.GetByRole(AriaRole.Button, new() { Name = "Zapisz i przypisz typ" }).ClickAsync(),
+        await TimeAsync(page, timings, "Dokumenty: approve a corrected type", () => card.GetByRole(AriaRole.Button, new() { Name = "Zapisz i przypisz typ" }).ClickAsync(),
             $"document.querySelector('[data-type-confirmation]')?.textContent.includes('Poprawiony typ {round}')");
-        await TimeAsync(page, timings, "Home: accept a suggested type", () => page.Locator("form[data-type-action=accept] button").First.ClickAsync(),
+        await card.Locator("> summary").ClickAsync();
+        await TimeAsync(page, timings, "Dokumenty: accept a suggested type", () => page.Locator("form[data-type-action=accept] button").First.ClickAsync(),
             $"document.querySelector('[data-type-confirmation]') && !document.querySelector('[data-type-confirmation]').textContent.includes('Poprawiony typ {round}')");
-        card = page.Locator("article[data-type-item]").First;
+        await card.Locator("> summary").ClickAsync();
         await card.GetByText("Wybierz istniejący typ", new() { Exact = true }).ClickAsync();
         await card.GetByLabel("Istniejący typ").SelectOptionAsync("Umowy");
-        await TimeAsync(page, timings, "Home: pick an existing type", () => card.GetByRole(AriaRole.Button, new() { Name = "Przypisz wybrany typ" }).ClickAsync(),
+        await TimeAsync(page, timings, "Dokumenty: pick an existing type", () => card.GetByRole(AriaRole.Button, new() { Name = "Przypisz wybrany typ" }).ClickAsync(),
             "document.querySelector('[data-type-confirmation]')?.textContent.includes('Umowy')");
 
         await PageNavigationCheck.SharedLink(page, "Dodaj").ClickAsync();
@@ -544,12 +546,12 @@ internal static class PageActionCheck
         await page.GotoAsync(new Uri(home, "/items").AbsoluteUri);
         await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
         await SearchAsync(page, "pozycja 1", "");
-        await TimeAsync(page, timings, "Zapisane: clear the filters", () => Link(page, "Wyczyść").ClickAsync(),
+        await TimeAsync(page, timings, "Dokumenty: clear the filters", () => Link(page, "Wyczyść").ClickAsync(),
             "document.querySelector('#found p')?.textContent.startsWith('Wszystkie zapisane')");
         await page.GetByRole(AriaRole.Searchbox).FillAsync("brak dopasowania");
-        await TimeAsync(page, timings, "Zapisane: search without a match", () => Button(page, "Szukaj").ClickAsync(),
+        await TimeAsync(page, timings, "Dokumenty: search without a match", () => Button(page, "Szukaj").ClickAsync(),
             "document.querySelector('#nothing-title')?.textContent === 'Nic nie pasuje'");
-        await TimeAsync(page, timings, "Zapisane: clear after no match", () => Link(page, "Wyczyść i pokaż wszystkie").ClickAsync(),
+        await TimeAsync(page, timings, "Dokumenty: clear after no match", () => Link(page, "Wyczyść i pokaż wszystkie").ClickAsync(),
             "document.querySelector('#found p')?.textContent.startsWith('Wszystkie zapisane')");
     }
 

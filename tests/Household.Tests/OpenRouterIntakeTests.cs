@@ -643,9 +643,10 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         var fresh = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/", UriKind.Relative), ct));
         Assert.Contains("Nie ma jeszcze żadnych wydarzeń.", fresh, StringComparison.Ordinal);
         Assert.DoesNotContain("Wymyślona wizyta", fresh, StringComparison.Ordinal);
-        // The item has no type either, so its only link to the original is in the "Wybierz typ" card.
-        Assert.Equal(id, HomeClient.SourceId(fresh));
-        Assert.Single(Regex.Matches(fresh, "Pokaż źródło", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        // The item has no type either, so Dokumenty links to the original from its waiting row.
+        var documents = WebUtility.HtmlDecode(await HomeClient.DocumentsAsync(client, ct));
+        Assert.Equal(id, HomeClient.SourceId(documents));
+        Assert.Single(Regex.Matches(documents, "Pokaż źródło", RegexOptions.None, TimeSpan.FromSeconds(1)));
         Assert.Single(transport.Requests);
         AssertPrivate(logs, bytes, transport);
     }
@@ -689,9 +690,8 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         using (var host = RouterHost(transport, TimeProvider.System, logs))
         using (var client = host.CreateClient())
         {
-            var id = HomeClient.ItemId(await HomeClient.UploadAsync(client, bytes, FilenameMarker, ct));
-            var home = await client.GetStringAsync(new Uri("/", UriKind.Relative), ct);
-            var confirmed = WebUtility.HtmlDecode(await HomeClient.PostTypeFormAsync(client, home, "Accept", id, [], ct));
+            var home = await HomeClient.UploadAsync(client, bytes, FilenameMarker, ct);
+            var confirmed = WebUtility.HtmlDecode(await HomeClient.PostTypeFormAsync(client, await HomeClient.DocumentsAsync(client, ct), "Accept", HomeClient.ItemId(home), [], ct));
             Assert.Contains($"Przypisano typ: {approved}", confirmed, StringComparison.Ordinal);
             Assert.Single(transport.Requests);
             await HomeClient.UploadAsync(client, bytes, FilenameMarker, ct);
@@ -713,9 +713,9 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         Assert.True(request.RootElement.GetProperty("provider").GetProperty("zdr").GetBoolean());
         Assert.False(request.RootElement.GetProperty("provider").GetProperty("allow_fallbacks").GetBoolean());
         Assert.Contains($"Typ: {approved}.", typed, StringComparison.Ordinal);
-        var decisions = WebUtility.HtmlDecode(await restartedClient.GetStringAsync(new Uri("/", UriKind.Relative), ct));
-        Assert.Contains($"<option value=\"{approved}\">{approved}</option>", decisions, StringComparison.Ordinal);
-        Assert.Equal("Regulamin altany", Assert.Single(Regex.Matches(decisions, "<h3 id=\"item-[^>]+>([^<]+)</h3>",
+        var documents = WebUtility.HtmlDecode(await HomeClient.DocumentsAsync(restartedClient, ct));
+        Assert.Contains($"<option value=\"{approved}\">{approved}</option>", documents, StringComparison.Ordinal);
+        Assert.Equal("Regulamin altany", Assert.Single(Regex.Matches(documents, "<h3 id=\"item-[^>]+>([^<]+)</h3>",
             RegexOptions.None, TimeSpan.FromSeconds(1))).Groups[1].Value);
         AssertPrivate(logs, bytes, transport);
         AssertPrivate(logs, bytes, next);
@@ -740,14 +740,14 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         var id = HomeClient.ItemId(await HomeClient.UploadAsync(client, bytes, "chimney.png", ct));
         var home = await client.GetStringAsync(new Uri("/", UriKind.Relative), ct);
 
-        var text = WebUtility.HtmlDecode(home);
-        Assert.Contains("<span class=\"type-none\">Bez typu</span>", text, StringComparison.Ordinal);
+        var documents = await HomeClient.DocumentsAsync(client, ct);
+        var text = WebUtility.HtmlDecode(documents);
         Assert.Contains("dom i NAPRAWY", text, StringComparison.Ordinal);
         Assert.Contains("Typ „Dom i naprawy” już istnieje. Przypisz go albo popraw nazwę.", text, StringComparison.Ordinal);
         Assert.Matches("<option value=\"Dom i naprawy\" selected(=\"selected\")?>Dom i naprawy</option>", text);
         Assert.DoesNotContain("Zaakceptuj typ", text, StringComparison.Ordinal);
-        Assert.Contains("<h3>Czyszczenie komina</h3>", text, StringComparison.Ordinal);
-        var resolved = await HomeClient.PostTypeFormAsync(client, home, "Approve", id,
+        Assert.Contains("<h3>Czyszczenie komina</h3>", WebUtility.HtmlDecode(home), StringComparison.Ordinal);
+        var resolved = await HomeClient.PostTypeFormAsync(client, documents, "Approve", id,
             new() { ["name"] = "Kominy", ["description"] = "Przeglądy kominiarskie." }, ct);
         Assert.Contains("Przypisano typ: Kominy", WebUtility.HtmlDecode(resolved), StringComparison.Ordinal);
         Assert.Single(transport.Requests);
@@ -771,9 +771,10 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         await HomeClient.UploadAsync(client, bytes, "chimney.png", ct);
         var home = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/", UriKind.Relative), ct));
 
-        Assert.Contains("Brak propozycji", home, StringComparison.Ordinal);
-        Assert.Contains("Nie udało się zaproponować nazwy i opisu, których można użyć. Wpisz własny typ albo wybierz istniejący.", home, StringComparison.Ordinal);
-        Assert.DoesNotContain("Zaakceptuj typ", home, StringComparison.Ordinal);
+        var documents = WebUtility.HtmlDecode(await HomeClient.DocumentsAsync(client, ct));
+        Assert.Contains("Brak propozycji", documents, StringComparison.Ordinal);
+        Assert.Contains("Nie udało się zaproponować nazwy i opisu, których można użyć. Wpisz własny typ albo wybierz istniejący.", documents, StringComparison.Ordinal);
+        Assert.DoesNotContain("Zaakceptuj typ", documents, StringComparison.Ordinal);
         Assert.Contains("<h3>Czyszczenie komina</h3>", home, StringComparison.Ordinal);
     }
 
@@ -797,8 +798,7 @@ public sealed class OpenRouterIntakeTests : IAsyncLifetime
         var home = WebUtility.HtmlDecode(await HomeClient.UploadAsync(client, bytes, "photo.png", ct));
 
         Assert.Contains(isKeepsake ? "Typ: Zdjęcia i pamiątki." : "Typ: Bez typu.", home, StringComparison.Ordinal);
-        var decisions = WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/", UriKind.Relative), ct));
-        Assert.Equal(!isKeepsake, decisions.Contains("Zaakceptuj typ", StringComparison.Ordinal));
+        Assert.Equal(!isKeepsake, WebUtility.HtmlDecode(await HomeClient.DocumentsAsync(client, ct)).Contains("Zaakceptuj typ", StringComparison.Ordinal));
     }
 
     private static string UntypedItem(string title, string typeName, string typeDescription) => WithSuggestion(

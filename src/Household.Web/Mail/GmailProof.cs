@@ -122,10 +122,12 @@ internal static partial class GmailProof
     internal const string CallbackPath = "/gmail-proof/callback";
     internal const string ReadOnlyScope = "https://www.googleapis.com/auth/gmail.readonly";
     internal const string SessionClaim = "household:sign-in-session";
-    /// <summary>The action that has just ended, for one render of the card.</summary>
+    /// <summary>The action that has just ended, for one render: it opens the account menu at the proof.</summary>
     internal const string OutcomeKey = "GmailProofOutcome";
     internal const string ConsentRejected = "consent-rejected";
     internal const string ReadFinished = "read-finished";
+    private const string Connected = "connected";
+    private const string Disconnected = "disconnected";
 
     private const string Home = "/#gmail-proof";
 
@@ -167,6 +169,10 @@ internal static partial class GmailProof
                 LogConsentRejected(loggers.CreateLogger("Household.Web.Mail"), rejection);
                 Remember(context, tempData, ConsentRejected);
             }
+            else
+            {
+                Remember(context, tempData, Connected);
+            }
             return Results.Redirect(Home);
         });
         app.MapPost("/gmail-proof/read", async (HttpContext context, IAntiforgery antiforgery, GmailProofChecks checks, ITempDataDictionaryFactory tempData) =>
@@ -179,13 +185,14 @@ internal static partial class GmailProof
             Remember(context, tempData, ReadFinished);
             return Results.Redirect(Home);
         });
-        app.MapPost("/gmail-proof/disconnect", async (HttpContext context, IAntiforgery antiforgery, GmailProofChecks checks) =>
+        app.MapPost("/gmail-proof/disconnect", async (HttpContext context, IAntiforgery antiforgery, GmailProofChecks checks, ITempDataDictionaryFactory tempData) =>
         {
             if (!await antiforgery.IsRequestValidAsync(context) || Owner(context) is not { } owner)
             {
                 return Results.BadRequest();
             }
             await checks.DisconnectAsync(owner, context.RequestAborted);
+            Remember(context, tempData, Disconnected);
             return Results.Redirect(Home);
         });
     }

@@ -140,40 +140,8 @@ button.button-main[data-busy][aria-busy="true"]::before {
   :is(.button-main[data-busy], .clear)[aria-busy="true"]::before { animation: busy-in 1ms linear 200ms both; }
 }
 
-.finder > .action-problem, .nothing > .action-problem, .fields > .action-problem { margin-top: var(--space-m); }
+.finder > .action-problem, .found + .action-problem, .nothing > .action-problem, .fields > .action-problem { margin-top: var(--space-m); }
 .choices > .action-problem { width: 100%; }
 .confirm > .action-problem { margin-top: var(--space-m); }
 .save > .action-problem { grid-column: 1 / -1; }
-
-.assigned {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0 var(--space-m);
-  margin-top: var(--space-l);
-  padding: var(--space-l);
-  border-radius: var(--radius-control);
-  background: var(--color-field);
-  box-shadow: inset 0 0 0 1px var(--color-raised);
-}
-.assigned > div { min-width: 0; overflow-wrap: anywhere; }
-.assigned h3 {
-  margin-bottom: var(--space-xs);
-  font-size: var(--font-size-title);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-tight);
-}
-.assigned .assigned-new { color: var(--color-text-soft); font-size: var(--font-size-small); }
-.assigned a {
-  grid-column: 2;
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--space-touch);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-medium);
-}
-.assigned a:focus-visible, .found p:focus-visible { border-radius: var(--space-xs); }
-@media (min-width: 60rem) {
-  .assigned { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
-  .assigned a { grid-column: 3; }
-}
+.found p:focus-visible { border-radius: var(--space-xs); }

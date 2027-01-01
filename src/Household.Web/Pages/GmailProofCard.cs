@@ -4,7 +4,7 @@ using Household.Web.Mail;
 
 namespace Household.Web.Pages;
 
-/// <summary>The proof card on Home: when and how much, never which mailbox or message.</summary>
+/// <summary>The proof in the account menu: when and how much, never which mailbox or message.</summary>
 public sealed record GmailProofCard(GmailProofStatus? Status, DateTimeOffset Now, string? Outcome)
 {
     public bool ConsentRejected => Outcome == GmailProof.ConsentRejected;

@@ -13,33 +13,18 @@
   }
   @if (assigned is not null)
   {
-      var heading = $"Przypisano typ: {assigned.TypeName}";
       var announcement = $"Przypisano typ {assigned.TypeName}: {assigned.Title}.";
-      <div class="@(Model.List.Items.Count > 0 ? "assigned" : "notice")" data-type-confirmation="@announcement">
+      <div class="assigned" id="assigned" role="@(Model.Announce ? "status" : null)" data-type-confirmation="@announcement">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
         <div>
-          @if (Model.List.Items.Count > 0)
-          {
-              <h3>@heading</h3>
-          }
-          else
-          {
-              <h2>@heading</h2>
-          }
+          <h2>Przypisano typ: @assigned.TypeName</h2>
           <p>@assigned.Title</p>
           @if (assigned.IsNewType)
           {
               <p class="assigned-new">Nowy typ jest na liście i będzie używany przy kolejnych dokumentach.</p>
           }
-          @if (Model.List.Items.Count == 0)
-          {
-              <a href="/items/@assigned.SourceId">Zobacz odczytane dane</a>
-          }
+          <p class="links"><a href="/items/@assigned.SourceId">Zobacz odczytane dane</a></p>
         </div>
-        @if (Model.List.Items.Count > 0)
-        {
-            <a href="/items/@assigned.SourceId">Zobacz odczytane dane</a>
-        }
       </div>
   }
   @if (refused is not null && !Model.List.Items.Any(item => item.SourceId == refused.SourceId))

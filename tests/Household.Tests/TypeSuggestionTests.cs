@@ -29,9 +29,8 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         using var app = CreateHost(extractor);
         using var client = app.CreateClient();
         var id = HomeClient.ItemId(await HomeClient.UploadAsync(client, bytes, "course.png", ct));
-        var home = await GetAsync(client, "/", ct);
+        var home = await HomeClient.DocumentsAsync(client, ct);
         var card = Card(home);
-        Assert.Contains("Bez typu", card, StringComparison.Ordinal);
         Assert.Contains("Wydarzenia: 1. Płatności: 1.", card, StringComparison.Ordinal);
         Assert.Contains(PetName, card, StringComparison.Ordinal);
         Assert.Contains(PetDescription, card, StringComparison.Ordinal);
@@ -43,7 +42,7 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
 
         Assert.Contains($"Przypisano typ: {PetName}", confirmed, StringComparison.Ordinal);
         Assert.Contains("Nowy typ jest na liście", confirmed, StringComparison.Ordinal);
-        Assert.DoesNotContain("Wybierz typ", confirmed, StringComparison.Ordinal);
+        Assert.DoesNotContain("untyped-label", confirmed, StringComparison.Ordinal);
         await AssertFactsAsync();
         var detail = Decode(await GetAsync(client, $"/items/{id:D}", ct));
         Assert.Contains($"</span>{PetName}</p>", detail, StringComparison.Ordinal);
@@ -64,25 +63,46 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ItemWithoutEventsOrPaymentsStaysOnAFreshHomeWithEveryWayToDecide()
+    public async Task ItemWithoutEventsOrPaymentsWaitsInDokumentyWithEveryWayToDecide()
     {
         var ct = TestContext.Current.CancellationToken;
         using var app = CreateHost(new InventedExtractor(Untyped("Regulamin altany", new ItemType("Ogródek działkowy", "Regulaminy i prace na działce."))));
         using var client = app.CreateClient();
         await HomeClient.SubmitAsync(client, "Regulamin altany", null, ct);
 
-        var home = await GetAsync(client, "/", ct);
+        var home = await GetAsync(client, "/items", ct);
 
         var card = Card(home);
         Assert.Contains("Regulamin altany", card, StringComparison.Ordinal);
         Assert.Contains("Ogródek działkowy", card, StringComparison.Ordinal);
         Assert.Contains("Wydarzenia: 0. Płatności: 0.", card, StringComparison.Ordinal);
         Assert.Contains("Zaakceptuj typ", card, StringComparison.Ordinal);
-        Assert.Contains("<summary>Popraw</summary>", card, StringComparison.Ordinal);
-        Assert.Contains("<summary>Wybierz istniejący typ</summary>", card, StringComparison.Ordinal);
+        Assert.Contains("<summary class=\"button\">Popraw</summary>", card, StringComparison.Ordinal);
+        Assert.Contains("<summary class=\"button\">Wybierz istniejący typ</summary>", card, StringComparison.Ordinal);
         var notePath = Regex.Match(card, "href=\"(/notes/[0-9a-f-]{36})\"", RegexOptions.None, TimeSpan.FromSeconds(1)).Groups[1].Value;
         Assert.Contains("Regulamin altany", Decode(await GetAsync(client, notePath, ct)), StringComparison.Ordinal);
-        Assert.Contains("Nie ma jeszcze żadnych wydarzeń.", Decode(home), StringComparison.Ordinal);
+        var calendar = Decode(await GetAsync(client, "/", ct));
+        Assert.DoesNotContain("untyped-label", calendar, StringComparison.Ordinal);
+        Assert.Contains("Nie ma jeszcze żadnych wydarzeń.", calendar, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PendingRefreshMarksOnlyTheSubmittedDocumentAsNew()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var app = CreateHost(new InventedExtractor(Untyped("Przegląd komina", null), Untyped("Czyszczenie komina", null)));
+        using var client = app.CreateClient();
+        var first = HomeClient.ItemId(await HomeClient.SubmitAsync(client, "Notatka o pierwszym przeglądzie", null, ct));
+        var second = HomeClient.ItemId(await HomeClient.SubmitAsync(client, "Notatka o drugim przeglądzie", null, ct));
+
+        var pending = Card(await HomeClient.DocumentsAsync(client, ct, $"?submitted={second:D}"));
+
+        var rows = pending.Split("<details class=\"pending\"", StringSplitOptions.None);
+        var submitted = Assert.Single(rows, row => row.Contains($"data-type-item=\"{second:D}\"", StringComparison.Ordinal));
+        var earlier = Assert.Single(rows, row => row.Contains($"data-type-item=\"{first:D}\"", StringComparison.Ordinal));
+        Assert.Contains(">Nowe</span>", submitted, StringComparison.Ordinal);
+        Assert.DoesNotContain(">Nowe</span>", earlier, StringComparison.Ordinal);
+        Assert.DoesNotContain(">Nowe</span>", Card(await HomeClient.DocumentsAsync(client, ct)), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -119,7 +139,7 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         var picker = Card(next);
         Assert.Contains("Dom i naprawy", Options(picker));
         var option = Assert.Single(Regex.Matches(picker, $"<option value=\"([^\"]+)\">{name}</option>", RegexOptions.None, TimeSpan.FromSeconds(1)));
-        var picked = await HomeClient.PostTypeFormAsync(client, next, "Pick", nextId, new() { ["type"] = option.Groups[1].Value }, ct);
+        var picked = await HomeClient.PostTypeFormAsync(client, next, "Pick", nextId, new() { ["chosenType"] = option.Groups[1].Value }, ct);
         Assert.Contains($"Przypisano typ: {name}", Decode(picked), StringComparison.Ordinal);
         Assert.Equal([new ItemType(name, description)], await ApprovedAsync(app, ct));
     }
@@ -145,9 +165,9 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         Assert.Contains($"Przypisano typ: {displayName}", Decode(confirmed), StringComparison.Ordinal);
         var (next, nextId) = await UploadAsync(client, ct);
         var option = Assert.Single(Regex.Matches(Card(next), $"<option value=\"([^\"]+)\">{displayName}</option>", RegexOptions.None, TimeSpan.FromSeconds(1)));
-        var picked = await HomeClient.PostTypeFormAsync(client, next, "Pick", nextId, new() { ["type"] = option.Groups[1].Value }, ct);
+        var picked = await HomeClient.PostTypeFormAsync(client, next, "Pick", nextId, new() { ["chosenType"] = option.Groups[1].Value }, ct);
         Assert.Contains($"Przypisano typ: {displayName}", Decode(picked), StringComparison.Ordinal);
-        Assert.DoesNotContain("Wybierz typ", Decode(picked), StringComparison.Ordinal);
+        Assert.DoesNotContain("untyped-label", Decode(picked), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -160,7 +180,7 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         var (home, choirId) = await UploadAsync(client, ct);
         Assert.NotEqual(dogId, choirId);
 
-        var confirmed = await HomeClient.PostTypeFormAsync(client, home, "Pick", choirId, new() { ["type"] = "Umowy" }, ct);
+        var confirmed = await HomeClient.PostTypeFormAsync(client, home, "Pick", choirId, new() { ["chosenType"] = "Umowy" }, ct);
 
         Assert.Contains("Przypisano typ: Umowy", Decode(confirmed), StringComparison.Ordinal);
         Assert.DoesNotContain("Nowy typ jest na liście", Decode(confirmed), StringComparison.Ordinal);
@@ -179,10 +199,10 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         using var client = app.CreateClient();
         var (home, id) = await UploadAsync(client, ct);
 
-        var refused = await HomeClient.PostTypeFormAsync(client, home, "Pick", id, new() { ["type"] = choice }, ct);
+        var refused = await HomeClient.PostTypeFormAsync(client, home, "Pick", id, new() { ["chosenType"] = choice }, ct);
 
         Assert.Contains("Tego typu nie ma na liście. Wybierz inny.", Card(refused), StringComparison.Ordinal);
-        Assert.Contains("Kurs dla psa", Card(await GetAsync(client, "/", ct)), StringComparison.Ordinal);
+        Assert.Contains("Kurs dla psa", Card(await GetAsync(client, "/items", ct)), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -206,7 +226,7 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         Assert.Contains($"value=\"{name}\"", refused, StringComparison.Ordinal);
         Assert.Contains("aria-invalid=\"true\"", refused, StringComparison.Ordinal);
         Assert.Empty(await ApprovedAsync(app, ct));
-        Assert.Contains("Kurs dla psa", Card(await GetAsync(client, "/", ct)), StringComparison.Ordinal);
+        Assert.Contains("Kurs dla psa", Card(await GetAsync(client, "/items", ct)), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -229,7 +249,7 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         Assert.Contains(PetName, Options(refused));
         Assert.Equal([new ItemType(PetName, PetDescription)], await ApprovedAsync(app, ct));
 
-        var resolved = await HomeClient.PostTypeFormAsync(client, await GetAsync(client, "/", ct), "Pick", secondId, new() { ["type"] = PetName }, ct);
+        var resolved = await HomeClient.PostTypeFormAsync(client, await GetAsync(client, "/items", ct), "Pick", secondId, new() { ["chosenType"] = PetName }, ct);
         Assert.Contains($"Przypisano typ: {PetName}", Decode(resolved), StringComparison.Ordinal);
     }
 
@@ -247,7 +267,7 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         var fields = handler switch
         {
             "Approve" => new Dictionary<string, string> { ["name"] = type, ["description"] = description ?? "" },
-            "Pick" => new() { ["type"] = type },
+            "Pick" => new() { ["chosenType"] = type },
             _ => [],
         };
 
@@ -256,7 +276,7 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         Assert.Contains("id=\"types\" data-type-outcome=\"assigned\"", assigned, StringComparison.Ordinal);
         Assert.Contains($"Przypisano typ: {type}", assigned, StringComparison.Ordinal);
         Assert.Contains($"href=\"/items/{id:D}\">Zobacz odczytane dane", assigned, StringComparison.Ordinal);
-        Assert.DoesNotContain("Wybierz typ", assigned, StringComparison.Ordinal);
+        Assert.DoesNotContain("untyped-label", assigned, StringComparison.Ordinal);
         Assert.Contains($"</span>{type}</p>", Decode(await GetAsync(client, $"/items/{id:D}", ct)), StringComparison.Ordinal);
         var (nextHome, _) = await UploadAsync(client, ct);
         var expected = handler == "Pick" ? before : before.Append(type);
@@ -275,12 +295,12 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         var (_, firstId) = await UploadAsync(client, ct);
         var (beforeApproval, id) = await UploadAsync(client, ct);
         await HomeClient.PostTypeFormAsync(client, beforeApproval, "Accept", firstId, [], ct);
-        var afterApproval = await GetAsync(client, "/", ct);
+        var afterApproval = await GetAsync(client, "/items", ct);
         Assert.Matches($"<option[^>]*selected[^>]*>{PetName}</option>", Decode(afterApproval));
         var fields = handler switch
         {
             "Approve" => new Dictionary<string, string> { ["name"] = "Inne", ["description"] = "Szczepienia i wydatki." },
-            "Pick" => new() { ["type"] = "" },
+            "Pick" => new() { ["chosenType"] = "" },
             _ => [],
         };
 
@@ -308,7 +328,7 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         {
             Assert.Contains($"Typ „{PetName}” już istnieje.", card, StringComparison.Ordinal);
         }
-        var readback = Card(await GetAsync(client, "/", ct));
+        var readback = Card(await GetAsync(client, "/items", ct));
         Assert.Contains("Szczepienie kota", readback, StringComparison.Ordinal);
         Assert.Equal(Options(Card(afterApproval)), Options(readback));
     }
@@ -322,12 +342,12 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         var (home, id) = await UploadAsync(client, ct);
 
         using var empty = new FormUrlEncodedContent([]);
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"/?id={id:D}&handler=Accept", UriKind.Relative)) { Content = empty };
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"/items?id={id:D}&handler=Accept", UriKind.Relative)) { Content = empty };
         request.Headers.Add("X-Household-Region", "types");
         using var response = await client.SendAsync(request, ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var readback = Card(await GetAsync(client, "/", ct));
+        var readback = Card(await GetAsync(client, "/items", ct));
         Assert.Contains("Kurs dla psa", readback, StringComparison.Ordinal);
         Assert.Equal(Options(Card(home)), Options(readback));
     }
@@ -342,11 +362,117 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         await UploadAsync(client, ct);
         var (home, _) = await UploadAsync(client, ct);
         var card = Card(home);
-        Assert.Matches("(?s)Najnowszy.*Środkowy.*<details class=\"rest\">\\s*<summary>Pozostałe bez typu: 1</summary>.*Najstarszy", card);
+        Assert.Matches("(?s)Najnowszy.*Środkowy.*<details class=\"rest\">\\s*<summary>Pozostałe bez typu: 1<.*Najstarszy", card);
 
         var refused = Card(await HomeClient.PostTypeFormAsync(client, home, "Approve", oldestId, new() { ["name"] = "", ["description"] = "" }, ct));
 
         Assert.Matches("<details class=\"rest\" open(=\"open\")?>", refused);
+    }
+
+    [Theory]
+    [InlineData("Accept")]
+    [InlineData("Approve")]
+    [InlineData("Pick")]
+    public async Task NativeDecisionReturnsToTheSameFilteredListEvenWhenTheChosenTypeDiffers(string handler)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var app = CreateHost(new InventedExtractor(HealthVisit(), DogCourse()));
+        using var client = app.CreateClient();
+        await UploadAsync(client, ct);
+        var (_, id) = await UploadAsync(client, ct);
+        var filtered = await HomeClient.DocumentsAsync(client, ct, HealthFilters);
+
+        var confirmed = Decode(await HomeClient.PostTypeFormAsync(client, filtered, handler, id, Decision(handler, "Umowy"), ct));
+
+        Assert.Contains("Przypisano typ: ", confirmed, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/items/{id:D}\">Zobacz odczytane dane", confirmed, StringComparison.Ordinal);
+        AssertHealthList(confirmed);
+        Assert.Equal(0, WaitingCount(confirmed));
+    }
+
+    [Theory]
+    [InlineData("Accept")]
+    [InlineData("Approve")]
+    [InlineData("Pick")]
+    public async Task NativeRefusalReopensTheRowInTheSameFilteredListWithTheSubmittedFields(string handler)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var app = CreateHost(new InventedExtractor(HealthVisit(), DogCourse(), DogCourse()));
+        using var client = app.CreateClient();
+        await UploadAsync(client, ct);
+        var (_, firstId) = await UploadAsync(client, ct);
+        var (_, id) = await UploadAsync(client, ct);
+        var filtered = await HomeClient.DocumentsAsync(client, ct, HealthFilters);
+        // The suggested name is taken by the time the second form is sent.
+        await HomeClient.PostTypeFormAsync(client, filtered, "Accept", firstId, [], ct);
+
+        var refused = Decode(await HomeClient.PostTypeFormAsync(client, filtered, handler, id, Decision(handler, "Nieznany typ"), ct));
+
+        var row = Regex.Match(refused, $"<details class=\"pending\"[^>]*data-type-item=\"{id:D}\"[^>]*>", RegexOptions.None, TimeSpan.FromSeconds(1)).Value;
+        Assert.Contains(" open", row, StringComparison.Ordinal);
+        Assert.Contains("class=\"wrong\"", Card(refused), StringComparison.Ordinal);
+        if (handler == "Approve")
+        {
+            Assert.Contains($"value=\"{PetName}\"", Card(refused), StringComparison.Ordinal);
+            Assert.Contains("Poprawiony opis.</textarea>", Card(refused), StringComparison.Ordinal);
+        }
+        else if (handler == "Pick")
+        {
+            Assert.Contains("<option value=\"Nieznany typ\" selected", Card(refused), StringComparison.Ordinal);
+        }
+        AssertHealthList(refused);
+        Assert.Equal(1, WaitingCount(refused));
+        Assert.Matches("action=\"/items\\?[^\"]*q=wizyta[^\"]*type=Zdrowie", refused);
+    }
+
+    [Fact]
+    public async Task EnhancedAnswerBringsTheRowsTheFilteredListAndTheCountTogether()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var app = CreateHost(new InventedExtractor(HealthVisit(), DogCourse()));
+        using var client = app.CreateClient();
+        await UploadAsync(client, ct);
+        var (_, id) = await UploadAsync(client, ct);
+        var filtered = await HomeClient.DocumentsAsync(client, ct, HealthFilters);
+
+        var refused = Decode(await HomeClient.PostTypeFormAsync(client, filtered, "Pick", id, new() { ["chosenType"] = "" }, ct, enhanced: true));
+        AssertHealthList(refused);
+        Assert.Equal(1, WaitingCount(refused));
+
+        var assigned = Decode(await HomeClient.PostTypeFormAsync(client, filtered, "Pick", id, new() { ["chosenType"] = "Umowy" }, ct, enhanced: true));
+        AssertHealthList(assigned);
+        Assert.Equal(0, WaitingCount(assigned));
+        Assert.DoesNotContain("class=\"assigned\" role", assigned, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheCountOnEveryPageIncludesCollapsedItemsAndIgnoresFiltersAndItemsThatWaitForNothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var app = CreateHost(new InventedExtractor(HealthVisit(), Untyped("Pierwszy", null), Untyped("Drugi", null), Untyped("Trzeci", null)));
+        using var client = app.CreateClient();
+        var (empty, typedId) = await UploadAsync(client, ct);
+        Assert.Equal(0, WaitingCount(empty));
+        for (var i = 0; i < 3; i++)
+        {
+            await UploadAsync(client, ct);
+        }
+        using (var scope = app.Services.CreateScope())
+        {
+            var database = scope.ServiceProvider.GetRequiredService<HouseholdDbContext>();
+            var rejected = new StoredSource { Id = Guid.NewGuid(), Note = "Odrzucony typ", IntakeAt = DateTimeOffset.UtcNow };
+            database.Sources.AddRange(rejected, new StoredSource { Id = Guid.NewGuid(), Note = "Bez danych", IntakeAt = DateTimeOffset.UtcNow });
+            database.Items.Add(new ItemFacts(rejected.Id, null, "Typ spoza listy", "Odrzucony", null, """{"People":[],"Dates":[],"Amounts":[]}"""));
+            await database.SaveChangesAsync(ct);
+        }
+
+        foreach (var path in new[] { "/", "/payments", "/items", "/items" + HealthFilters, "/items?q=nic-takiego", $"/items/{typedId:D}", $"/items/{typedId:D}/edit" })
+        {
+            Assert.Equal(3, WaitingCount(Decode(await GetAsync(client, path, ct))));
+        }
+        var documents = await HomeClient.DocumentsAsync(client, ct);
+        Assert.Equal(3, Regex.Count(documents, "<details class=\"pending\"", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        Assert.DoesNotContain("Odrzucony", Card(documents), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -358,7 +484,7 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
 
         var (home, _) = await UploadAsync(client, ct);
 
-        Assert.DoesNotContain("<b>Pies", home, StringComparison.Ordinal);
+        Assert.DoesNotContain("<b>Pies</b>", home, StringComparison.Ordinal);
         Assert.DoesNotContain("<script>alert", home, StringComparison.Ordinal);
         Assert.Contains("<b>Pies</b>", Card(home), StringComparison.Ordinal);
     }
@@ -394,7 +520,7 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
 
         using var app = CreateHost(new InventedExtractor());
         using var client = app.CreateClient();
-        var home = await GetAsync(client, "/", ct);
+        var home = await GetAsync(client, "/items", ct);
 
         Assert.Contains("Dodaj do kalendarza", await GetAsync(client, HomeClient.AddPath, ct), StringComparison.Ordinal);
         var card = Card(home);
@@ -413,6 +539,33 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
         Assert.Contains("Stara polisa", Decode(await GetAsync(client, $"/notes/{typedId:D}", ct)), StringComparison.Ordinal);
     }
 
+    private const string HealthFilters = "?q=wizyta&type=Zdrowie";
+
+    private static ExtractedItem HealthVisit() => new("Zdrowie", null, "Wizyta kontrolna", null, [], [], [], [], []);
+
+    private static Dictionary<string, string> Decision(string handler, string choice) => handler switch
+    {
+        "Approve" => new() { ["name"] = PetName, ["description"] = "Poprawiony opis." },
+        "Pick" => new() { ["chosenType"] = choice },
+        _ => [],
+    };
+
+    private static void AssertHealthList(string documents)
+    {
+        Assert.Contains("name=\"q\" value=\"wizyta\"", documents, StringComparison.Ordinal);
+        Assert.Contains("<option value=\"Zdrowie\" selected=\"selected\">Zdrowie</option>", documents, StringComparison.Ordinal);
+        Assert.Contains("Znaleziono: 1", documents, StringComparison.Ordinal);
+        Assert.Contains("Wizyta kontrolna</a></h3>", documents, StringComparison.Ordinal);
+    }
+
+    /// <summary>The number on Dokumenty in the shared navigation; no element means none.</summary>
+    private static int WaitingCount(string page)
+    {
+        var count = Regex.Match(page, "<span class=\"count\"><span aria-hidden=\"true\">(\\d+)</span><span class=\"vh\">, bez typu: (\\d+)</span>", RegexOptions.None, TimeSpan.FromSeconds(1));
+        Assert.Equal(count.Groups[1].Value, count.Groups[2].Value);
+        return count.Success ? int.Parse(count.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
+    }
+
     private static ExtractedItem DogCourse() => new(null, null, "Kurs dla psa", null, [], [], [],
         [new("Pierwsze zajęcia", new DateOnly(2027, 1, 9), new TimeOnly(10, 0), null)],
         [new("Wpłata za kurs", new DateOnly(2027, 1, 5), null, 240, "PLN", null)],
@@ -427,7 +580,7 @@ public sealed class TypeSuggestionTests : IAsyncLifetime
     private static async Task<(string Home, Guid Id)> UploadAsync(HttpClient client, CancellationToken ct)
     {
         var receipt = await HomeClient.UploadAsync(client, await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct), "item.png", ct);
-        return (await GetAsync(client, "/", ct), HomeClient.ItemId(receipt));
+        return (await HomeClient.DocumentsAsync(client, ct), HomeClient.ItemId(receipt));
     }
 
     private static Task<string> GetAsync(HttpClient client, string path, CancellationToken ct) =>

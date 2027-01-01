@@ -134,7 +134,7 @@ internal static class PageNavigationCheck
     /// <summary>
     /// Runs <paramref name="act"/> and waits for the first frame that shows the destination. Fails if the document was
     /// replaced, or if any frame until then was empty, had no page background or was not dark.
-    /// Between two views of Zapisane only <paramref name="count"/> tells the rows have changed: Back changes the URL first.
+    /// Between two views of Dokumenty only <paramref name="count"/> tells the rows have changed: Back changes the URL first.
     /// </summary>
     private static async Task FollowAsync(IPage page, List<(string, double)>? timings, string path, Func<Task> act, Uri url, string title, string heading, string count = "")
     {
@@ -186,15 +186,15 @@ internal static class PageNavigationCheck
         var edit = new Uri(noteItem.AbsoluteUri + "/edit");
         var delete = new Uri(noteItem.AbsoluteUri + "/delete");
 
-        await ToAsync("Home → Zapisane", SharedLink(page, "Dokumenty"), list, "Zapisane", "Zapisane");
-        await ToAsync("Zapisane → Home (Dzisiaj)", SharedLink(page, "Kalendarz"), home, "Kalendarz", "Kalendarz");
+        await ToAsync("Home → Dokumenty", SharedLink(page, "Dokumenty"), list, "Dokumenty", "Dokumenty");
+        await ToAsync("Dokumenty → Home (Dzisiaj)", SharedLink(page, "Kalendarz"), home, "Kalendarz", "Kalendarz");
         await ToAsync("Kalendarz → details", EventLink(page, FileTitle), file, FileTitle, FileTitle);
         await ToAsync("Details → Home (Dzisiaj)", SharedLink(page, "Kalendarz"), home, "Kalendarz", "Kalendarz");
         await ToAsync("Kalendarz → note details", EventLink(page, NoteTitle), noteItem, NoteTitle, NoteTitle);
         await ToAsync("Details → note", Link("Pokaż źródło"), note, "Notatka", "Notatka");
         await ToAsync("Note → Home (Wróć do kalendarza)", Link("Wróć do kalendarza"), home, "Kalendarz", "Kalendarz");
-        await ToAsync("Home → Zapisane", SharedLink(page, "Dokumenty"), list, "Zapisane", "Zapisane");
-        await ToAsync("Zapisane → details", Link(NoteTitle), noteItem, NoteTitle, NoteTitle);
+        await ToAsync("Home → Dokumenty", SharedLink(page, "Dokumenty"), list, "Dokumenty", "Dokumenty");
+        await ToAsync("Dokumenty → details", Link(NoteTitle), noteItem, NoteTitle, NoteTitle);
         await ToAsync("Details → note", Link("Pokaż źródło"), note, "Notatka", "Notatka");
         await FollowAsync(page, timings, "Note → details (Back)", () => GoAsync(page, -1), noteItem, Title(NoteTitle), NoteTitle);
         foreach (var back in new[] { "Szczegóły", "Anuluj" })
@@ -205,7 +205,7 @@ internal static class PageNavigationCheck
             await ToAsync($"Delete confirmation → details ({back})", Link(back), noteItem, NoteTitle, NoteTitle);
         }
         await ToAsync("Details → Home (Dzisiaj)", SharedLink(page, "Kalendarz"), home, "Kalendarz", "Kalendarz");
-        await ToAsync("Home → Zapisane", SharedLink(page, "Dokumenty"), list, "Zapisane", "Zapisane");
+        await ToAsync("Home → Dokumenty", SharedLink(page, "Dokumenty"), list, "Dokumenty", "Dokumenty");
         await Assertions.Expect(page.Locator("#found p")).ToHaveTextAsync($"Wszystkie zapisane: {ItemCount}");
 
         ILocator Link(string name) => page.GetByRole(AriaRole.Link, new() { Name = name, Exact = true });
@@ -231,7 +231,9 @@ internal static class PageNavigationCheck
         page.Locator("#month .row").GetByRole(AriaRole.Link, new() { Name = title });
 
     internal static ILocator SharedLink(IPage page, string name) =>
-        page.GetByRole(AriaRole.Navigation, new() { Name = "Główna nawigacja" }).GetByRole(AriaRole.Link, new() { Name = name, Exact = true });
+        page.GetByRole(AriaRole.Navigation, new() { Name = "Główna nawigacja" }).GetByRole(AriaRole.Link,
+            // The Dokumenty badge is announced with a space before its comma in Chromium.
+            new() { NameRegex = new System.Text.RegularExpressions.Regex($"^{name}( *, bez typu: [0-9]+)?$") });
 
     internal static string Title(string page) => $"{page} – Household";
 
@@ -296,7 +298,7 @@ internal static class PageNavigationCheck
         }
 
         var month = page.Locator("#month-label");
-        var saved = page.GetByRole(AriaRole.Heading, new() { Name = "Zapisane", Level = 1 });
+        var saved = page.GetByRole(AriaRole.Heading, new() { Name = "Dokumenty", Level = 1 });
         var item = page.Locator("#item-title");
         var found = page.Locator("#found p");
         await LeaveAsync(150, Link("Następny miesiąc: styczeń 2027"), month.Filter(new() { HasText = "styczeń 2027" }));
@@ -364,17 +366,17 @@ internal static class PageNavigationCheck
         await page.GetByRole(AriaRole.Searchbox).FillAsync("pozycja 1");
         await page.GetByRole(AriaRole.Combobox, new() { Name = "Typ" }).SelectOptionAsync(School);
         var filtered = new Uri(home, "/items?q=pozycja+1&type=" + Uri.EscapeDataString(School).Replace("%20", "+", StringComparison.Ordinal));
-        await FollowAsync(page, timings, "Zapisane: search and type", () => page.GetByRole(AriaRole.Button, new() { Name = "Szukaj" }).ClickAsync(), filtered, Title("Zapisane"), "Zapisane", $"Znaleziono: {SchoolMatches}");
-        await FollowAsync(page, timings, "Filtered Zapisane → whole list (Back)", () => GoAsync(page, -1), list, Title("Zapisane"), "Zapisane", $"Wszystkie zapisane: {ItemCount}");
-        await FollowAsync(page, timings, "Zapisane → Home (Back)", () => GoAsync(page, -1), january, Title("Kalendarz"), "Kalendarz");
-        await FollowAsync(page, timings, "Home → Zapisane (Forward)", () => GoAsync(page, 1), list, Title("Zapisane"), "Zapisane");
-        await FollowAsync(page, timings, "Whole list → filtered Zapisane (Forward)", () => GoAsync(page, 1), filtered, Title("Zapisane"), "Zapisane", $"Znaleziono: {SchoolMatches}");
+        await FollowAsync(page, timings, "Dokumenty: search and type", () => page.GetByRole(AriaRole.Button, new() { Name = "Szukaj" }).ClickAsync(), filtered, Title("Dokumenty"), "Dokumenty", $"Znaleziono: {SchoolMatches}");
+        await FollowAsync(page, timings, "Filtered Dokumenty → whole list (Back)", () => GoAsync(page, -1), list, Title("Dokumenty"), "Dokumenty", $"Wszystkie zapisane: {ItemCount}");
+        await FollowAsync(page, timings, "Dokumenty → Home (Back)", () => GoAsync(page, -1), january, Title("Kalendarz"), "Kalendarz");
+        await FollowAsync(page, timings, "Home → Dokumenty (Forward)", () => GoAsync(page, 1), list, Title("Dokumenty"), "Dokumenty");
+        await FollowAsync(page, timings, "Whole list → filtered Dokumenty (Forward)", () => GoAsync(page, 1), filtered, Title("Dokumenty"), "Dokumenty", $"Znaleziono: {SchoolMatches}");
         var first = page.Locator(".entry h3 a").First;
         var firstTitle = await first.InnerTextAsync();
         var firstUrl = new Uri(home, Assert.IsType<string>(await first.GetAttributeAsync("href")));
-        await FollowAsync(page, null, "Filtered Zapisane → details", () => first.ClickAsync(), firstUrl, Title(firstTitle), firstTitle);
-        await FollowAsync(page, timings, "Details → filtered Zapisane (Back)", () => GoAsync(page, -1), filtered, Title("Zapisane"), "Zapisane");
-        await FollowAsync(page, timings, "Filtered Zapisane → details (Forward)", () => GoAsync(page, 1), firstUrl, Title(firstTitle), firstTitle);
+        await FollowAsync(page, null, "Filtered Dokumenty → details", () => first.ClickAsync(), firstUrl, Title(firstTitle), firstTitle);
+        await FollowAsync(page, timings, "Details → filtered Dokumenty (Back)", () => GoAsync(page, -1), filtered, Title("Dokumenty"), "Dokumenty");
+        await FollowAsync(page, timings, "Filtered Dokumenty → details (Forward)", () => GoAsync(page, 1), firstUrl, Title(firstTitle), firstTitle);
     }
 
     private static ILocator SelectedDay(IPage page, string day) => page.Locator($"#month [data-day='{day}'].selected");
@@ -607,26 +609,25 @@ internal static class PageNavigationCheck
 
             // An item's back link leads to the page it was opened from.
             await SharedLink(page, "Dokumenty").ClickAsync();
-            await Assertions.Expect(page).ToHaveTitleAsync(Title("Zapisane"));
+            await Assertions.Expect(page).ToHaveTitleAsync(Title("Dokumenty"));
             await AssertActiveAsync("Dokumenty");
             await page.Locator(".entry h3 a").First.ClickAsync();
             await Assertions.Expect(page.Locator("#item-title")).ToBeVisibleAsync();
             await Assertions.Expect(page.Locator("a.back")).ToHaveTextAsync("Dokumenty");
             await page.Locator("a.back").ClickAsync();
             await Assertions.Expect(page).ToHaveURLAsync(new Uri(home, "/items").AbsoluteUri);
-            await page.GetByRole(AriaRole.Link, new() { Name = "Powiadomienia", Exact = true }).ClickAsync();
-            await AssertAtAsync("notifications");
-            await page.Locator("summary.round").PressAsync("Enter");
+            var bell = page.Locator("#notifications");
+            await bell.Locator("> summary").ClickAsync();
+            await Assertions.Expect(bell.Locator(".panel")).ToBeVisibleAsync();
+            await page.Keyboard.PressAsync("Escape");
+            await Assertions.Expect(bell.Locator(".panel")).ToBeHiddenAsync();
+            await Assertions.Expect(bell.Locator("> summary")).ToBeFocusedAsync();
+            await page.Keyboard.PressAsync("Enter");
+            await page.Locator(".account > summary").PressAsync("Enter");
+            await Assertions.Expect(bell.Locator(".panel")).ToBeHiddenAsync();
             await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Wyloguj się" })).ToBeVisibleAsync();
             Assert.True(await page.EvaluateAsync<bool>(IsSameDocument));
             await HomeBrowserCheck.AssertNoOverflowAsync(page);
-        }
-
-        // A page swapped in place has the anchor in its URL and its section in view, but no :target.
-        async Task AssertAtAsync(string id)
-        {
-            await Assertions.Expect(page).ToHaveURLAsync(new Uri(home, "/#" + id).AbsoluteUri);
-            await Assertions.Expect(page.Locator("#" + id)).ToBeInViewportAsync();
         }
 
         async Task AssertActiveAsync(string name)
@@ -713,7 +714,7 @@ internal static class PageNavigationCheck
             await Assertions.Expect(page.Locator("#month")).Not.ToContainTextAsync("Spis licznika");
             reading.Release.TrySetResult();
             await Assertions.Expect(page.Locator("#month")).ToContainTextAsync("Spis licznika");
-            await Assertions.Expect(page.Locator("#untyped")).ToContainTextAsync("Nowy rachunek");
+            await Assertions.Expect(page.Locator(".app-nav .count")).ToHaveTextAsync("1, bez typu: 1");
             await SharedLink(page, "Płatności").ClickAsync();
             await Assertions.Expect(page.Locator("#payments")).ToContainTextAsync("Nowy rachunek");
             await SharedLink(page, "Dodaj").ClickAsync();
@@ -735,7 +736,7 @@ internal static class PageNavigationCheck
             await page.GetByLabel("Wpisz notatkę").FillAsync("Notatka bez odpowiedzi");
             await page.Locator("#intake button[type=submit]").ClickAsync();
             await SharedLink(page, "Dokumenty").ClickAsync();
-            await Assertions.Expect(page).ToHaveTitleAsync(Title("Zapisane"));
+            await Assertions.Expect(page).ToHaveTitleAsync(Title("Dokumenty"));
             fail.TrySetResult();
             await failed.Task.WaitAsync(TimeSpan.FromSeconds(10));
             await SharedLink(page, "Kalendarz").ClickAsync();
@@ -832,7 +833,7 @@ internal static class PageNavigationCheck
         else
         {
             await page.EvaluateAsync(MarkDocument);
-            await FollowAsync(page, timings, "Empty Zapisane → Dodaj", () => link.ClickAsync(), intake, Title("Dodaj"), "Dodaj");
+            await FollowAsync(page, timings, "Empty Dokumenty → Dodaj", () => link.ClickAsync(), intake, Title("Dodaj"), "Dodaj");
         }
         await Assertions.Expect(page).ToHaveURLAsync(intake.AbsoluteUri);
         await Assertions.Expect(page.Locator("#note")).ToBeInViewportAsync();

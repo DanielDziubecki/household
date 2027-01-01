@@ -111,7 +111,7 @@ public sealed class ItemDeletionTests : IAsyncLifetime
 
         Assert.Equal(bytes, await client.GetByteArrayAsync(new Uri(original, UriKind.Relative), Ct));
         Assert.Contains($"href=\"{detail}\"", await ReadAsync(client, "/items"), StringComparison.Ordinal);
-        AssertEntries(await ReadAsync(client, "/?month=2026-02"), await ReadAsync(client, "/payments"), "Próbny festyn", present: true);
+        AssertEntries(await ReadAsync(client, "/items"), await ReadAsync(client, "/?month=2026-02"), await ReadAsync(client, "/payments"), "Próbny festyn", present: true);
 
         using var deleted = await PostAsync(client, form.Action, form.Token);
         Assert.Equal(HttpStatusCode.Redirect, deleted.StatusCode);
@@ -121,8 +121,8 @@ public sealed class ItemDeletionTests : IAsyncLifetime
         Assert.Contains($"href=\"/items/{survivor:D}\"", list, StringComparison.Ordinal);
         var home = await ReadAsync(client, "/?month=2026-02");
         var payments = await ReadAsync(client, "/payments");
-        AssertEntries(home, payments, "Próbny festyn", present: false);
-        AssertEntries(home, payments, "Próbny koncert", present: true);
+        AssertEntries(list, home, payments, "Próbny festyn", present: false);
+        AssertEntries(list, home, payments, "Próbny koncert", present: true);
         Assert.Equal(bytes, await client.GetByteArrayAsync(new Uri($"/sources/{survivor:D}", UriKind.Relative), Ct));
 
         using (var scope = app.Services.CreateScope())
@@ -167,7 +167,7 @@ public sealed class ItemDeletionTests : IAsyncLifetime
         await ReadAsync(client, $"/items/{survivor:D}");
     }
 
-    private static void AssertEntries(string home, string payments, string title, bool present)
+    private static void AssertEntries(string documents, string home, string payments, string title, bool present)
     {
         foreach (var (section, heading) in new[]
         {
@@ -175,7 +175,7 @@ public sealed class ItemDeletionTests : IAsyncLifetime
             ("payments-label", $"{title}: wpłata"),
         })
         {
-            var card = Assert.Single(Regex.Matches(section == "payments-label" ? payments : home, $"<section[^>]*aria-labelledby=\"{section}\"[^>]*>(.*?)</section>",
+            var card = Assert.Single(Regex.Matches(section switch { "payments-label" => payments, "untyped-label" => documents, _ => home }, $"<section[^>]*aria-labelledby=\"{section}\"[^>]*>(.*?)</section>",
                 RegexOptions.Singleline, TimeSpan.FromSeconds(1))).Groups[1].Value;
             if (present)
             {

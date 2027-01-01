@@ -152,7 +152,7 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
             Assert.Equal(path == $"/items/{saved.Id}" ? $"/sign-in?destination=%2Fitems%2F{saved.Id}" : "/sign-in", LocationOf(response));
             Assert.Empty(await response.Content.ReadAsStringAsync(Ct));
         }
-        foreach (var path in new[] { "/", "/add", "/ask?handler=Ask", "/ask?handler=SaveAnswer", "/payments?handler=Paid", "/payments?handler=UndoPaid", $"/?handler=Pick&id={saved.Id}", $"/items/{saved.Id}", $"/items/{saved.Id}/edit", $"/items/{saved.Id}/delete", "/sign-out" })
+        foreach (var path in new[] { "/", "/add", "/ask?handler=Ask", "/ask?handler=SaveAnswer", "/payments?handler=Paid", "/payments?handler=UndoPaid", $"/items?handler=Accept&id={saved.Id}", $"/items?handler=Approve&id={saved.Id}", $"/items?handler=Pick&id={saved.Id}", $"/items/{saved.Id}", $"/items/{saved.Id}/edit", $"/items/{saved.Id}/delete", "/sign-out" })
         {
             using var response = await browser.PostAsync(path, new() { ["note"] = "Nieproszona notatka" });
             Assert.Equal("/sign-in", LocationOf(response));
@@ -442,7 +442,7 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         using var restarted = CreateHost(new FakeGoogle(), services: services => services.AddSingleton<TimeProvider>(clock));
         using var returning = new Browser(restarted) { Session = renewed };
 
-        Assert.Contains("<h1>Zapisane</h1>", await returning.ReadAsync("/items"), StringComparison.Ordinal);
+        Assert.Contains("<h1>Dokumenty</h1>", await returning.ReadAsync("/items"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -465,7 +465,8 @@ public sealed partial class AuthTests(PostgresFixture postgres) : IClassFixture<
         using var app = CreateHost(new FakeGoogle());
         using var browser = new Browser(app);
         using var signedIn = await browser.SignInAsync();
-        var form = SignOutForm().Match(await browser.ReadAsync("/"));
+        var account = Regex.Match(await browser.ReadAsync("/"), "<details class=\"pop account\".*?</details>", RegexOptions.Singleline, TimeSpan.FromSeconds(1));
+        var form = SignOutForm().Match(account.Value);
         Assert.Contains("Wyloguj się", form.Value, StringComparison.Ordinal);
 
         using var get = await browser.GetAsync("/sign-out");

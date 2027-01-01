@@ -14,13 +14,7 @@
 <link rel="stylesheet" href="~/theme.css">
 <link rel="stylesheet" href="~/home.css">
 <link rel="stylesheet" href="~/calendar.css">
-<link rel="stylesheet" href="~/untyped.css">
 <link rel="stylesheet" href="~/feedback.css">
-@if (Model.GmailProof is not null)
-{
-    <link rel="stylesheet" href="~/gmail-proof.css">
-}
-<link rel="stylesheet" href="~/notify.css">
 <partial name="_PageScripts" />
 </head>
 <body data-household-page>
@@ -59,30 +53,6 @@
           </div>
         </section>
     }
-    @if (Model.AssignedType is { } assigned)
-    {
-        <div class="notice" id="assigned" role="status">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
-          <div>
-            <h2>Przypisano typ: @assigned.TypeName</h2>
-            <p>@assigned.Title</p>
-            @if (assigned.IsNewType)
-            {
-                <p>Nowy typ jest na liście i będzie używany przy kolejnych dokumentach.</p>
-            }
-            <a href="/items/@assigned.SourceId">Zobacz odczytane dane</a>
-          </div>
-        </div>
-    }
-    @if (Model.Untyped is { } untyped)
-    {
-        <partial name="_TypeRegion" model="new TypeRegion(untyped)" />
-    }
-    @if (Model.GmailProof is { } gmailProof)
-    {
-        <partial name="_GmailProof" model="gmailProof" />
-    }
-    <partial name="_Notifications" />
   </main>
 </div>
 </body>

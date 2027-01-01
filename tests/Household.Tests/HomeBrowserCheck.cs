@@ -291,7 +291,7 @@ internal static class HomeBrowserCheck
     {
         await page.GotoAsync(home.AbsoluteUri);
         var signOut = page.GetByRole(AriaRole.Button, new() { Name = "Wyloguj się" });
-        await page.Locator("summary.round").PressAsync("Enter");
+        await page.Locator(".account > summary").PressAsync("Enter");
         Assert.True((await BoxAsync(signOut)).Height >= 44);
         await AssertNoOverflowAsync(page);
         await signOut.PressAsync("Enter");
@@ -382,7 +382,7 @@ internal static class HomeBrowserCheck
         await Assertions.Expect(pay).ToHaveCountAsync(unpaid);
         Assert.False(Assert.Single(posts).IsNavigationRequest);
 
-        await page.Locator(".app-nav").GetByRole(AriaRole.Link, new() { Name = "Dokumenty", Exact = true }).ClickAsync();
+        await PageNavigationCheck.SharedLink(page, "Dokumenty").ClickAsync();
         // Home links to items too: read the first link only after the list has replaced it.
         await Assertions.Expect(page).ToHaveURLAsync(new Uri(home, "/items").AbsoluteUri);
         var item = page.Locator("main a[href^='/items/']").First;
@@ -1087,24 +1087,18 @@ internal static class HomeBrowserCheck
             var next = page.Locator("#month [data-direction=next]");
             await next.PressAsync("Enter");
             await Assertions.Expect(month).ToHaveTextAsync("styczeń 2027");
-            var editor = page.Locator(".untyped-item").Filter(new() { HasText = "Przegląd komina" });
-            await editor.GetByText("Wpisz typ", new() { Exact = true }).PressAsync("Enter");
-            var typeName = editor.GetByLabel("Nazwa typu");
-            await typeName.FillAsync("Niedokończona nazwa");
-            await typeName.FocusAsync();
             extractor.File.Release.TrySetResult();
             await staleCalendar.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            await Assertions.Expect(typeName).ToBeFocusedAsync();
+            await Assertions.Expect(next).ToBeFocusedAsync();
             await next.PressAsync("Enter");
             await Assertions.Expect(month).ToHaveTextAsync("luty 2027");
             var februaryUrl = page.Url;
-            await typeName.FocusAsync();
-            await Assertions.Expect(typeName).ToHaveCSSAsync("outline-style", "solid");
+            await Assertions.Expect(next).ToHaveCSSAsync("outline-style", "solid");
             deliverCalendar.TrySetResult();
             await Assertions.Expect(page.Locator("#event-new")).ToContainTextAsync("Spis licznika");
-            await Assertions.Expect(page.Locator("#untyped")).ToContainTextAsync("Nowy rachunek");
-            await Assertions.Expect(typeName).ToHaveValueAsync("Niedokończona nazwa");
-            await Assertions.Expect(typeName).ToBeFocusedAsync();
+            await Assertions.Expect(page.Locator("main #types, main #notifications, main .gmail-proof")).ToHaveCountAsync(0);
+            await ExpectWaitingAsync(page, 2);
+            await Assertions.Expect(next).ToBeFocusedAsync();
             await Assertions.Expect(month).ToHaveTextAsync("luty 2027");
             Assert.Equal(februaryUrl, page.Url);
             Assert.Equal(1, Volatile.Read(ref posts));
@@ -1133,7 +1127,7 @@ internal static class HomeBrowserCheck
                 await submit.PressAsync("Enter");
                 var lost = feedback.GetByRole(AriaRole.Alert);
                 await Assertions.Expect(lost).ToContainTextAsync("Nie udało się potwierdzić wyniku");
-                await Assertions.Expect(lost.GetByRole(AriaRole.Link, new() { Name = "Otwórz Zapisane" })).ToHaveAttributeAsync("href", "/items");
+                await Assertions.Expect(lost.GetByRole(AriaRole.Link, new() { Name = "Otwórz Dokumenty" })).ToHaveAttributeAsync("href", "/items");
                 await Assertions.Expect(draft).ToHaveValueAsync(interruptedNote);
                 Assert.Equal(addUrl, page.Url);
                 Assert.Equal(beforeInterruption + 1, Volatile.Read(ref posts));
@@ -1261,6 +1255,18 @@ internal static class HomeBrowserCheck
         Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
     }
 
+    /// <summary>The number on Dokumenty in the shared navigation.</summary>
+    private static async Task ExpectWaitingAsync(IPage page, int expected)
+    {
+        var count = page.Locator(".app-nav .count");
+        await Assertions.Expect(count).ToHaveCountAsync(expected == 0 ? 0 : 1);
+        if (expected > 0)
+        {
+            await Assertions.Expect(count).ToHaveTextAsync($"{expected}, bez typu: {expected}");
+        }
+    }
+
+    /// <summary>An intake on Dodaj and a type decision in Dokumenty overlap: the count and the rows show both results.</summary>
     private static async Task CheckTypeActionDuringIntakeAsync(IPage page, Uri home, BrowserReviewHost.ReadingGate reading)
     {
         var addUrl = new Uri(home, HomeClient.AddPath).AbsoluteUri;
@@ -1268,11 +1274,12 @@ internal static class HomeBrowserCheck
         await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
         var draft = page.GetByLabel("Wpisz notatkę");
         var submit = page.Locator("#intake button[type=submit]");
-        var items = page.Locator("#types article");
-        var actionStatus = page.Locator("#action-status");
+        await ExpectWaitingAsync(page, 2);
+        var rows = page.Locator("#types .pending");
+        var status = page.Locator("#action-status");
         var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var deliver = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        const string pattern = "**/*handler=Pick";
+        const string pattern = "**/items?*handler=Pick*";
         Func<IRoute, Task> holdPick = async route =>
         {
             var old = await route.FetchAsync();
@@ -1286,7 +1293,8 @@ internal static class HomeBrowserCheck
             await draft.FillAsync(BrowserReviewHost.RegionExtractor.UntypedNote);
             await submit.PressAsync("Enter");
             await reading.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            await PageNavigationCheck.SharedLink(page, "Kalendarz").ClickAsync();
+            await PageNavigationCheck.SharedLink(page, "Dokumenty").ClickAsync();
+            await Assertions.Expect(rows).ToHaveCountAsync(2);
             await PickAsync("Przegląd komina");
             await answered.Task.WaitAsync(TimeSpan.FromSeconds(10));
             await page.RunAndWaitForResponseAsync(() =>
@@ -1295,11 +1303,14 @@ internal static class HomeBrowserCheck
                 return Task.CompletedTask;
             }, response => response.Request.Method == "POST" && response.Url == addUrl);
             deliver.TrySetResult();
-            await Assertions.Expect(actionStatus).ToHaveTextAsync("Przypisano typ Umowy: Przegląd komina.");
+            await Assertions.Expect(status).ToHaveTextAsync("Przypisano typ Umowy: Przegląd komina.");
             // The type answer was read before the note was saved: the card keeps both results.
-            await Assertions.Expect(items).ToHaveCountAsync(2);
-            await Assertions.Expect(items.Filter(new() { HasText = "Kurs ceramiki" })).ToHaveCountAsync(1);
-            await Assertions.Expect(items.Filter(new() { HasText = "Nowy rachunek" })).ToHaveCountAsync(1);
+            await Assertions.Expect(rows).ToHaveCountAsync(2);
+            var newRow = rows.Filter(new() { HasText = "Kurs ceramiki" });
+            await Assertions.Expect(newRow.GetByText("Nowe", new() { Exact = true })).ToHaveCountAsync(1);
+            await Assertions.Expect(rows.Filter(new() { HasText = "Nowy rachunek" })).ToHaveCountAsync(1);
+            await Assertions.Expect(page.Locator("#assigned")).ToContainTextAsync("Przegląd komina");
+            await ExpectWaitingAsync(page, 2);
         }
         finally
         {
@@ -1307,56 +1318,42 @@ internal static class HomeBrowserCheck
             await page.UnrouteAsync(pattern, holdPick);
         }
 
+        await PageNavigationCheck.SharedLink(page, "Dokumenty").ClickAsync();
+        await Assertions.Expect(rows).ToHaveCountAsync(2);
+        await Assertions.Expect(rows.Filter(new() { HasText = "Przegląd komina" })).ToHaveCountAsync(0);
         await PickAsync("Nowy rachunek");
-        await Assertions.Expect(actionStatus).ToHaveTextAsync("Przypisano typ Umowy: Nowy rachunek.");
+        await Assertions.Expect(status).ToHaveTextAsync("Przypisano typ Umowy: Nowy rachunek.");
+        await ExpectWaitingAsync(page, 1);
         await PickAsync("Kurs ceramiki");
-        await Assertions.Expect(actionStatus).ToHaveTextAsync("Przypisano typ Umowy: Kurs ceramiki.");
-        await Assertions.Expect(page.Locator("#untyped")).ToHaveCountAsync(0);
-        // With no card left, the item that finishes reading after the member came back to Kalendarz brings a new card.
-        var deliverReceipt = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Func<IRoute, Task> holdReceipt = async route =>
-        {
-            if (route.Request.Method != "POST")
-            {
-                await route.ContinueAsync();
-                return;
-            }
-            var response = await route.FetchAsync();
-            await deliverReceipt.Task;
-            await route.FulfillAsync(new() { Response = response });
-        };
-        var card = page.Locator("#untyped");
-        await page.RouteAsync(addUrl, holdReceipt);
-        try
-        {
-            await PageNavigationCheck.SharedLink(page, "Dodaj").ClickAsync();
-            await draft.FillAsync(BrowserReviewHost.RegionExtractor.UntypedNote);
-            await submit.PressAsync("Enter");
-            await Assertions.Expect(submit).ToHaveAttributeAsync("aria-busy", "true");
-            await PageNavigationCheck.SharedLink(page, "Płatności").ClickAsync();
-            await Assertions.Expect(page.Locator("#payments")).ToBeVisibleAsync();
-            deliverReceipt.TrySetResult();
-            await PageNavigationCheck.SharedLink(page, "Kalendarz").ClickAsync();
-            await Assertions.Expect(card.GetByRole(AriaRole.Heading, new() { Name = "Wybierz typ", Exact = true })).ToBeVisibleAsync();
-            Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
-        }
-        finally
-        {
-            deliverReceipt.TrySetResult();
-            await page.UnrouteAsync(addUrl, holdReceipt);
-        }
+        await Assertions.Expect(status).ToHaveTextAsync("Przypisano typ Umowy: Kurs ceramiki.");
+        await ExpectWaitingAsync(page, 0);
+        await Assertions.Expect(page.Locator("#types").GetByRole(AriaRole.Link, new() { Name = "Zobacz odczytane dane" })).ToBeVisibleAsync();
 
-        await Assertions.Expect(items).ToHaveCountAsync(1);
-        await AssertNoOverflowAsync(page);
+        await PageNavigationCheck.SharedLink(page, "Dodaj").ClickAsync();
+        await ExpectWaitingAsync(page, 0);
+        await draft.FillAsync(BrowserReviewHost.RegionExtractor.UntypedNote);
+        await submit.PressAsync("Enter");
+        await ExpectWaitingAsync(page, 1);
+        await Assertions.Expect(page.Locator("main #types")).ToHaveCountAsync(0);
+        await PageNavigationCheck.SharedLink(page, "Dokumenty").ClickAsync();
+        await Assertions.Expect(rows).ToHaveCountAsync(1);
         await PickAsync("Kurs ceramiki");
-        await Assertions.Expect(items).ToHaveCountAsync(0);
+        await ExpectWaitingAsync(page, 0);
+        await AssertNoOverflowAsync(page);
+        Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
+        await PageNavigationCheck.SharedLink(page, "Kalendarz").ClickAsync();
+        await Assertions.Expect(page.Locator("#month")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("main #types, main #notifications, main .gmail-proof")).ToHaveCountAsync(0);
+        await ExpectWaitingAsync(page, 0);
+        Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
 
         async Task PickAsync(string title)
         {
-            var item = items.Filter(new() { HasText = title });
-            await item.GetByText("Wybierz istniejący typ", new() { Exact = true }).PressAsync("Enter");
-            await item.GetByLabel("Istniejący typ").SelectOptionAsync("Umowy");
-            await item.GetByRole(AriaRole.Button, new() { Name = "Przypisz wybrany typ" }).PressAsync("Enter");
+            var row = rows.Filter(new() { HasText = title });
+            await row.Locator("> summary").PressAsync("Enter");
+            await row.GetByText("Wybierz istniejący typ", new() { Exact = true }).PressAsync("Enter");
+            await row.GetByLabel("Istniejący typ").SelectOptionAsync("Umowy");
+            await row.GetByRole(AriaRole.Button, new() { Name = "Przypisz wybrany typ" }).PressAsync("Enter");
         }
     }
 
@@ -1776,18 +1773,39 @@ internal static class HomeBrowserCheck
             await submit.ClickAsync();
             await Assertions.Expect(submit).Not.ToHaveAttributeAsync("aria-busy", "true");
         }
-        var month = new Uri(home, "?month=2027-01").AbsoluteUri;
-        await page.GotoAsync(month);
+        await ExpectWaitingAsync(page, 3);
+        var list = new Uri(home, "/items?q=figi").AbsoluteUri;
+        await page.GotoAsync(new Uri(home, "/items").AbsoluteUri);
+        foreach (var (width, height) in new[] { (1280, 900), (375, 800) })
+        {
+            await page.SetViewportSizeAsync(width, height);
+            await AssertNoOverflowAsync(page);
+            var first = await BoxAsync(page.Locator("#results .entry h3").First);
+            Assert.True(first.Y + first.Height <= (width == 375 ? (await BoxAsync(page.Locator(".app-nav"))).Y : height));
+            if (width == 375)
+            {
+                var query = await BoxAsync(page.Locator("#q"));
+                var filter = await BoxAsync(page.Locator("#type"));
+                Assert.InRange(filter.Y - query.Y - query.Height, 0, 16);
+                Assert.True(filter.Height >= 44 && filter.Width < query.Width);
+            }
+        }
+        await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
+        await page.GetByRole(AriaRole.Searchbox).FillAsync("figi");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Szukaj" }).ClickAsync();
+        Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
+        await Assertions.Expect(page).ToHaveURLAsync(list);
         await page.EvaluateAsync("""
-            () => window.homeBeforeTypes = ['#month', '.app-header', '#notifications']
+            () => window.homeBeforeTypes = ['.app-header', '#saved-search', '#q']
                 .map(selector => document.querySelector(selector))
             """);
         var card = page.GetByRole(AriaRole.Region, new() { Name = "Wybierz typ" });
-        var items = card.Locator("article");
+        var items = card.Locator(".pending");
         var status = page.Locator("#action-status[role=status]");
         var confirmation = page.Locator("#types").GetByRole(AriaRole.Link, new() { Name = "Zobacz odczytane dane" });
         await Assertions.Expect(items).ToHaveCountAsync(3);
         await card.GetByText("Pozostałe bez typu: 1").PressAsync("Enter");
+        await items.Last.Locator("> summary").PressAsync("Enter");
         var accept = items.Last.GetByRole(AriaRole.Button, new() { Name = "Zaakceptuj typ" });
         Assert.True((await BoxAsync(accept)).Height >= 44);
         await accept.PressAsync("Enter");
@@ -1795,6 +1813,7 @@ internal static class HomeBrowserCheck
         await Assertions.Expect(card.GetByText("Typ „Zwierzęta domowe” już istnieje.")).ToHaveCountAsync(2);
         await Assertions.Expect(items.First.GetByLabel("Istniejący typ")).ToHaveValueAsync("Zwierzęta domowe");
 
+        await items.First.Locator("> summary").PressAsync("Enter");
         await items.First.GetByText("Popraw", new() { Exact = true }).PressAsync("Enter");
         var name = items.First.GetByLabel("Nazwa typu");
         var about = items.First.GetByLabel("Krótki opis");
@@ -1815,7 +1834,7 @@ internal static class HomeBrowserCheck
         await page.SetViewportSizeAsync(375, 800);
         var item = Guid.Parse(Assert.IsType<string>(await items.First.GetAttributeAsync("data-type-item")));
         var form = items.First.Locator("form.fields:visible");
-        await CheckRegionFailuresAsync(page, "**/*handler=Approve", approve,
+        await CheckRegionFailuresAsync(page, "**/items?*handler=Approve*", approve,
             "Przypisuję typ: Kurs posłuszeństwa dla Figi…", "Nie udało się potwierdzić zmiany", form,
             $"<div id=\"types\" data-type-item=\"{item:D}\"></div>", async () =>
             {
@@ -1829,6 +1848,7 @@ internal static class HomeBrowserCheck
         await approve.PressAsync("Enter");
         await CheckAssignmentAsync("Opieka nad psem", 1);
 
+        await items.First.Locator("> summary").PressAsync("Enter");
         var picker = card.GetByLabel("Istniejący typ");
         await Assertions.Expect(picker).ToHaveValueAsync("Zwierzęta domowe");
         await picker.PressAsync("Home");
@@ -1851,19 +1871,21 @@ internal static class HomeBrowserCheck
             await Assertions.Expect(items).ToHaveCountAsync(remaining);
             await Assertions.Expect(confirmation).ToBeFocusedAsync();
             await Assertions.Expect(confirmation).ToBeInViewportAsync();
-            Assert.True(await ScrollAsync(page) > 0);
+            await ExpectWaitingAsync(page, remaining);
+            await Assertions.Expect(page.Locator("#results .entry").Filter(new() { HasText = type })).Not.ToHaveCountAsync(0);
+            await Assertions.Expect(page.Locator("#found p")).ToHaveTextAsync("Znaleziono: 3");
             await Assertions.Expect(page.Locator("#types [role=status]")).ToHaveCountAsync(0);
             await CheckHomeAsync();
         }
 
         async Task CheckHomeAsync()
         {
-            Assert.Equal(month, page.Url);
+            Assert.Equal(list, page.Url);
             Assert.True(await page.EvaluateAsync<bool>("""
                 () => window.homeBeforeTypes?.every((node, i) => node ===
-                    document.querySelector(['#month', '.app-header', '#notifications'][i]))
+                    document.querySelector(['.app-header', '#saved-search', '#q'][i]))
                 """));
-            await Assertions.Expect(page.Locator("#month-label")).ToHaveTextAsync("styczeń 2027");
+            await Assertions.Expect(page.GetByRole(AriaRole.Searchbox)).ToHaveValueAsync("figi");
             await AssertNoOverflowAsync(page);
         }
     }
@@ -1878,22 +1900,33 @@ internal static class HomeBrowserCheck
             await page.Locator("#file").SetInputFilesAsync(HomeClient.FixturePath("image.png"));
             await page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" }).ClickAsync();
             await Assertions.Expect(page.Locator("#intake-feedback:target")).ToContainTextAsync("Zapisano: Kurs posłuszeństwa dla Figi");
-            await PageNavigationCheck.SharedLink(page, "Kalendarz").PressAsync("Enter");
+            await page.GotoAsync(new Uri(home, "/items?q=figi&type=Umowy").AbsoluteUri);
+            await page.Locator(".pending > summary").PressAsync("Enter");
             await page.GetByText("Popraw", new() { Exact = true }).PressAsync("Enter");
             await page.GetByLabel("Nazwa typu").FillAsync("Inne");
             await page.GetByRole(AriaRole.Button, new() { Name = "Zapisz i przypisz typ" }).PressAsync("Enter");
             await Assertions.Expect(page.GetByText("Nazwy „Inne” nie można użyć.")).ToBeVisibleAsync();
+            await CheckFiltersAsync();
             await page.GetByText("Wybierz istniejący typ", new() { Exact = true }).PressAsync("Enter");
             await page.GetByLabel("Istniejący typ").SelectOptionAsync("Zwierzęta domowe");
             await page.GetByRole(AriaRole.Button, new() { Name = "Przypisz wybrany typ" }).PressAsync("Enter");
             await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Przypisano typ: Zwierzęta domowe" })).ToBeInViewportAsync();
-            await page.Locator(".app-nav").GetByRole(AriaRole.Link, new() { Name = "Dokumenty", Exact = true }).PressAsync("Enter");
+            await CheckFiltersAsync();
+            await ExpectWaitingAsync(page, 0);
+            await PageNavigationCheck.SharedLink(page, "Dokumenty").PressAsync("Enter");
             await page.GetByRole(AriaRole.Searchbox).FillAsync("figi");
             await page.GetByRole(AriaRole.Button, new() { Name = "Szukaj" }).PressAsync("Enter");
             await Assertions.Expect(page.Locator("#found p")).ToHaveTextAsync("Znaleziono: 4");
             await page.GetByRole(AriaRole.Link, new() { Name = "Wyczyść", Exact = true }).PressAsync("Enter");
             await Assertions.Expect(page.Locator("#found p")).ToHaveTextAsync("Wszystkie zapisane: 4");
             await Assertions.Expect(page.GetByRole(AriaRole.Searchbox)).ToHaveValueAsync("");
+
+            async Task CheckFiltersAsync()
+            {
+                await Assertions.Expect(page.GetByRole(AriaRole.Searchbox)).ToHaveValueAsync("figi");
+                await Assertions.Expect(page.Locator("#type")).ToHaveValueAsync("Umowy");
+                await Assertions.Expect(page.Locator("#found p")).ToHaveTextAsync("Znaleziono: 1");
+            }
         }
         finally
         {
@@ -1978,7 +2011,7 @@ internal static class HomeBrowserCheck
         await Assertions.Expect(updated).ToHaveCountAsync(1);
         await Assertions.Expect(updated.GetByText("642,50 zł")).ToHaveCountAsync(1);
 
-        await page.Locator(".app-nav").GetByRole(AriaRole.Link, new() { Name = "Dokumenty", Exact = true }).PressAsync("Enter");
+        await PageNavigationCheck.SharedLink(page, "Dokumenty").PressAsync("Enter");
         await page.Locator($"#results a[href='{failedPdf}']").PressAsync("Enter");
         var unreadHeading = page.GetByRole(AriaRole.Heading, new() { Name = "Nie udało się odczytać danych" });
         await Assertions.Expect(unreadHeading).ToBeVisibleAsync();
@@ -2079,9 +2112,9 @@ internal static class HomeBrowserCheck
     {
         await AssertNoOverflowAsync(page);
         await PageNavigationCheck.SharedLink(page, "Dokumenty").ClickAsync();
-        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveTextAsync("Zapisane");
+        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveTextAsync("Dokumenty");
         await AssertDarkAsync(page);
-        var entries = page.GetByRole(AriaRole.Listitem);
+        var entries = page.Locator("#results .entry");
         var archiveCount = await entries.CountAsync();
         Assert.True(archiveCount > 1);
         const string longTitle = "Wycieczka klasy 4b do Torunia, zgoda rodzica i harmonogram wpłat";
