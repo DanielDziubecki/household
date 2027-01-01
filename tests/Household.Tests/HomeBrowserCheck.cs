@@ -433,16 +433,14 @@ internal static class HomeBrowserCheck
         var context = await browser.NewContextAsync(new BrowserNewContextOptions { ViewportSize = new() { Width = 375, Height = 800 } });
         var page = await context.NewPageAsync();
         var home = Assert.IsType<Uri>(client.BaseAddress);
-        await page.GotoAsync(home.AbsoluteUri);
-        var ask = page.GetByRole(AriaRole.Region, new() { Name = "Zapytaj" });
+        var askUrl = new Uri(home, "/ask").AbsoluteUri;
+        await page.GotoAsync(askUrl);
+        var ask = page.GetByRole(AriaRole.Region, new() { Name = "Pytanie i odpowiedź" });
         var input = ask.GetByLabel("Twoje pytanie");
         var submit = ask.GetByRole(AriaRole.Button, new() { Name = "Zapytaj" });
-        var draft = page.GetByLabel("Wpisz notatkę");
         var status = ask.GetByRole(AriaRole.Status);
         var source = ask.Locator(".ask-source");
-        Assert.True((await BoxAsync(ask)).Y >= (await BoxAsync(page.Locator("#month"))).Y);
-        await draft.FillAsync("Niedokończona notatka");
-        await page.EvaluateAsync("() => window.askHomeControls = ['#month', '.app-header', '#note'].map(s => document.querySelector(s))");
+        await page.EvaluateAsync("() => window.askHomeControls = ['.app-header', '.app-nav'].map(s => document.querySelector(s))");
         try
         {
             await input.FillAsync("Do której jest przychodnia?");
@@ -463,15 +461,14 @@ internal static class HomeBrowserCheck
         Assert.Equal(2, router.Requests.Count);
         Assert.Single(router.ContentRequests);
         await Assertions.Expect(input).ToHaveValueAsync("");
-        await Assertions.Expect(draft).ToHaveValueAsync("Niedokończona notatka");
-        await Assertions.Expect(page).ToHaveURLAsync(home.AbsoluteUri);
-        Assert.True(await page.EvaluateAsync<bool>("() => window.askHomeControls?.every((node, i) => node === document.querySelector(['#month', '.app-header', '#note'][i]))"));
+        await Assertions.Expect(page).ToHaveURLAsync(askUrl);
+        Assert.True(await page.EvaluateAsync<bool>("() => window.askHomeControls?.every((node, i) => node === document.querySelector(['.app-header', '.app-nav'][i]))"));
         await AssertNoOverflowAsync(page);
         await source.ClickAsync();
         await Assertions.Expect(page).ToHaveURLAsync(new Uri(home, $"/notes/{note}").AbsoluteUri);
         await Assertions.Expect(page.Locator(".note-text")).ToContainTextAsync("18:00");
 
-        await page.GotoAsync(home.AbsoluteUri);
+        await page.GotoAsync(askUrl);
         const string pageQuestion = "Do kiedy są zapisy na półkolonie zimowe w hali przy ulicy Szkolnej?";
         await input.FillAsync(pageQuestion);
         await input.PressAsync("Enter");
@@ -491,7 +488,7 @@ internal static class HomeBrowserCheck
         await Assertions.Expect(input).ToHaveValueAsync("Jeszcze jedno pytanie");
         await Assertions.Expect(ask.Locator(".said")).ToHaveTextAsync(pageFact);
         await Assertions.Expect(source).ToHaveCountAsync(1);
-        await Assertions.Expect(page).ToHaveURLAsync(home.AbsoluteUri);
+        await Assertions.Expect(page).ToHaveURLAsync(askUrl);
         Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
         await AssertScrollAsync(page, scroll);
         await openNote.ClickAsync();
@@ -500,10 +497,10 @@ internal static class HomeBrowserCheck
         await Assertions.Expect(page).ToHaveURLAsync(new Uri(home, $"/notes/{savedPage}#page-label").AbsoluteUri);
         await Assertions.Expect(page.Locator(".saved-page")).ToContainTextAsync(pageFact);
 
-        await page.GotoAsync(home.AbsoluteUri);
+        await page.GotoAsync(askUrl);
         var pause = ask.Locator(".ask-paused");
         await Assertions.Expect(pause).ToHaveCountAsync(0);
-        await page.EvaluateAsync("() => window.askHomeControls = ['#month', '.app-header', '#note'].map(s => document.querySelector(s))");
+        await page.EvaluateAsync("() => window.askHomeControls = ['.app-header', '.app-nav'].map(s => document.querySelector(s))");
         await using (var scope = host.Services.CreateAsyncScope())
         {
             var services = scope.ServiceProvider;
@@ -529,7 +526,7 @@ internal static class HomeBrowserCheck
         await submit.ClickAsync();
         await Assertions.Expect(pause).ToHaveCountAsync(0);
         await Assertions.Expect(ask.Locator(".said")).ToHaveTextAsync(pageFact);
-        Assert.True(await page.EvaluateAsync<bool>("() => window.askHomeControls?.every((node, i) => node === document.querySelector(['#month', '.app-header', '#note'][i]))"));
+        Assert.True(await page.EvaluateAsync<bool>("() => window.askHomeControls?.every((node, i) => node === document.querySelector(['.app-header', '.app-nav'][i]))"));
 
         router.Respond = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
         await input.FillAsync(pageQuestion);
@@ -567,12 +564,13 @@ internal static class HomeBrowserCheck
         await using var context = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 375, Height = 800 } });
         var page = await context.NewPageAsync();
         var home = Assert.IsType<Uri>(client.BaseAddress);
+        var askUrl = new Uri(home, "/ask").AbsoluteUri;
         // The unbroken question finds the note by its first five letters.
         foreach (var question in new[] { string.Concat(Enumerable.Repeat("co zabrać ", 30))[..299] + "?", "zabrać" + new string('w', 294) })
         {
             Assert.Equal(300, question.Length);
-            await page.GotoAsync(home.AbsoluteUri);
-            var ask = page.GetByRole(AriaRole.Region, new() { Name = "Zapytaj" });
+            await page.GotoAsync(askUrl);
+            var ask = page.GetByRole(AriaRole.Region, new() { Name = "Pytanie i odpowiedź" });
             await ask.GetByLabel("Twoje pytanie").FillAsync(question);
             await ask.GetByRole(AriaRole.Button, new() { Name = "Zapytaj" }).ClickAsync();
             await ask.GetByRole(AriaRole.Button, new() { Name = "Zapisz jako notatkę" }).ClickAsync();
@@ -621,14 +619,15 @@ internal static class HomeBrowserCheck
         await using var context = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 375, Height = 800 } });
         var page = await context.NewPageAsync();
         var home = Assert.IsType<Uri>(client.BaseAddress);
-        await page.GotoAsync(home.AbsoluteUri);
+        var askUrl = new Uri(home, "/ask").AbsoluteUri;
+        await page.GotoAsync(askUrl);
         await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
-        var ask = page.GetByRole(AriaRole.Region, new() { Name = "Zapytaj" });
+        var ask = page.GetByRole(AriaRole.Region, new() { Name = "Pytanie i odpowiedź" });
         await ask.GetByLabel("Twoje pytanie").FillAsync(AskEvaluation.WorkshopQuestion);
         await ask.GetByRole(AriaRole.Button, new() { Name = "Zapytaj" }).ClickAsync();
         await Assertions.Expect(ask.Locator(".said")).ToHaveTextAsync(AskEvaluation.WorkshopPage);
         Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
-        await Assertions.Expect(page).ToHaveURLAsync(home.AbsoluteUri);
+        await Assertions.Expect(page).ToHaveURLAsync(askUrl);
         await ask.Locator(".ask-source").ClickAsync();
         await Assertions.Expect(page).ToHaveURLAsync(new Uri(home, $"/notes/{source}#page-label").AbsoluteUri);
         await Assertions.Expect(page.Locator(".saved-page")).ToContainTextAsync(AskEvaluation.WorkshopPage);
@@ -648,28 +647,20 @@ internal static class HomeBrowserCheck
         var page = await context.NewPageAsync();
         await page.GotoAsync(home.AbsoluteUri);
         await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
+        var add = new Uri(home, HomeClient.AddPath).AbsoluteUri;
         var note = page.GetByLabel("Wpisz notatkę");
-        var picker = page.Locator("#file");
-        var outsideForm = page.Locator(".app-nav").GetByRole(AriaRole.Link, new() { Name = "Dokumenty", Exact = true });
-        await picker.SetInputFilesAsync(HomeClient.FixturePath("event-document.pdf"));
-        await note.FillAsync("Stary szkic");
-        await page.EvaluateAsync("() => window.oldHomeForm = document.querySelector('#intake form')");
-        await outsideForm.ClickAsync();
-        await page.Locator(".app-nav").GetByRole(AriaRole.Link, new() { Name = "Kalendarz", Exact = true }).ClickAsync();
-        await Assertions.Expect(note).ToHaveValueAsync("");
-        Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
-        Assert.False(await page.EvaluateAsync<bool>("() => window.oldHomeForm.isConnected"));
-        var detached = await page.EvaluateAsync<string>("() => window.oldHomeForm.outerHTML");
-        await picker.SetInputFilesAsync(HomeClient.FixturePath("event-screenshot.jpg"));
+        var month = page.Locator("#month");
+        await PasteAsync(month, text: "Tekst ze schowka");
+        await Assertions.Expect(page).ToHaveURLAsync(home.AbsoluteUri);
+        await Assertions.Expect(month).ToBeVisibleAsync();
         var bytes = await File.ReadAllBytesAsync(HomeClient.FixturePath("event-screenshot.png"));
-        await outsideForm.FocusAsync();
-        await PasteAsync(outsideForm, bytes, another: await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png")));
+        await PasteAsync(month, bytes, another: await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png")));
+        await Assertions.Expect(page).ToHaveURLAsync(add);
+        Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
         var preview = page.GetByRole(AriaRole.Img, new() { Name = "Podgląd wklejonego obrazu" });
         await Assertions.Expect(preview).ToBeVisibleAsync();
         Assert.True(await preview.EvaluateAsync<bool>("image => image.decode().then(() => image.naturalWidth > 0)"));
         await Assertions.Expect(page.GetByText("Wklejony obraz", new() { Exact = true })).ToBeVisibleAsync();
-        await Assertions.Expect(outsideForm).ToBeFocusedAsync();
-        Assert.Equal(detached, await page.EvaluateAsync<string>("() => window.oldHomeForm.outerHTML"));
         Assert.Empty(posts.Files);
         var submit = page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" });
         await submit.ClickAsync();
@@ -692,7 +683,7 @@ internal static class HomeBrowserCheck
         }
         var saved = page.Locator("#intake-feedback");
         await Assertions.Expect(saved).ToContainTextAsync("Zapisano: Nowy rachunek");
-        var details = page.Locator("#event-new").GetByRole(AriaRole.Link);
+        var details = saved.GetByRole(AriaRole.Link, new() { Name = "Zobacz odczytane dane" });
         var href = Assert.IsType<string>(await details.GetAttributeAsync("href"));
         var original = await page.APIRequest.GetAsync(new Uri(home, "/sources/" + href.Split('/')[^1]).AbsoluteUri);
         Assert.True(original.Ok);
@@ -710,7 +701,7 @@ internal static class HomeBrowserCheck
     {
         await using var host = BrowserReviewHost.Create(connectionString, SourceStatus.Succeeded, clock);
         using var client = host.CreateClient();
-        var home = Assert.IsType<Uri>(client.BaseAddress).AbsoluteUri;
+        var home = new Uri(Assert.IsType<Uri>(client.BaseAddress), HomeClient.AddPath).AbsoluteUri;
         await using var context = await browser.NewContextAsync(new() { ViewportSize = new() { Width = 375, Height = 800 } });
         await context.AddInitScriptAsync("""
             Object.defineProperty(navigator, 'clipboard', { value: {
@@ -742,7 +733,7 @@ internal static class HomeBrowserCheck
         var remove = page.GetByRole(AriaRole.Button, new() { Name = "Usuń wklejony obraz", Exact = true });
         var submit = page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza", Exact = true });
         var preview = page.GetByRole(AriaRole.Img, new() { Name = "Podgląd wklejonego obrazu" });
-        var problem = page.Locator("#intake .box").GetByRole(AriaRole.Alert);
+        var problem = page.Locator("#intake .drop").GetByRole(AriaRole.Alert);
         var fileName = page.Locator("#file-name");
         await Assertions.Expect(paste).ToBeVisibleAsync();
         await note.FillAsync("Wymyślony szkic");
@@ -827,7 +818,7 @@ internal static class HomeBrowserCheck
                 Interlocked.Increment(ref requests);
             }
         };
-        await page.GotoAsync(home.AbsoluteUri);
+        await page.GotoAsync(new Uri(home, HomeClient.AddPath).AbsoluteUri);
         var note = page.GetByLabel("Wpisz notatkę");
         var submit = page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" });
         var fileName = page.Locator("#file-name");
@@ -928,7 +919,7 @@ internal static class HomeBrowserCheck
             app.Use(async (context, proceed) =>
             {
                 var request = context.Request;
-                if (HttpMethods.IsPost(request.Method) && request.Path == "/")
+                if (HttpMethods.IsPost(request.Method) && request.Path == HomeClient.AddPath)
                 {
                     var type = MediaTypeHeaderValue.Parse(request.ContentType ?? "");
                     Assert.Equal("multipart/form-data", type.MediaType.Value);
