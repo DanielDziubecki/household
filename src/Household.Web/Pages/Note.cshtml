@@ -71,7 +71,7 @@
                 @foreach (var source in Model.Citations)
                 {
                     <li><a class="ask-source" href="@source.Url">
-                      <span><strong>@source.Title</strong> <span class="meta">@(source.Field == EvidenceField.Page ? "Zapisana strona" : "Notatka"), dodano @HomeCalendar.IntakeLabel(source.Added)</span></span>
+                      <span><strong>@source.Title</strong> <span class="meta">@source.Kind, dodano @HomeCalendar.IntakeLabel(source.Added)</span></span>
                       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9.500 6 6 6-6 6"/></svg>
                     </a></li>
                 }

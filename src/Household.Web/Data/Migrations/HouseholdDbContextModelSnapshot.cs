@@ -20,8 +20,8 @@ namespace Household.Web.Data.Migrations
                 .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
-            NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "vector");
+            NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("Household.Web.Data.ApprovedType", b =>
                 {
@@ -44,14 +44,69 @@ namespace Household.Web.Data.Migrations
                     b.ToTable("approved_types", (string)null);
                 });
 
+            modelBuilder.Entity("Household.Web.Data.AskFileReplacedValue", b =>
+                {
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Text")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Qualifier")
+                        .HasColumnType("text");
+
+                    b.HasKey("SourceId", "Kind", "Text", "Qualifier");
+
+                    b.ToTable("ask_file_replaced_values", (string)null);
+                });
+
+            modelBuilder.Entity("Household.Web.Data.AskFileText", b =>
+                {
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ClaimId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("DeferredDay")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Text")
+                        .HasColumnType("text");
+
+                    b.HasKey("SourceId");
+
+                    b.ToTable("ask_file_texts", (string)null);
+                });
+
             modelBuilder.Entity("Household.Web.Data.AskSearchChunk", b =>
                 {
-                    b.Property<Guid>("SourceId").HasColumnType("uuid");
-                    b.Property<int>("Field").HasColumnType("integer");
-                    b.Property<int>("Ordinal").HasColumnType("integer");
-                    b.Property<byte[]>("Freshness").IsRequired().HasColumnType("bytea");
-                    b.Property<string>("Model").IsRequired().HasColumnType("text");
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Field")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("Freshness")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.HasKey("SourceId", "Field", "Ordinal");
+
                     b.ToTable("ask_search_chunks", (string)null);
                 });
 
@@ -391,6 +446,24 @@ namespace Household.Web.Data.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("data_protection_keys", (string)null);
+                });
+
+            modelBuilder.Entity("Household.Web.Data.AskFileReplacedValue", b =>
+                {
+                    b.HasOne("Household.Web.Data.StoredSource", null)
+                        .WithMany()
+                        .HasForeignKey("SourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Household.Web.Data.AskFileText", b =>
+                {
+                    b.HasOne("Household.Web.Data.StoredSource", null)
+                        .WithOne()
+                        .HasForeignKey("Household.Web.Data.AskFileText", "SourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Household.Web.Data.AskSearchChunk", b =>

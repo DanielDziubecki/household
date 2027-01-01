@@ -1,6 +1,7 @@
 using System.Globalization;
 using Household.Web.Calendar;
 using Household.Web.Data;
+using Microsoft.EntityFrameworkCore;
 using static Household.Web.Ask.AskEvidence;
 
 namespace Household.Web.Ask;
@@ -10,7 +11,15 @@ public enum AskOutcome { Empty, Blank, TooLong, Unknown, Unconfigured, Limit, Fa
 public sealed record AskCitation(Guid SourceId, EvidenceField Field, string Title, DateTimeOffset Added)
 {
     public bool CurrentFields { get; init; }
-    public string Url => CurrentFields ? $"/items/{SourceId:D}" : $"/notes/{SourceId:D}{(Field == EvidenceField.Page ? "#page-label" : "")}";
+    public string Url => CurrentFields || Field == EvidenceField.File
+        ? $"/items/{SourceId:D}" : $"/notes/{SourceId:D}{(Field == EvidenceField.Page ? "#page-label" : "")}";
+
+    public string Kind => Field switch
+    {
+        EvidenceField.Page => "Zapisana strona",
+        EvidenceField.File => "Plik",
+        _ => "Notatka",
+    };
 
     internal static AskCitation ForSource(Guid id, EvidenceField field, string? title, DateTimeOffset added) =>
         new(id, field, string.IsNullOrWhiteSpace(title) ? "Bez tytułu" : title, added);
@@ -23,6 +32,8 @@ public sealed record AskResult(AskOutcome Outcome = AskOutcome.Empty, string Que
     public IReadOnlyList<AskCitation> Citations { get; init; } = [];
     public CalculatedAnswer? Calculation { get; init; }
     public string? SavePayload { get; init; }
+    public bool FileReadingPaused { get; init; }
+    public bool QuestionsAtLimit { get; init; }
 }
 
 public sealed class AskService(HouseholdDbContext database, AskUsageStore usage, OpenRouterAnswerReader reader,
@@ -93,9 +104,15 @@ public sealed class AskService(HouseholdDbContext database, AskUsageStore usage,
             {
                 observation.Selected = candidates;
             }
-            var content = await AnswerFromContentAsync(route, question, candidates, RecordCall, cancellationToken);
-            // When the notes don't know either, the empty calculation at least says what was searched.
-            return content.Outcome == AskOutcome.Unknown && calculated is not null ? calculated : content;
+            var content = await AnswerFromContentAsync(route, question, candidates, calculated, RecordCall, cancellationToken);
+            // An unmatched saved title cannot rule out facts in a visible file we couldn't read.
+            if (ReferenceEquals(content, calculated)
+                && await database.AskFileTexts.AnyAsync(file => file.Outcome == FileTextOutcome.Unreadable
+                    || file.Outcome == FileTextOutcome.Invalid || file.Outcome == FileTextOutcome.Interrupted, cancellationToken))
+            {
+                return new(AskOutcome.Unknown, question);
+            }
+            return content;
         }
         finally
         {
@@ -104,12 +121,14 @@ public sealed class AskService(HouseholdDbContext database, AskUsageStore usage,
     }
 
     private async Task<AskResult> AnswerFromContentAsync(OpenRouterAnswerReader.Route route, string question, IReadOnlyList<Candidate> candidates,
-        Action<AskProviderCall> recordCall, CancellationToken cancellationToken)
+        AskResult? calculated, Action<AskProviderCall> recordCall, CancellationToken cancellationToken)
     {
         var unknown = new AskResult(AskOutcome.Unknown, question);
+        // If there is no evidence, retain the receipt for an unmatched calculation. Revoked evidence is treated separately.
+        var noEvidence = calculated ?? unknown;
         if (candidates.Count == 0)
         {
-            return unknown;
+            return noEvidence;
         }
         // The calls before this one take time. Re-read from the visibility-filtered source set
         // immediately before sending, not from tracked entities or a cached index.
@@ -119,46 +138,49 @@ public sealed class AskService(HouseholdDbContext database, AskUsageStore usage,
         var currentFields = selected.Select(candidate => candidate.SourceId).Distinct()
             .SelectMany(source => Candidates(live[source])).Where(candidate => candidate.CurrentFields);
         var sent = selected.Union(currentFields)
-            .Select((candidate, index) => (Reference: (index + 1).ToString(CultureInfo.InvariantCulture), Candidate: candidate))
-            .ToDictionary(passage => passage.Reference, passage => passage.Candidate);
+            .Select(candidate => (Candidate: candidate, Text: FileAnswerEvidence.WithoutObsoleteValues(candidate, live[candidate.SourceId])))
+            .Where(passage => passage.Text is not null)
+            .Select((passage, index) => (Reference: (index + 1).ToString(CultureInfo.InvariantCulture), Passage: passage))
+            .ToDictionary(entry => entry.Reference, entry => entry.Passage);
         if (sent.Count == 0)
         {
-            return unknown;
+            return noEvidence;
         }
-        var sourceAliases = sent.Values.Select(candidate => candidate.SourceId).Distinct()
+        var sourceAliases = sent.Values.Select(passage => passage.Candidate.SourceId).Distinct()
             .Select((source, index) => (source, alias: (index + 1).ToString(CultureInfo.InvariantCulture)))
             .ToDictionary(pair => pair.source, pair => pair.alias);
         if (Observation is { } observation)
         {
-            observation.Sent = [.. sent.Values];
+            observation.Sent = [.. sent.Values.Select(passage => passage.Candidate with { Text = passage.Text ?? "" })];
         }
         var reading = await reader.ReadAsync(route, question,
-            [.. sent.Select(passage => new OpenRouterAnswerReader.Passage(passage.Key, passage.Value.Text, sourceAliases[passage.Value.SourceId],
-                passage.Value.CurrentFields ? "current" : "original"))], cancellationToken);
+            [.. sent.Select(passage => new OpenRouterAnswerReader.Passage(passage.Key, passage.Value.Text ?? "",
+                sourceAliases[passage.Value.Candidate.SourceId], passage.Value.Candidate.CurrentFields ? "current" : "original"))], cancellationToken);
         recordCall(new(reading.Failed, reading.Cost));
+        // Even an uncited passage could have influenced the answer. Check visibility and the live correction projection.
+        var current = await Evidence.ReadLiveAsync(sent.Values.Select(passage => passage.Candidate), cancellationToken);
+        if (sent.Values.Any(passage => FindLive(passage.Candidate, current) is not { } source
+            || FileAnswerEvidence.WithoutObsoleteValues(passage.Candidate, source) != passage.Text))
+        {
+            return unknown;
+        }
         if (reading.Failed)
         {
             return new(AskOutcome.Failed, question);
         }
         if (reading.Answer?.Trim() is not { Length: > 0 } answer
-            || !QuoteCheck.Supports(answer, reading.Quotes, reference => sent.GetValueOrDefault(reference)?.Text))
+            || !QuoteCheck.Supports(answer, reading.Quotes, reference => sent.GetValueOrDefault(reference).Text))
         {
-            return unknown;
+            return sent.Values.Any(passage => passage.Candidate.Field == EvidenceField.File) ? unknown : noEvidence;
         }
 
-        // Even an uncited passage could have influenced the answer. Reject the generated text if any sent evidence was revoked.
-        var current = await Evidence.ReadLiveAsync(sent.Values, cancellationToken);
-        if (sent.Values.Any(candidate => FindLive(candidate, current) is null))
-        {
-            return unknown;
-        }
         var citations = new List<AskCitation>();
-        foreach (var candidate in reading.Quotes.Select(quote => sent[quote.Reference]).Distinct())
+        foreach (var candidate in reading.Quotes.Select(quote => sent[quote.Reference].Candidate).Distinct())
         {
             var source = current[candidate.SourceId];
             citations.Add(AskCitation.ForSource(source.Id, candidate.Field, source.Item?.Title, source.Added) with
             {
-                CurrentFields = candidate.CurrentFields,
+                CurrentFields = candidate.Field != EvidenceField.File && candidate.CurrentFields,
             });
         }
         return new(AskOutcome.Answered, question, answer) { Citations = [.. citations.Distinct()] };

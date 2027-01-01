@@ -491,6 +491,7 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         const string previous = "20261230174907_AddAskUsage";
         const string vector = "20261231120000_AddPgvectorSearchChunks";
         const string savedAnswers = "20261231130000_AddSavedAnswers";
+        const string fileText = "20261231140000_AddAskFileText";
         var database = postgres.NewDatabase();
         await using var context = new HouseholdDbContext(new DbContextOptionsBuilder<HouseholdDbContext>().UseNpgsql(database).Options);
         var migrator = context.GetService<IMigrator>();
@@ -527,13 +528,23 @@ public sealed class MigrationCommandTests(PostgresFixture postgres) : IClassFixt
         var tables = await TablesAsync(database);
         Assert.Contains("ask_search_chunks", tables);
         Assert.Contains("saved_answer_citations", tables);
+        Assert.Contains("ask_file_texts", tables);
+        Assert.Contains("ask_file_replaced_values", tables);
         Assert.Equal(true, await extension.ExecuteScalarAsync(Ct));
         Assert.False(context.Database.HasPendingModelChanges());
         var upgraded = await MigrationHistoryAsync(database);
-        Assert.Equal([.. before, vector, savedAnswers], upgraded);
+        Assert.Equal([.. before, vector, savedAnswers, fileText], upgraded);
         await AssertOriginalAsync();
         Assert.Equal(0, (await RunAppAsync(database, migrate: true)).ExitCode);
         Assert.Equal(upgraded, await MigrationHistoryAsync(database));
+        await AssertOriginalAsync();
+
+        await migrator.MigrateAsync(savedAnswers, Ct);
+
+        tables = await TablesAsync(database);
+        Assert.Contains("saved_answer_citations", tables);
+        Assert.DoesNotContain("ask_file_texts", tables);
+        Assert.DoesNotContain("ask_file_replaced_values", tables);
         await AssertOriginalAsync();
 
         await migrator.MigrateAsync(vector, Ct);

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Household.Web.Ask;
 using Household.Web.Calendar;
 using Household.Web.Data;
 using Household.Web.Extraction;
@@ -67,6 +68,11 @@ public sealed partial class ItemEditModel(HouseholdDbContext database, ItemTypeS
             return Page();
         }
 
+        if (source.MediaType is not null)
+        {
+            await FileAnswerEvidence.RememberReplacedAsync(database, id, events.Select(row => row.Existing).OfType<CalendarEvent>(),
+                payments.Select(row => row.Existing).OfType<Payment>(), Facts, corrected, cancellationToken);
+        }
         database.Events.RemoveRange(events.Where(row => row.Removed).Select(row => row.Existing).OfType<CalendarEvent>());
         database.Payments.RemoveRange(payments.Where(row => row.Removed).Select(row => row.Existing).OfType<Payment>());
         foreach (var (draft, value) in events.Where(row => !row.Removed).Zip(corrected.Events))
