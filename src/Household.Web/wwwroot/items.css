@@ -8,16 +8,16 @@
 .finder form { display: grid; gap: var(--space-m); }
 .finder form > div { min-width: 0; }
 .finder label { display: block; margin-bottom: var(--space-s); font-weight: var(--font-weight-semibold); }
-.finder label span { color: var(--color-ink-soft); font-weight: var(--font-weight-regular); }
+.finder label span { color: var(--color-text-soft); font-weight: var(--font-weight-regular); }
 .finder input, .finder select {
   display: block;
   width: 100%;
   height: calc(var(--space-touch) + var(--space-s));
   padding: 0 var(--space-m);
-  border: 1px solid var(--color-ink-soft);
+  border: 1px solid var(--color-edge);
   border-radius: calc(var(--radius-control) - var(--space-s));
-  background: var(--color-white);
-  color: var(--color-ink);
+  background: var(--color-field);
+  color: var(--color-text);
   font: inherit;
 }
 .finder input { -webkit-appearance: none; appearance: none; font-size: var(--font-size-title); }
@@ -30,7 +30,7 @@
   right: var(--space-m);
   width: var(--space-s);
   height: var(--space-s);
-  border: solid var(--color-ink);
+  border: solid var(--color-text);
   border-width: 0 2px 2px 0;
   transform: translateY(-75%) rotate(45deg);
   pointer-events: none;
@@ -50,23 +50,23 @@
   min-height: var(--space-touch);
   padding: 0 var(--space-m);
   border-radius: var(--radius-pill);
-  background: var(--color-tint);
+  background: var(--color-raised);
   font-weight: var(--font-weight-medium);
   text-decoration: none;
 }
-.clear:hover { background: var(--color-ink); color: var(--color-white); }
+.clear:hover { background: var(--color-text); color: var(--color-night); }
 
 /* The list: the sheet that peeks out from under the search card */
 .saved {
   margin-top: calc(var(--space-peek) * -1);
   padding-top: calc(var(--space-peek) + var(--space-l));
   border-radius: 0 0 var(--radius-card) var(--radius-card);
-  background: var(--color-card-quiet);
+  background: var(--color-surface);
 }
-.period + .period { margin-top: var(--space-l); padding-top: var(--space-l); border-top: 1px solid var(--color-tint); }
+.period + .period { margin-top: var(--space-l); padding-top: var(--space-l); border-top: 1px solid var(--color-line); }
 .period h2 { font-size: var(--font-size-title); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); }
 .period h2::first-letter { text-transform: uppercase; }
-.period h2 span { color: var(--color-ink-soft); font-weight: var(--font-weight-regular); }
+.period h2 span { color: var(--color-text-soft); font-weight: var(--font-weight-regular); }
 
 /* One saved item: kind, title, when; then its type; then a problem, if any */
 .entry {
@@ -76,9 +76,9 @@
   gap: var(--space-s) var(--space-m);
   padding: var(--space-m) 0;
 }
-.entry + .entry { border-top: 1px solid var(--color-tint); }
+.entry + .entry { border-top: 1px solid var(--color-line); }
 .entry:last-child { padding-bottom: 0; }
-.entry > .icon { width: var(--space-l); height: var(--space-l); color: var(--color-ink-soft); }
+.entry > .icon { width: var(--space-l); height: var(--space-l); color: var(--color-text-soft); }
 .entry > :not(.icon) { grid-column: 2; }
 .entry h3 {
   font-size: var(--font-size-body);
@@ -96,21 +96,21 @@
 .entry h3 a::after { content: ""; position: absolute; inset: 0; } /* the whole row opens the item */
 /* The clamp would cut the link's own focus ring, so the ring goes around the row that opens. */
 .entry h3 a:focus-visible { outline: none; }
-.entry h3 a:focus-visible::after { border-radius: var(--space-s); outline: 3px solid var(--color-ink); outline-offset: 0; }
+.entry h3 a:focus-visible::after { border-radius: var(--space-s); outline: 3px solid var(--color-text); outline-offset: 0; }
 .entry:hover h3 a { text-decoration-thickness: 3px; }
-.entry .untitled { color: var(--color-ink-soft); font-weight: var(--font-weight-regular); }
-.entry .meta { color: var(--color-ink-soft); font-size: var(--font-size-small); }
+.entry .untitled { color: var(--color-text-soft); font-weight: var(--font-weight-regular); }
+.entry .meta { color: var(--color-text-soft); font-size: var(--font-size-small); }
 .kind {
   justify-self: start;
   max-width: 100%;
   padding: var(--space-xs) calc(var(--space-s) + var(--space-xs));
   border-radius: var(--radius-control);
-  background: var(--color-tint);
+  background: var(--color-raised);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-medium);
   overflow-wrap: anywhere;
 }
-.kind-none { background: none; box-shadow: inset 0 0 0 1px var(--color-ink-soft); }
+.kind-none { background: none; box-shadow: inset 0 0 0 1px var(--color-text-soft); }
 .state {
   display: flex;
   justify-self: start;
@@ -118,11 +118,11 @@
   max-width: 100%;
   padding: var(--space-xs) calc(var(--space-s) + var(--space-xs)) var(--space-xs) var(--space-s);
   border-radius: calc(var(--radius-control) - var(--space-s));
-  background: var(--color-attention);
+  background: var(--color-alert-surface);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-semibold);
 }
-.state-reading { background: var(--color-tint); }
+.state-reading { background: var(--color-raised); }
 .state .icon { flex: none; width: calc(var(--space-m) + var(--space-xs)); height: calc(var(--space-m) + var(--space-xs)); }
 
 /* Nothing matches, or nothing saved yet */

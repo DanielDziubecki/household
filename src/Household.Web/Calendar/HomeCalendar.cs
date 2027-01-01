@@ -107,7 +107,7 @@ public enum EventSharing
     ByOther,
 }
 
-public sealed record EventView(Guid SourceId, string Title, DateOnly Date, TimeOnly? Time, DateTimeOffset IntakeAt, bool IsNote)
+public sealed record EventView(Guid SourceId, string Title, DateOnly Date, TimeOnly? Time)
 {
     public Guid Id { get; init; }
     /// <summary>The saved optional last day.</summary>
@@ -116,7 +116,6 @@ public sealed record EventView(Guid SourceId, string Title, DateOnly Date, TimeO
     /// <summary>The last day the event covers: its only day when it isn't a range.</summary>
     public DateOnly LastDay => EndDate is { } end && IsRange ? end : Date;
     public bool Covers(DateOnly day) => Date <= day && day <= LastDay;
-    public bool HasDetails { get; init; }
+    public bool HasUncertainDate { get; init; }
     public EventSharing Sharing { get; init; }
-    public string SourceLink => IsNote ? $"/notes/{SourceId:D}" : $"/sources/{SourceId:D}";
 }

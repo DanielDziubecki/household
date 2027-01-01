@@ -1,19 +1,3 @@
-const root = document.documentElement;
-
-function syncThemeControl() {
-  const isDark = root.dataset.theme === 'dark';
-  document.getElementById('theme-dark').checked = isDark;
-  document.getElementById('theme-light').checked = !isDark;
-}
-
-function setUpTheme() {
-  syncThemeControl();
-  document.querySelector('.theme').addEventListener('change', (event) => {
-    root.dataset.theme = event.target.value;
-    try { localStorage.setItem('household-theme', root.dataset.theme); } catch { /* Optional storage. */ }
-  });
-}
-
 let disposeIntake = () => {};
 
 function setUpIntake() {
@@ -256,7 +240,6 @@ function setUpIntake() {
       }
       await Promise.all([
         outcome.calendar === 'true' && regions.refreshCalendar(outcome.source, { anchorIntake: true }),
-        outcome.payments === 'true' && regions.refresh('payments-list', { anchorIntake: true }),
         outcome.untyped === 'true' && addUntyped(outcome.source),
       ]);
     } catch {
@@ -430,13 +413,11 @@ function setUpNotifications() {
 }
 
 function setUpPage() {
-  setUpTheme();
   setUpIntake();
   setUpNotifications();
 }
 
 setUpPage();
-window.addEventListener('pageshow', syncThemeControl);
 // The member may come back from the browser or phone settings.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) recheckBlocked(); });
 // region-fetch.js replaced the page without loading a new document.

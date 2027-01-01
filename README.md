@@ -68,7 +68,7 @@ Run the start command again after changing settings so Compose recreates the app
    Make an invented PDF with two distinct events and two payments (for example a fictional insurance policy with an inspection, a coverage start date and two instalments).
    Submit it with **Dodaj do kalendarza**.
    Open **Zobacz odczytane dane** and check the type, facts and both payments.
-   Both confirmed events should appear on Home, and **Pokaż źródło** should open the same original PDF from each.
+   Both confirmed events should appear on **Kalendarz**; open either event and use **Pokaż źródło** on its details page to see the same original PDF.
    Try an invented photo, screenshot or note separately in the same box.
    A date without a time stays date-only.
    Use invented data, not a household document, for this check.
@@ -78,14 +78,14 @@ Run the start command again after changing settings so Compose recreates the app
    Check **Zdjęcia i pamiątki** and **Bez typu**, respectively.
    For the second, Home should show **Wybierz typ** with a suggested type: accept it, submit a similar item, and check that it gets the approved type.
    The automated test freezes the Warsaw date at 14 January 2026 and stubs the provider; this walk checks the configured provider's interpretation.
-4. From Home, open **Zapisane**.
+4. Choose **Dokumenty** in the shared navigation to open the **Zapisane** list.
    Search for a word in a title or note, choose a stored type or **Bez typu**, and check that both filters apply.
    Open a row and follow **Pokaż źródło**.
    Return and choose **Wyczyść**: the full list should include the unread file from the first step, marked **Nie udało się odczytać danych**.
 5. Note the links and stop the stack with `docker compose down` (without `-v`).
    Run the start command again.
    The events, item details and source links should still work.
-   Switch themes at 375 px and reload; the preference is stored in this browser, not the database.
+   At 375 px, reload with the browser set to light appearance and check that Household stays dark.
 
 Submit either one file or one nonblank note.
 PDFs (including scanned and multipage PDFs), PNG, JPG and WebP are checked by content.
@@ -208,28 +208,30 @@ Open the printed loopback URL and set the viewport to 375 px.
 In `tests/Household.Tests/Fixtures/`, submit `event-document.pdf`, `event-photo.jpg`, `event-screenshot.png` and `event-screenshot.jpg` separately with **Dodaj do kalendarza**.
 Each adds two invented events, the first dated tomorrow in Warsaw.
 Open **Zobacz odczytane dane** and check the type, two events and two payments.
-Return to Home and open **Pokaż źródło** from an event in the list below the month grid; it should open the submitted file.
+Return to **Kalendarz**, open an event, then choose **Pokaż źródło** on its details page to see the submitted file.
 Submit a multiline note containing `<b>skierowanie</b>` and check that its source displays those characters and preserves the line breaks.
 Use both month arrows and check that the month changes while the event list stays the same.
 Select a day with a dot and check that the list starts on that day, then use **Dziś** to start it from today again.
-Check **Jasny** and **Ciemny** with the keyboard and reload.
+At 375 px and wide widths, check the dark appearance and the shared navigation: **Kalendarz**, **Płatności**, **Dodaj**, **Dokumenty**, **Zapytaj**.
+The bell opens **Powiadomienia** and **Konto** contains **Wyloguj się**.
 
-Under **Do zapłaty**, one submitted file gives two rows in due-date order, each with its own date and amount.
+Open **Płatności** (`/payments`); under **Do zapłaty**, each submitted file gives two rows in due-date order, each with its own date and amount.
 The overdue row reads **po terminie**, and both **Pokaż źródło** links open that file.
-In both themes, tab through each link and **Oznacz jako zapłacone** button.
+Tab through each link and **Zapłacone** button.
 Mark the overdue row paid: only that row should disappear, and the card should show its title and due date with a **Cofnij** button.
 Use **Cofnij** to restore the row to its original position.
+Without JavaScript, both **Zapłacone** and **Cofnij** return to `/payments`, and the paid confirmation appears once.
 Mark it paid again and reload instead: the confirmation should disappear and the row should stay paid.
 These actions only change the status in Household; no money moves.
 
-To undo that paid mark later, follow **Szczegóły** from the file's calendar event back to the same item.
-At 375 px in **Jasny** and **Ciemny**, check that **Zapłacono**, **Nie zapłacono** and **Cofnij** fit in the payments card without horizontal scrolling.
+To undo that paid mark later, open the file's calendar event to return to the same item.
+At 375 px, check that **Zapłacono**, **Nie zapłacono** and **Cofnij** fit in the item's payments card without horizontal scrolling.
 Tab to **Cofnij** on the paid row and press Enter.
 Only that row should change to **Nie zapłacono** and take focus without scrolling.
 Without JavaScript, the form instead reopens the item at the updated row.
-Return to Home and check that the payment reappears.
+Return to **Płatności** and check that the payment reappears.
 
-To check permanent deletion at 375 px in **Jasny** and **Ciemny**, use a fresh invented file or note for each run.
+To check permanent deletion at 375 px, use a fresh invented file or note for each run.
 Tab to **Usuń** on its detail page and press Enter.
 Check the original-file or note warning, then tab to **Anuluj** and press Enter to return to the same item.
 Open the confirmation again and activate **Usuń na zawsze** with the keyboard.

@@ -39,7 +39,7 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
         using (var client = app.CreateClient())
         {
             await HomeClient.UploadAsync(client, bytes, "insurance.png", ct);
-            var home = await ReadHomeAsync(client, ct);
+            var home = await ReadPaymentsAsync(client, ct);
             var rows = PaymentRows(home);
             Assert.Equal(2, rows.Length);
             Assert.Contains("<h3>Pierwsza rata</h3>", rows[0], StringComparison.Ordinal);
@@ -48,7 +48,8 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
             Assert.Contains("<h3>Druga rata</h3>", rows[1], StringComparison.Ordinal);
             Assert.Contains("<time datetime=\"2027-01-20\">20 stycznia 2027</time>", rows[1], StringComparison.Ordinal);
             Assert.Contains("1\u00a0250,50\u00a0EUR", rows[1], StringComparison.Ordinal);
-            Assert.All(rows, row => Assert.Contains("Oznacz jako zapłacone", row, StringComparison.Ordinal));
+            Assert.Contains(">Zapłacone<span class=\"vh\">: Pierwsza rata", rows[0], StringComparison.Ordinal);
+            Assert.Contains(">Zapłacone<span class=\"vh\">: Druga rata", rows[1], StringComparison.Ordinal);
             sourceLink = SourceLink(rows[0]);
             Assert.Equal(sourceLink, SourceLink(rows[1]));
             Assert.Equal(bytes, await client.GetByteArrayAsync(new Uri(sourceLink, UriKind.Relative), ct));
@@ -56,13 +57,13 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
             secondId = PaymentId(rows[1]);
 
             using var forms = CreateFormClient(app);
-            var paymentHome = await ReadHomeAsync(forms, ct);
+            var paymentHome = await ReadPaymentsAsync(forms, ct);
             await MarkPaidAsync(forms, PaymentRows(paymentHome)[0], ct);
         }
 
         using var restarted = CreateHost();
         using var reader = restarted.CreateClient();
-        var remaining = Assert.Single(PaymentRows(await ReadHomeAsync(reader, ct)));
+        var remaining = Assert.Single(PaymentRows(await ReadPaymentsAsync(reader, ct)));
         Assert.Equal(secondId, PaymentId(remaining));
         Assert.Contains("<h3>Druga rata</h3>", remaining, StringComparison.Ordinal);
         Assert.Equal(sourceLink, SourceLink(remaining));
@@ -87,7 +88,7 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
         using var client = app.CreateClient();
         await HomeClient.SubmitAsync(client, "Wymyślone opłaty", null, ct);
 
-        var before = PaymentRows(await ReadHomeAsync(client, ct));
+        var before = PaymentRows(await ReadPaymentsAsync(client, ct));
         Assert.Collection(before,
             row => AssertDue(row, "Czynsz", "2025-12-31", "31 grudnia 2025", "po terminie"),
             row => AssertDue(row, "Woda", "2026-01-12", "12 stycznia", "po terminie"),
@@ -98,7 +99,7 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
         Assert.StartsWith("/notes/", SourceLink(before[2]), StringComparison.Ordinal);
 
         clock.UtcNow = JustAfterWarsawMidnight;
-        var after = PaymentRows(await ReadHomeAsync(client, ct));
+        var after = PaymentRows(await ReadPaymentsAsync(client, ct));
         Assert.Collection(after,
             row => AssertDue(row, "Czynsz", "2025-12-31", "31 grudnia 2025", "po terminie"),
             row => AssertDue(row, "Woda", "2026-01-12", "12 stycznia", "po terminie"),
@@ -121,16 +122,16 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
         using var intake = app.CreateClient();
         await HomeClient.SubmitAsync(intake, "Wymyślone opłaty", null, ct);
         using var client = CreateFormClient(app);
-        var initial = PaymentRows(await ReadHomeAsync(client, ct));
+        var initial = PaymentRows(await ReadPaymentsAsync(client, ct));
         await MarkPaidAsync(client, Assert.Single(initial, row => row.Contains("<h3>Zaliczka</h3>", StringComparison.Ordinal)), ct);
 
-        var rows = PaymentRows(await ReadHomeAsync(client, ct));
+        var rows = PaymentRows(await ReadPaymentsAsync(client, ct));
         Assert.Collection(rows,
             row => AssertDue(row, "Składka szkolna", "2026-01-13", "13 stycznia", "po terminie"),
             row => Assert.Contains("<h3>Rozliczenie wody</h3>", row, StringComparison.Ordinal));
 
         var redirectedHome = await MarkPaidAsync(client, rows[0], ct);
-        var afterReload = await ReadHomeAsync(client, ct);
+        var afterReload = await ReadPaymentsAsync(client, ct);
         foreach (var home in new[] { redirectedHome, afterReload })
         {
             var remaining = Assert.Single(PaymentRows(home));
@@ -152,7 +153,7 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
         using var intake = app.CreateClient();
         await HomeClient.SubmitAsync(intake, "Wymyślone opłaty", null, ct);
         using var client = CreateFormClient(app);
-        var initial = PaymentRows(await ReadHomeAsync(client, ct));
+        var initial = PaymentRows(await ReadPaymentsAsync(client, ct));
         Assert.Equal(4, initial.Length);
         var alreadyPaidId = PaymentId(initial[2]);
         var before = PaymentRows(await MarkPaidAsync(client, initial[2], ct));
@@ -181,7 +182,7 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
 
         using var undone = await SubmitPaymentFormAsync(client, confirmation, includeToken: true, ct);
         var restoredHome = await FollowPaymentRedirectAsync(client, undone, ct);
-        var freshHome = await ReadHomeAsync(client, ct);
+        var freshHome = await ReadPaymentsAsync(client, ct);
         foreach (var home in new[] { restoredHome, freshHome })
         {
             var rows = PaymentRows(home);
@@ -203,7 +204,7 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
         using var intake = app.CreateClient();
         await HomeClient.SubmitAsync(intake, "Wymyślona składka", null, ct);
         using var client = CreateFormClient(app);
-        var row = Assert.Single(PaymentRows(await ReadHomeAsync(client, ct)));
+        var row = Assert.Single(PaymentRows(await ReadPaymentsAsync(client, ct)));
 
         var redirectedHome = await MarkPaidAsync(client, row, ct);
         var card = PaymentCard(redirectedHome);
@@ -214,7 +215,7 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
         Assert.True(card.IndexOf("Cofnij", StringComparison.Ordinal) <
             card.IndexOf("Nie ma niezapłaconych płatności z terminem.", StringComparison.Ordinal));
 
-        var reloaded = await ReadHomeAsync(client, ct);
+        var reloaded = await ReadPaymentsAsync(client, ct);
         Assert.Empty(PaymentRows(reloaded));
         Assert.Contains("Nie ma niezapłaconych płatności z terminem.", PaymentCard(reloaded), StringComparison.Ordinal);
         AssertNoPaidConfirmation(reloaded);
@@ -222,23 +223,29 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task BackgroundHomeReadLeavesTheNativePaidConfirmationForTheRedirect()
+    public async Task CalendarAndBackgroundPaymentReadsLeaveTheNativeConfirmationForTheRedirect()
     {
         var ct = TestContext.Current.CancellationToken;
         using var app = CreateHost(new ExtractedPayment("Składka szkolna", new DateOnly(2026, 1, 13), null, 50, "PLN", null));
         using var intake = app.CreateClient();
         await HomeClient.SubmitAsync(intake, "Wymyślona składka", null, ct);
         using var client = CreateFormClient(app);
-        var row = Assert.Single(PaymentRows(await ReadHomeAsync(client, ct)));
+        var row = Assert.Single(PaymentRows(await ReadPaymentsAsync(client, ct)));
         using var paid = await SubmitPaymentFormAsync(client, row, includeToken: true, ct);
+        Assert.Equal("/payments", paid.Headers.Location?.OriginalString);
 
-        using var background = new HttpRequestMessage(HttpMethod.Get, new Uri("/?month=2026-02", UriKind.Relative));
-        background.Headers.Add("X-Household-Region", "month");
+        var calendar = await client.GetStringAsync(new Uri("/?month=2026-02", UriKind.Relative), ct);
+        Assert.DoesNotContain("id=\"payments\"", calendar, StringComparison.Ordinal);
+        using var background = new HttpRequestMessage(HttpMethod.Get, new Uri("/payments", UriKind.Relative));
+        background.Headers.Add("X-Household-Region", "payments-list");
         using var response = await client.SendAsync(background, ct);
         response.EnsureSuccessStatusCode();
-        var home = await FollowPaymentRedirectAsync(client, paid, ct);
-        AssertPaidConfirmation(PaymentCard(home), "Składka szkolna", "2026-01-13", "13 stycznia", PaymentId(row));
-        AssertNoPaidConfirmation(await ReadHomeAsync(client, ct));
+        var backgroundPage = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct));
+        Assert.Contains("id=\"payments-list\"", backgroundPage, StringComparison.Ordinal);
+        AssertNoPaidConfirmation(backgroundPage);
+        var page = await FollowPaymentRedirectAsync(client, paid, ct);
+        AssertPaidConfirmation(PaymentCard(page), "Składka szkolna", "2026-01-13", "13 stycznia", PaymentId(row));
+        AssertNoPaidConfirmation(await ReadPaymentsAsync(client, ct));
     }
 
     [Fact]
@@ -251,11 +258,11 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
         using var intake = app.CreateClient();
         await HomeClient.SubmitAsync(intake, "Wymyślona składka", null, ct);
         using var client = CreateFormClient(app);
-        var before = PaymentRows(await ReadHomeAsync(client, ct));
+        var before = PaymentRows(await ReadPaymentsAsync(client, ct));
         var selected = PaymentId(before[0]);
         using var refusedPaid = await SubmitPaymentFormAsync(client, before[0], includeToken: false, ct, enhanced: true);
         Assert.Equal(HttpStatusCode.BadRequest, refusedPaid.StatusCode);
-        Assert.Equal(before.Select(PaymentId), PaymentRows(await ReadHomeAsync(client, ct)).Select(PaymentId));
+        Assert.Equal(before.Select(PaymentId), PaymentRows(await ReadPaymentsAsync(client, ct)).Select(PaymentId));
 
         using var paid = await SubmitPaymentFormAsync(client, before[0], includeToken: true, ct, enhanced: true);
         Assert.Equal(HttpStatusCode.OK, paid.StatusCode);
@@ -264,16 +271,16 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
         Assert.Contains("Oznaczono jako zapłacone", PaymentCard(paidCard), StringComparison.Ordinal);
         var undo = Assert.Single(UndoForm().Matches(PaymentCard(paidCard))).Value;
         Assert.Equal(selected, PaymentId(undo));
-        var freshPaid = await ReadHomeAsync(client, ct);
+        var freshPaid = await ReadPaymentsAsync(client, ct);
         Assert.Equal(PaymentId(before[1]), PaymentId(Assert.Single(PaymentRows(freshPaid))));
         AssertNoPaidConfirmation(freshPaid);
 
         using var refusedUndo = await SubmitPaymentFormAsync(client, undo, includeToken: false, ct, enhanced: true);
         Assert.Equal(HttpStatusCode.BadRequest, refusedUndo.StatusCode);
-        Assert.Equal(PaymentId(before[1]), PaymentId(Assert.Single(PaymentRows(await ReadHomeAsync(client, ct)))));
+        Assert.Equal(PaymentId(before[1]), PaymentId(Assert.Single(PaymentRows(await ReadPaymentsAsync(client, ct)))));
         using var undone = await SubmitPaymentFormAsync(client, undo, includeToken: true, ct, enhanced: true);
         Assert.Equal(HttpStatusCode.OK, undone.StatusCode);
-        foreach (var home in new[] { WebUtility.HtmlDecode(await undone.Content.ReadAsStringAsync(ct)), await ReadHomeAsync(client, ct) })
+        foreach (var home in new[] { WebUtility.HtmlDecode(await undone.Content.ReadAsStringAsync(ct)), await ReadPaymentsAsync(client, ct) })
         {
             Assert.Equal(before.Select(PaymentId), PaymentRows(home).Select(PaymentId));
             AssertNoPaidConfirmation(home);
@@ -301,8 +308,8 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
         using var client = app.CreateClient();
         await HomeClient.SubmitAsync(client, "Wymyślone opłaty", null, ct);
 
-        var card = PaymentCard(await ReadHomeAsync(client, ct));
-        Assert.Matches("<h2[^>]*>Do zapłaty</h2>\\s*<p>Według terminu</p>", card);
+        var card = PaymentCard(await ReadPaymentsAsync(client, ct));
+        Assert.Matches("<h2[^>]*>Do zapłaty</h2>", card);
         Assert.Equal(expectedRows, Row().Count(card));
         const string message = "Nie ma niezapłaconych płatności z terminem.";
         const string hint = "Płatność z terminem, odczytana z dokumentu lub notatki, pojawi się tutaj.";
@@ -333,7 +340,7 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
         // An empty submission renders Home directly instead of redirecting.
         var rejected = WebUtility.HtmlDecode(await HomeClient.SubmitAsync(client, "", null, ct));
         Assert.Contains("Nie ma czego dodać", rejected, StringComparison.Ordinal);
-        var row = Assert.Single(PaymentRows(rejected));
+        var row = Assert.Single(PaymentRows(await ReadPaymentsAsync(client, ct)));
         Assert.Contains("<h3>Rozliczenie wody</h3>", row, StringComparison.Ordinal);
         Assert.Contains("Nie ustalono", row, StringComparison.Ordinal);
         Assert.Contains("Niepewna kwota", row, StringComparison.Ordinal);
@@ -365,7 +372,7 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
 
         using var upgraded = CreateHost();
         using var client = upgraded.CreateClient();
-        var row = Assert.Single(PaymentRows(await ReadHomeAsync(client, ct)));
+        var row = Assert.Single(PaymentRows(await ReadPaymentsAsync(client, ct)));
 
         Assert.Equal(paymentId, PaymentId(row));
         Assert.Equal(new(paymentId, sourceId, "Stara składka", new DateOnly(2026, 1, 20), 99.90m, "PLN", false), await ReadStoredAsync(paymentId, ct));
@@ -391,8 +398,8 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
     private static HttpClient CreateFormClient(IntakeHost app) =>
         app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
-    private static async Task<string> ReadHomeAsync(HttpClient client, CancellationToken ct) =>
-        WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/", UriKind.Relative), ct));
+    private static async Task<string> ReadPaymentsAsync(HttpClient client, CancellationToken ct) =>
+        WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/payments", UriKind.Relative), ct));
 
     private static async Task<string> MarkPaidAsync(HttpClient client, string row, CancellationToken ct)
     {
@@ -407,6 +414,7 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
     private static async Task<HttpResponseMessage> SubmitPaymentFormAsync(HttpClient client, string html, bool includeToken, CancellationToken ct, bool enhanced = false)
     {
         var action = Assert.Single(FormAction().Matches(html));
+        Assert.StartsWith("/payments?handler=", action.Groups[1].Value, StringComparison.Ordinal);
         var fields = HiddenField().Matches(html).ToDictionary(field => field.Groups[1].Value, field => field.Groups[2].Value);
         Assert.Contains("__RequestVerificationToken", fields.Keys);
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(action.Groups[1].Value, UriKind.Relative))
@@ -423,8 +431,8 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
     private static async Task<string> FollowPaymentRedirectAsync(HttpClient client, HttpResponseMessage response, CancellationToken ct)
     {
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/#payments", response.Headers.Location?.OriginalString);
-        return WebUtility.HtmlDecode(await client.GetStringAsync(new Uri("/#payments", UriKind.Relative), ct));
+        Assert.Equal("/payments", response.Headers.Location?.OriginalString);
+        return await ReadPaymentsAsync(client, ct);
     }
 
     private static string AssertPaidConfirmation(string card, string title, string date, string displayDate, Guid id)
@@ -450,7 +458,7 @@ public sealed partial class HomePaymentTests : IAsyncLifetime
     private static string PaymentCard(string home)
     {
         var card = Card().Match(home);
-        Assert.True(card.Success, "Home should show the payments card.");
+        Assert.True(card.Success, "Płatności should show the payment list.");
         return card.Value;
     }
 

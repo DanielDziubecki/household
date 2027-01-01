@@ -7,7 +7,7 @@ Sessions last 30 days, are extended by use and survive an app restart, but end o
 ## How to get there
 - `src/Household.Web/Auth/HouseholdAuth.cs`: cookie and Google options, the required settings, the allowlist checks at sign-in and on each request, and `/sign-out`.
 - `src/Household.Web/Pages/SignIn.cshtml(.cs)`: the public sign-in and refusal page.
-  The sign-out form is in the header of `Index.cshtml`.
+  The sign-out form is in the shared header's **Konto** menu in `_AppNavigation.cshtml`.
 - `src/Household.Web/Program.cs`: the endpoints that allow anonymous access.
 - `src/Household.Web/Mail/GmailProof.cs`: the optional Gmail consent, a separate Google client that never signs anyone in.
   `MailboxConnections.cs` beside it stores mailbox credentials per owner, encrypted with their own key instead of the session key ring.

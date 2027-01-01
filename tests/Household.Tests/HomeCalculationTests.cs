@@ -150,7 +150,7 @@ public sealed class HomeCalculationTests(PostgresFixture postgres) : IClassFixtu
              Bill(first, "Zapłacono wcześniej", Today, 3m) with { IsPaid = true }, Bill(second, "Jeszcze bez terminu", null, 2m)]);
 
         var all = await HomeAskTests.AskAsync(owner, "Co jest do zapłaty?");
-        var home = WebUtility.HtmlDecode(await owner.ReadAsync("/"));
+        var home = WebUtility.HtmlDecode(await owner.ReadAsync("/payments"));
         var homeTitles = Regex.Matches(home, "data-payment-action=\"paid\" data-title=\"([^\"]+)\"")
             .Select(match => match.Groups[1].Value).ToArray();
         Assert.Equal(homeTitles, DueTitles(all));
@@ -415,12 +415,12 @@ public sealed class HomeCalculationTests(PostgresFixture postgres) : IClassFixtu
         await ExpectDate("20 stycznia 2027");
         await ExpectPayment("42,50\u00a0zł");
 
-        using var paid = await OwnerPrivacyTests.PostAsync(owner, "/?handler=Paid", "payments", new() { ["id"] = bill.Id.ToString() });
+        using var paid = await OwnerPrivacyTests.PostAsync(owner, "/payments?handler=Paid", "payments", new() { ["id"] = bill.Id.ToString() });
         Assert.Equal(HttpStatusCode.OK, paid.StatusCode);
         Assert.Contains("Cofnij", await paid.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
         await ExpectPayment(null);
 
-        using var undone = await OwnerPrivacyTests.PostAsync(owner, "/?handler=UndoPaid", "payments", new() { ["id"] = bill.Id.ToString() });
+        using var undone = await OwnerPrivacyTests.PostAsync(owner, "/payments?handler=UndoPaid", "payments", new() { ["id"] = bill.Id.ToString() });
         Assert.Equal(HttpStatusCode.OK, undone.StatusCode);
         await ExpectPayment("42,50\u00a0zł");
 

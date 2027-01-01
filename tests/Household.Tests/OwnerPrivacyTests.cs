@@ -207,7 +207,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         Assert.DoesNotContain("Aster", emptyHome, StringComparison.Ordinal);
         Assert.DoesNotContain("Wybierz typ", emptyHome, StringComparison.Ordinal);
         Assert.Contains("Nie ma jeszcze żadnych wydarzeń.", emptyHome, StringComparison.Ordinal);
-        Assert.Contains("Nie ma niezapłaconych płatności z terminem.", emptyHome, StringComparison.Ordinal);
+        Assert.Contains("Nie ma niezapłaconych płatności z terminem.", await second.ReadAsync("/payments"), StringComparison.Ordinal);
         // Aster's events are on 28 December.
         const string eventMarker = "28 grudnia, wybrany, pokaż wydarzenia";
         const string selectedDay = "/?month=2026-12&day=2026-12-28";
@@ -225,6 +225,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         {
             await AssertListsAsync(reader, owned, other);
             covered.Add("GET /Index");
+            covered.Add("GET /Payments");
             covered.Add("GET /Items");
             var missing = Guid.NewGuid();
             foreach (var (entry, path, id, range) in new (string, string, Guid, bool)[]
@@ -270,20 +271,20 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
             {
                 await AssertMissingEquivalentAsync(id => ChangePaymentAsync(reader, "Paid", id, region), otherPayment, missing);
             }
-            covered.Add("POST /Index Paid");
+            covered.Add("POST /Payments Paid");
         }
 
         foreach (var (reader, otherBrowser, owned, other) in new[] { (owner, second, aster, birch), (second, owner, birch, aster) })
         {
-            Assert.Contains($"{owned.Marker} untyped payment", await reader.ReadAsync("/"), StringComparison.Ordinal);
+            Assert.Contains($"{owned.Marker} untyped payment", await reader.ReadAsync("/payments"), StringComparison.Ordinal);
             using var paid = await ChangePaymentAsync(reader, "Paid", owned.Payment);
-            Assert.Equal("/#payments", paid.Headers.Location?.OriginalString);
-            Assert.Contains("Oznaczono jako zapłacone", await reader.ReadAsync("/"), StringComparison.Ordinal);
+            Assert.Equal("/payments", paid.Headers.Location?.OriginalString);
+            Assert.Contains("Oznaczono jako zapłacone", await reader.ReadAsync("/payments"), StringComparison.Ordinal);
             foreach (var region in new[] { null, "payments" })
             {
                 await AssertMissingEquivalentAsync(id => ChangePaymentAsync(otherBrowser, "UndoPaid", id, region), owned.Payment, Guid.NewGuid());
             }
-            covered.Add("POST /Index UndoPaid");
+            covered.Add("POST /Payments UndoPaid");
             foreach (var region in new[] { null, $"payment-{owned.Payment}" })
             {
                 await AssertMissingEquivalentAsync(id => PostAsync(otherBrowser, $"/items/{id}?handler=UndoPaid", region,
@@ -495,7 +496,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         };
         foreach (var (query, id, text) in receipts)
         {
-            foreach (var region in new[] { null, "intake-feedback", "month", "payments", "types" })
+            foreach (var region in new[] { null, "intake-feedback", "month", "types" })
             {
                 using var visible = await GetAsync(owner, WithId(query, id), region);
                 Assert.Contains(text, WebUtility.HtmlDecode(await visible.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
@@ -505,7 +506,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
 
         using var picked = await PostAsync(owner, $"/?handler=Pick&id={successful}", fields: new() { ["type"] = "Zdrowie" });
         var assigned = Assert.IsType<Uri>(picked.Headers.Location).OriginalString;
-        foreach (var region in new[] { null, "types", "month", "payments" })
+        foreach (var region in new[] { null, "types", "month" })
         {
             using var visible = await GetAsync(owner, assigned, region);
             Assert.Contains("Przypisano typ: Zdrowie", WebUtility.HtmlDecode(await visible.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
@@ -513,16 +514,16 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
                 successful, missing, normalizeId: false);
         }
 
-        var payment = PaymentId(await owner.ReadAsync("/"), "Aster untyped payment");
-        var withoutConfirmation = Normalize(await second.ReadAsync("/"), null);
+        var payment = PaymentId(await owner.ReadAsync("/payments"), "Aster untyped payment");
+        var withoutConfirmation = Normalize(await second.ReadAsync("/payments"), null);
         using var paid = await ChangePaymentAsync(owner, "Paid", payment);
-        Assert.Equal("/#payments", paid.Headers.Location?.OriginalString);
+        Assert.Equal("/payments", paid.Headers.Location?.OriginalString);
         Assert.NotNull(owner.PaymentConfirmationCookie);
         var secondSession = second.Session;
         second.PaymentConfirmationCookie = owner.PaymentConfirmationCookie;
-        Assert.Equal(withoutConfirmation, Normalize(await second.ReadAsync("/"), null));
+        Assert.Equal(withoutConfirmation, Normalize(await second.ReadAsync("/payments"), null));
         Assert.Equal(secondSession, second.Session);
-        var confirmation = await owner.ReadAsync("/");
+        var confirmation = await owner.ReadAsync("/payments");
         Assert.Contains("Oznaczono jako zapłacone", confirmation, StringComparison.Ordinal);
         Assert.Contains("Aster untyped payment", confirmation, StringComparison.Ordinal);
     }
@@ -534,13 +535,13 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         var typed = await SaveAsync(browser, $"{marker} typed");
         var untyped = await SaveAsync(browser, $"{marker} untyped");
         var file = await SaveAsync(browser, upload: (bytes, $"{marker}.png"));
-        var payment = PaymentId(await browser.ReadAsync("/"), $"{marker} untyped payment");
+        var payment = PaymentId(await browser.ReadAsync("/payments"), $"{marker} untyped payment");
         return new(marker, type, typed, untyped, file, payment);
     }
 
     private static async Task AssertListsAsync(AuthTests.Browser browser, SavedEntries owned, SavedEntries other)
     {
-        foreach (var region in new[] { null, "month", "payments", "types" })
+        foreach (var region in new[] { null, "month", "types" })
         {
             using var response = await GetAsync(browser, "/?month=2026-12&day=2026-12-28&shown=200", region);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -548,7 +549,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
             Assert.DoesNotContain(other.Marker, home, StringComparison.Ordinal);
             Assert.DoesNotContain(other.Untyped.ToString(), home, StringComparison.Ordinal);
             Assert.DoesNotContain("Pokaż więcej", home, StringComparison.Ordinal);
-            foreach (var section in new[] { "month-label", "payments-label", "untyped-label" })
+            foreach (var section in new[] { "month-label", "untyped-label" })
             {
                 var card = Regex.Match(home, $"<section[^>]*aria-labelledby=\"{section}\"[^>]*>.*?</section>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)).Value;
                 Assert.Contains($"{owned.Marker} untyped", card, StringComparison.Ordinal);
@@ -558,6 +559,14 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
                     Assert.Contains("Wydarzenia: 1. Płatności: 1.", card, StringComparison.Ordinal);
                 }
             }
+        }
+        foreach (var region in new[] { null, "page", "payments-list" })
+        {
+            using var response = await GetAsync(browser, "/payments", region);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var payments = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
+            Assert.Contains($"{owned.Marker} untyped payment", payments, StringComparison.Ordinal);
+            Assert.DoesNotContain(other.Marker, payments, StringComparison.Ordinal);
         }
         var all = await browser.ReadAsync("/items");
         Assert.Contains("Wszystkie zapisane: 3", all, StringComparison.Ordinal);
@@ -667,7 +676,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         RegexOptions.None, TimeSpan.FromSeconds(1)).Groups[1].Value);
 
     internal static Task<HttpResponseMessage> ChangePaymentAsync(AuthTests.Browser browser, string handler, Guid id, string? region = null) =>
-        PostAsync(browser, $"/?handler={handler}", region, new() { ["id"] = id.ToString() });
+        PostAsync(browser, $"/payments?handler={handler}", region, new() { ["id"] = id.ToString() });
 
     internal static Task<HttpResponseMessage> GetAsync(AuthTests.Browser browser, string path, string? region = null, bool range = false)
     {

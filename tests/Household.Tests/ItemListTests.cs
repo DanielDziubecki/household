@@ -218,7 +218,7 @@ public sealed class ItemListTests : IAsyncLifetime
         const string text = "Invented note with <em>literal markup</em>.";
         var fileHome = await HomeClient.UploadAsync(client, bytes, "invented.png", ct);
         var noteHome = await HomeClient.SubmitAsync(client, text, null, ct);
-        var fileId = HomeClient.SourceId(fileHome);
+        var fileId = HomeClient.ItemId(fileHome);
         var noteOriginal = LinkTo(noteHome, "Pokaż zapisaną notatkę");
         var noteId = Guid.Parse(noteOriginal.Split('/')[^1]);
         var list = await ReadAsync(client, "/items");

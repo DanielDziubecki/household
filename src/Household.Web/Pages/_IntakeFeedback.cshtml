@@ -7,7 +7,7 @@
 }
 <div id="intake-feedback" class="intake-feedback" data-source="@Model.SubmittedSource"
      data-keep-note="@(Model.NoteText is null ? null : "true")" data-calendar="@(Model.RefreshCalendar ? "true" : null)"
-     data-payments="@(Model.RefreshPayments ? "true" : null)" data-untyped="@(Model.RefreshUntyped ? "true" : null)">
+     data-untyped="@(Model.RefreshUntyped ? "true" : null)">
   @if (Model.IsLinkPending)
   {
       <div class="notice" role="@(Model.IsIntakeRegionRequest ? null : "status")">

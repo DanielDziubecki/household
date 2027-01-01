@@ -11,13 +11,8 @@
 <html lang="pl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Popraw dane: @(Model.Item?.Title ?? "Bez tytułu") – Household</title>
-<script>
-  try {
-    if (localStorage.getItem('household-theme') === 'dark') document.documentElement.dataset.theme = 'dark';
-  } catch { /* The default remains usable when browser storage is disabled. */ }
-</script>
 <link rel="stylesheet" href="~/tokens.css">
 <link rel="stylesheet" href="~/theme.css">
 <link rel="stylesheet" href="~/home.css">
@@ -26,17 +21,12 @@
 <partial name="_PageScripts" />
 </head>
 <body data-household-page>
+<div class="page">
+  <partial name="_AppNavigation" model="new AppHeading()" />
 <div class="@(Model.Item is null ? "page reading" : "page")">
-  <header class="top">
-    <div class="controls">
-      <a class="back" href="@Model.DetailLink"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Szczegóły</a>
-      <fieldset class="theme">
-        <legend class="vh">Motyw</legend>
-        <label><input type="radio" name="theme" id="theme-light" value="light" checked><span>Jasny</span></label>
-        <label><input type="radio" name="theme" id="theme-dark" value="dark"><span>Ciemny</span></label>
-      </fieldset>
-    </div>
-  </header>
+  <div class="context-links">
+    <a class="back" href="@Model.DetailLink"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Szczegóły</a>
+  </div>
   <main>
     <p class="vh" role="status" id="action-status"></p>
     @if (Model.FormError is not null || Model.Errors.Count > 0)
@@ -206,6 +196,7 @@
     <template id="event-template"><partial name="_EditRow" model='(Model, "event", "event-slot", 0, false, (CalendarEvent?)null, (Payment?)null)' /></template>
     <template id="payment-template"><partial name="_EditRow" model='(Model, "payment", "payment-slot", 0, false, (CalendarEvent?)null, (Payment?)null)' /></template>
   </main>
+</div>
 </div>
 </body>
 </html>
