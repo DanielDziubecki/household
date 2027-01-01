@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stany decyzji o typie – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="header.css">
+<link rel="stylesheet" href="documents.css">
+<link rel="stylesheet" href="sheet.css">
+</head>
+<body>
+<main class="sheet">
+  <h1>Otwarty wiersz: wszystkie stany decyzji</h1>
+  <div class="tiles">
+
+    <section>
+      <h2 class="caption">Odmowa: poprawiona nazwa już istnieje</h2>
+      <div class="card decide">
+        <details class="pending" open>
+          <summary><h3>Szczepienie kota, książeczka i zalecenia</h3><span class="chevron" aria-hidden="true"></span></summary>
+          <div class="pending-body">
+            <p class="soft small">Wydarzenia: 1. Płatności: 0.</p>
+            <p class="links"><a href="#">Szczegóły</a> <a href="#">Pokaż źródło</a> Dodano 3 maja, 11:05</p>
+            <div class="proposal">
+              <p class="soft small">Propozycja nowego typu</p>
+              <p class="type-name">Zwierzęta</p>
+              <p class="type-about">Wizyty u weterynarza, szczepienia i karma.</p>
+              <div class="choices">
+                <form><button class="button button-main" type="button">Zaakceptuj typ</button></form>
+                <details open>
+                  <summary class="button">Popraw</summary>
+                  <form class="fields">
+                    <div>
+                      <label for="a-name">Nazwa typu</label>
+                      <input class="field" id="a-name" value="zdrowie" aria-invalid="true" aria-describedby="a-name-wrong">
+                      <p class="wrong" id="a-name-wrong"><strong>Nie dodano typu</strong> Typ „Zdrowie” już istnieje. Zmień nazwę albo wybierz ten typ z listy.</p>
+                    </div>
+                    <div>
+                      <label for="a-about">Krótki opis</label>
+                      <textarea class="field" id="a-about" rows="3">Wizyty u weterynarza, szczepienia i zalecenia dla kota.</textarea>
+                    </div>
+                    <button class="button button-main" type="button">Zapisz i przypisz typ</button>
+                  </form>
+                </details>
+                <details><summary class="button">Wybierz istniejący typ</summary></details>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="caption">Brak propozycji</h2>
+      <div class="card decide">
+        <details class="pending" open>
+          <summary><h3>Zdjęcie tablicy ogłoszeń przy windzie</h3><span class="chevron" aria-hidden="true"></span></summary>
+          <div class="pending-body">
+            <p class="soft small">Wydarzenia: 1. Płatności: 0.</p>
+            <p class="links"><a href="#">Szczegóły</a> <a href="#">Pokaż źródło</a> Dodano 9 maja, 18:30</p>
+            <div class="proposal">
+              <p class="soft small">Propozycja nowego typu</p>
+              <p class="type-name absent">Brak propozycji</p>
+              <p class="type-about">Nie udało się zaproponować nazwy i opisu, których można użyć. Wpisz własny typ albo wybierz istniejący.</p>
+              <div class="choices">
+                <details><summary class="button">Wpisz typ</summary></details>
+                <details><summary class="button">Wybierz istniejący typ</summary></details>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <h2 class="caption">Element już nie czeka na typ</h2>
+      <p class="wrong">Ten element nie czeka już na typ. Odśwież stronę, aby zobaczyć aktualny stan.</p>
+    </section>
+
+    <section>
+      <h2 class="caption">Propozycja powtarza typ z listy</h2>
+      <div class="card decide">
+        <details class="pending" open>
+          <summary><h3>Polisa OC, potwierdzenie zawarcia umowy</h3><span class="chevron" aria-hidden="true"></span></summary>
+          <div class="pending-body">
+            <p class="soft small">Wydarzenia: 0. Płatności: 1.</p>
+            <p class="links"><a href="#">Szczegóły</a> <a href="#">Pokaż źródło</a> Dodano 30 kwietnia, 15:44</p>
+            <div class="proposal">
+              <p class="soft small">Propozycja nowego typu</p>
+              <p class="type-name">Ubezpieczenia</p>
+              <p class="type-about">Polisy i składki.</p>
+              <p class="wrong" id="c-wrong"><strong>Tej propozycji nie można dodać</strong> Typ „Ubezpieczenia” już istnieje. Przypisz go albo popraw nazwę.</p>
+              <div class="choices">
+                <details open>
+                  <summary class="button">Wybierz istniejący typ</summary>
+                  <form class="fields">
+                    <div>
+                      <label for="c-pick">Istniejący typ</label>
+                      <span class="select"><select class="field" id="c-pick" aria-describedby="c-wrong"><option>Ubezpieczenia</option><option>Samochód</option></select></span>
+                    </div>
+                    <button class="button button-main" type="button">Przypisz wybrany typ</button>
+                  </form>
+                </details>
+                <details><summary class="button">Popraw</summary></details>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="caption">Druga osoba: tylko wybór z listy, po odmowie</h2>
+      <div class="card decide">
+        <details class="pending" open>
+          <summary><h3>Karnet na basen, regulamin i godziny wejść</h3><span class="chevron" aria-hidden="true"></span></summary>
+          <div class="pending-body">
+            <p class="soft small">Wydarzenia: 0. Płatności: 1.</p>
+            <p class="links"><a href="#">Szczegóły</a> <a href="#">Pokaż źródło</a> Dodano 10 maja, 19:12</p>
+            <div class="proposal">
+              <form class="fields">
+                <div>
+                  <label for="d-pick">Który typ pasuje?</label>
+                  <span class="select"><select class="field" id="d-pick" aria-invalid="true" aria-describedby="d-note d-wrong"><option>Wybierz z listy</option><option>Zdrowie</option></select></span>
+                  <p class="wrong" id="d-wrong">Tego typu nie ma na liście. Wybierz inny.</p>
+                </div>
+                <button class="button button-main" type="button">Przypisz wybrany typ</button>
+                <p class="soft small" id="d-note">Propozycja spoza listy: <strong>Sport i hobby</strong>. Nowe typy dodaje osoba, która prowadzi Household.</p>
+              </form>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="caption">Nie można zaakceptować</h2>
+      <div class="card decide">
+        <details class="pending" open>
+          <summary><h3>Statut ogródków działkowych</h3><span class="chevron" aria-hidden="true"></span></summary>
+          <div class="pending-body">
+            <p class="soft small">Wydarzenia: 0. Płatności: 0.</p>
+            <p class="links"><a href="#">Szczegóły</a> <a href="#">Pokaż źródło</a> Dodano 21 kwietnia, 17:48</p>
+            <div class="proposal">
+              <p class="soft small">Propozycja nowego typu</p>
+              <p class="type-name">Działka</p>
+              <p class="type-about">Opłaty, regulaminy i zebrania ogrodu.</p>
+              <div class="choices">
+                <form><button class="button button-main" type="button">Zaakceptuj typ</button></form>
+                <p class="wrong">Nie można zaakceptować tej propozycji. Wpisz typ albo wybierz go z listy.</p>
+                <details><summary class="button">Popraw</summary></details>
+                <details><summary class="button">Wybierz istniejący typ</summary></details>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="caption">Przypisano, a inne nadal czekają</h2>
+      <div class="card decide">
+        <h2>Wybierz typ</h2>
+        <details class="pending"><summary><h3>Zdjęcie tablicy ogłoszeń przy windzie</h3><p class="hint">Brak propozycji</p><span class="chevron" aria-hidden="true"></span></summary></details>
+        <details class="pending"><summary><h3>Szczepienie kota, książeczka i zalecenia</h3><p class="hint">Propozycja: <b>Zwierzęta</b></p><span class="chevron" aria-hidden="true"></span></summary></details>
+      </div>
+      <div class="strip strip-ok assigned">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.5"/></svg>
+        <div>
+          <strong>Przypisano typ: Umowy</strong>
+          <p>Umowa najmu garażu przy ulicy Lipowej, aneks i protokół przekazania kluczy</p>
+          <p class="links"><a href="#">Zobacz odczytane dane</a></p>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,113 @@
+/* NEW in #182: the count in the navigation, the bell with its state, and the account menu. */
+
+/* ---------- Count on Dokumenty: the number of visible items without a type. No element at zero. ---------- */
+.count {
+  position: absolute;
+  top: var(--space-xs);
+  left: calc(50% + var(--space-s));
+  min-width: calc(var(--space-m) + var(--space-xs));
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-surface);
+  color: var(--color-accent-ink);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+/* On the yellow "you are here" pill the count turns dark, so it never melts into it. */
+[aria-current="page"] > .count { background: var(--color-night); box-shadow: none; color: var(--color-accent); }
+
+/* ---------- Bell: the shape is the state, never text ---------- */
+.round:hover, .pop[open] > .round { background: var(--color-text); color: var(--color-night); }
+.bell-on .icon { fill: currentColor; }
+.bell-off, .bell-problem, .bell-checking { color: var(--color-text-soft); }
+.bell-problem::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: calc(var(--space-s) + var(--space-xs));
+  height: calc(var(--space-s) + var(--space-xs));
+  border-radius: var(--radius-pill);
+  background: var(--color-alert);
+  box-shadow: 0 0 0 2px var(--color-night);
+}
+
+/* ---------- One floating panel for both ---------- */
+.panel {
+  position: absolute;
+  z-index: 10;
+  top: calc(var(--space-bar) + var(--space-s));
+  right: var(--space-m);
+  left: var(--space-m);
+  padding: var(--space-l);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lift);
+}
+.panel-label { color: var(--color-text-soft); font-size: var(--font-size-small); font-weight: var(--font-weight-medium); }
+.panel .strip { margin-top: var(--space-m); }
+
+.notify-state { display: flex; align-items: center; gap: var(--space-m); margin-top: var(--space-s); font-size: var(--font-size-display); font-weight: var(--font-weight-medium); line-height: var(--line-height-tight); }
+.notify-state span { display: grid; flex: none; place-items: center; width: var(--space-touch); height: var(--space-touch); border-radius: var(--radius-pill); background: var(--color-raised); color: var(--color-text-soft); }
+.state-on span { background: var(--color-accent); color: var(--color-accent-ink); }
+.state-problem span { background: var(--color-alert-surface); color: var(--color-alert); }
+.notify-about { margin-top: var(--space-m); }
+.notify-scope { margin-top: var(--space-s); color: var(--color-text-soft); font-size: var(--font-size-small); }
+.panel .button { margin-top: var(--space-l); }
+
+/* The whole line is the switch's target */
+.remind { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--space-m); min-height: var(--space-bar); margin-top: var(--space-m); border: solid var(--color-line); border-width: 1px 0; }
+.remind label { font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); cursor: pointer; }
+.remind label::after { content: ""; position: absolute; inset: 0; }
+.switch { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: calc(var(--space-xxl) - var(--space-s)); height: var(--space-peek); margin: 0; border: 2px solid var(--color-edge); border-radius: var(--radius-pill); background: var(--color-field); cursor: pointer; }
+.switch::before { content: ""; position: absolute; top: var(--space-xs); left: var(--space-xs); width: calc(var(--space-m) + var(--space-xs)); height: calc(var(--space-m) + var(--space-xs)); border-radius: var(--radius-pill); background: var(--color-text-soft); }
+.switch:checked { border-color: var(--color-accent); background: var(--color-accent); }
+.switch:checked::before { right: var(--space-xs); left: auto; background: var(--color-accent-ink); }
+
+.steps { display: grid; gap: var(--space-m); margin-top: var(--space-l); counter-reset: step; }
+.steps li { display: grid; grid-template-columns: var(--space-peek) minmax(0, 1fr); gap: var(--space-m); align-items: start; counter-increment: step; }
+.steps li::before { content: counter(step); width: var(--space-peek); border-radius: var(--radius-pill); background: var(--color-raised); font-weight: var(--font-weight-semibold); line-height: var(--space-peek); text-align: center; }
+.steps p { padding-top: calc(var(--space-xs) / 2); }
+
+/* ---------- Account: sign-out first, so it has one place in every state; Gmail below it ---------- */
+.sign-out {
+  display: flex;
+  align-items: center;
+  gap: var(--space-m);
+  width: 100%;
+  min-height: calc(var(--space-touch) + var(--space-s));
+  margin-top: var(--space-s);
+  padding: 0 var(--space-m);
+  border: 0;
+  border-radius: var(--radius-field);
+  background: var(--color-raised);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+.sign-out:hover { background: var(--color-text); color: var(--color-night); }
+.proof { margin-top: var(--space-l); padding-top: var(--space-l); border-top: 1px solid var(--color-line); }
+.proof-title { font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); }
+.proof-none { margin-top: var(--space-s); font-size: var(--font-size-title); line-height: var(--line-height-tight); text-wrap: balance; }
+.proof-hint { margin-top: var(--space-s); font-size: var(--font-size-small); }
+.proof-note { margin-top: var(--space-m); color: var(--color-text-soft); font-size: var(--font-size-small); }
+.proof dt { margin-top: var(--space-m); color: var(--color-text-soft); font-size: var(--font-size-small); }
+.proof-when { font-size: var(--font-size-title); font-weight: var(--font-weight-medium); font-variant-numeric: tabular-nums; line-height: var(--line-height-tight); }
+.proof dd + dd { color: var(--color-text-soft); font-size: var(--font-size-small); }
+.proof-off summary { display: flex; align-items: center; justify-content: center; min-height: var(--space-touch); margin-top: var(--space-s); border-radius: var(--radius-pill); font-size: var(--font-size-small); font-weight: var(--font-weight-medium); text-decoration: underline; text-underline-offset: 0.2em; }
+.proof-off summary:hover { background: var(--color-raised); }
+.proof-confirm { margin-top: var(--space-s); padding: var(--space-m); border-radius: var(--radius-control); background: var(--color-raised); font-size: var(--font-size-small); }
+.proof-confirm strong { display: block; font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); }
+.proof-confirm .button { margin-top: var(--space-m); background: var(--color-surface); color: var(--color-alert); }
+.proof-confirm .button:hover { background: var(--color-text); color: var(--color-night); }
+
+@media (min-width: 60rem) {
+  .count { position: static; }
+  .pop { position: relative; }
+  .panel { top: calc(100% + var(--space-s)); right: 0; left: auto; width: calc(var(--space-date) * 3.75); }
+}
