@@ -87,7 +87,8 @@ Before that move, wait for the [isolated restore rehearsal and replacement impor
 1. Use only invented data; save a dummy file and a verbatim note before 02:00 UTC.
    While the app is idle, navigate to Home in a signed-in browser, and read the document's Navigation Timing `loadEventEnd - startTime` in milliseconds after Load completes.
 2. During an actual Railway cron run (not a manual deploy), repeat the navigation once with the same signed-in browser, URL, network and cache settings.
-   Check the Home document returns HTTP 200 without a sign-in redirect, the calendar and payments widgets render, and the Load time is no more than 500 ms above idle.
+   Check the document at `/` returns HTTP 200 without a sign-in redirect, the calendar renders, and the Load time is no more than 500 ms above idle.
+   Check the payment list separately at `/payments`; do not include it in the timing comparison.
    Confirm Railway did not stop or restart `app`, and record only the two durations and pass/fail.
 3. Confirm the run exits and `last-success.json` has a fresh timestamp and points to both objects for that run.
    Privately check the matching manifest and its counts against the invented, unchanged inputs; do not publish artifacts or their contents.
@@ -96,7 +97,7 @@ Before that move, wait for the [isolated restore rehearsal and replacement impor
 
 ### Show the copy's status on the owner's Home
 
-When enabled, the app reads only the two status objects above and shows the result only to the configured owner.
+When enabled, the app reads only the two status objects above and shows warnings below the calendar only to the configured owner.
 The first check starts in the background at app startup and does not delay readiness.
 Do this once the worker has its bucket variables.
 
@@ -113,9 +114,9 @@ Do this once the worker has its bucket variables.
 
 2. Apply the staged variables and deploy `app`; an app-only redeploy and a later bootstrap keep them.
    Confirm the active deployment lists all six names, without displaying their values.
-3. With invented data, after a scheduled success and an app-only redeploy, open Home as the owner and check for **Kopia zapasowa jest aktualna**, also at 375 px.
+3. With invented data, verify the scheduled success on the worker as above, redeploy only the app, and open **Kalendarz** as the owner at 375 px.
    Home waits about one second for backup status and shows no backup notice if the check is still running.
-   If the notice is absent, give the initial check up to about ten seconds to finish, then reload Home.
+   Allow up to about ten seconds for the initial check to finish, then reload and check that no backup warning appears below the calendar.
    **Nie udało się sprawdzić kopii zapasowej** means a setting is missing or invalid, or the app could not read usable status records, including when the storage read reaches its ten-second deadline.
    Completed checks, including failed reads, are cached for 60 seconds; after that, the next full Home load by the owner starts a fresh check.
 4. Sign in as the second account and check that Home says nothing about copies.
