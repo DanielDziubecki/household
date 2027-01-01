@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dokumenty – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="screen">
+<div class="page">
+  <header class="top">
+    <a class="brand" href="kalendarz.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="wall" d="M4 11 12 4l8 7v9H4z"/><path class="lit" d="M10 13h4v4h-4z"/></svg>Household</a>
+    <nav class="nav" aria-label="Główna nawigacja">
+      <a href="kalendarz.html"><span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14a1.500 1.500 0 0 1 1.500 1.500v11A1.500 1.500 0 0 1 19 20H5a1.500 1.500 0 0 1-1.500-1.500v-11A1.500 1.500 0 0 1 5 6zM3.500 10.500h17M8 3.500V7M16 3.500V7"/></svg></span>Kalendarz</a>
+      <a href="platnosci.html"><span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.500h12v17l-3-2-3 2-3-2-3 2zM9 8.500h6M9 12.500h6"/></svg></span>Płatności</a>
+      <a href="dodaj.html"><span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M12 8.500v7M8.500 12h7"/></svg></span>Dodaj</a>
+      <a href="dokumenty.html" aria-current="page"><span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg></span>Dokumenty</a>
+      <a href="zapytaj.html"><span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.500h12A2.500 2.500 0 0 1 20.500 7v7a2.500 2.500 0 0 1-2.500 2.500h-6L7.500 20v-3.500H6A2.500 2.500 0 0 1 3.500 14V7A2.500 2.500 0 0 1 6 4.500zM8.500 10.500h.1M12 10.500h.1M15.500 10.500h.1"/></svg></span>Zapytaj</a>
+    </nav>
+    <div class="controls">
+      <a class="round" href="header-panels.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.500 2 6.500H4S6 15 6 10zM10 20a2.200 2.200 0 0 0 4 0"/></svg><span class="vh">Powiadomienia</span></a>
+      <details class="pop">
+        <summary class="round"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.500" r="4"/><path d="M4.500 20a7.500 7.500 0 0 1 15 0"/></svg><span class="vh">Konto</span></summary>
+        <div class="panel panel-account"><h2>Konto</h2><form><button class="sign-out" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/></svg>Wyloguj się</button></form></div>
+      </details>
+    </div>
+    <div class="page-head">
+      <h1 class="name">Dokumenty</h1>
+      <p class="sub">Dokumenty, zdjęcia i notatki</p>
+    </div>
+  </header>
+  <main>
+    <form class="card finder" role="search">
+      <div>
+        <label for="q">Szukaj <span>w tytułach, streszczeniach, osobach i notatkach</span></label>
+        <input class="field" type="search" id="q" autocomplete="off">
+      </div>
+      <div>
+        <label for="type">Typ</label>
+        <span class="select"><select class="field" id="type"><option>Wszystkie typy</option><option>Rachunki i płatności</option><option>Szkoła i przedszkole</option><option>Zdrowie</option></select></span>
+      </div>
+      <button class="button button-main" type="button">Szukaj</button>
+    </form>
+
+    <section class="card decide" aria-labelledby="untyped-label">
+      <div>
+        <h2 class="soft small" id="untyped-label">Wybierz typ</h2>
+        <h3>Karnet na basen, regulamin i godziny wejść</h3>
+        <p class="soft">Wydarzenia: 0. Płatności: 1.</p>
+        <p class="links"><a href="#untyped-label">Szczegóły</a> <a href="#untyped-label">Pokaż źródło</a> Dodano 10 maja, 19:12</p>
+      </div>
+      <div class="proposal">
+        <p class="soft small">Propozycja nowego typu</p>
+        <p class="type-name">Sport i hobby</p>
+        <p>Karnety, zapisy na zajęcia i zawody.</p>
+        <div class="choices">
+          <button class="button button-main" type="button">Zaakceptuj typ</button>
+          <button class="button" type="button">Popraw</button>
+          <button class="button" type="button">Wybierz istniejący typ</button>
+        </div>
+      </div>
+    </section>
+
+    <p class="found">Wszystkie zapisane: 6</p>
+    <section class="period" aria-labelledby="m-05">
+      <h2 id="m-05">maj <span>2027</span></h2>
+      <ul>
+        <li class="entry">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>
+          <div><h3><a href="#m-05">Karnet na basen, regulamin i godziny wejść</a></h3><p class="soft small">Plik, dodano 10 maja, 19:12</p></div>
+          <p class="kind kind-none">Bez typu</p>
+        </li>
+        <li class="entry">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>
+          <div><h3><a href="#m-05">Wycieczka klasy 4b do Torunia, zgoda rodziców, harmonogram wpłat i lista rzeczy do spakowania</a></h3><p class="soft small">Plik, dodano 7 maja, 20:41</p></div>
+          <p class="kind">Szkoła i przedszkole</p>
+        </li>
+        <li class="entry">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>
+          <div><h3><a href="#m-05">Ubezpieczenie mieszkania, składka roczna</a></h3><p class="soft small">Plik, dodano 5 maja, 8:57</p></div>
+          <p class="kind">Ubezpieczenia</p>
+          <p class="state"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.600 2.200c-.8.4-1.100.9-1.100 1.800M12 16.800v.1"/></svg>Część danych jest niepewna</p>
+        </li>
+      </ul>
+    </section>
+    <section class="period" aria-labelledby="m-04">
+      <h2 id="m-04">kwiecień <span>2027</span></h2>
+      <ul>
+        <li class="entry">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM12.500 7.500l4 4"/></svg>
+          <div><h3><a href="#m-04">Dentysta Oli, kontrola</a></h3><p class="soft small">Notatka, dodano 28 kwietnia, 9:05</p></div>
+          <p class="kind">Zdrowie</p>
+        </li>
+        <li class="entry">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z"/></svg>
+          <div><h3><a href="#m-04">Do kiedy jest gwarancja na pralkę?</a></h3><p class="soft small">Notatka, dodano 19 kwietnia, 21:30</p></div>
+          <p class="kind">Zapisana odpowiedź</p>
+        </li>
+        <li class="entry">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>
+          <div><h3><a href="#m-04">Przegląd techniczny samochodu, zaświadczenie</a></h3><p class="soft small">Plik, dodano 12 kwietnia, 16:03</p></div>
+          <p class="kind">Samochód</p>
+        </li>
+      </ul>
+    </section>
+  </main>
+</div>
+</body>
+</html>
