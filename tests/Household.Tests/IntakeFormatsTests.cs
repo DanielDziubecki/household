@@ -205,10 +205,8 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         var image = await File.ReadAllBytesAsync(HomeClient.FixturePath("image.png"), ct);
         var damaged = await File.ReadAllBytesAsync(HomeClient.FixturePath("damaged.pdf"), ct);
         var unsupported = await File.ReadAllBytesAsync(HomeClient.FixturePath("unsupported.heic"), ct);
-        using var wide = new SKBitmap(5000, 4001);
-        wide.Erase(SKColors.White);
-        using var encoded = wide.Encode(SKEncodedImageFormat.Png, 100);
-        Assert.InRange(encoded.Size, 1, 10 * 1024 * 1024);
+        var wide = OverPixelLimitPng();
+        Assert.InRange(wide.Length, 1, 10 * 1024 * 1024);
         (string? Note, (byte[], string)? File, string Reason)[] cases =
         [
             (Note, (image, "image.png"), "Wybierz plik albo notatkę"),
@@ -217,7 +215,7 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
             (null, (new byte[10 * 1024 * 1024 + 1], "oversized.pdf"), "Plik przekracza 10 MiB."),
             (null, (unsupported, "image.heic"), "ma nieobsługiwany format"),
             (null, (damaged, "damaged.pdf"), "jest uszkodzony"),
-            (null, (encoded.ToArray(), "wide.png"), "Zdjęcie przekracza 20 megapikseli."),
+            (null, (wide, "wide.png"), "Zdjęcie przekracza 20 megapikseli."),
         ];
         foreach (var (note, file, reason) in cases)
         {
@@ -271,6 +269,14 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
         Assert.Equal(original.Split('/')[^1], item.Split('/')[^1]);
         Assert.Contains("Popraw dane", WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(item, UriKind.Relative), ct)), StringComparison.Ordinal);
         Assert.Contains(Note, WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(original, UriKind.Relative), ct)), StringComparison.Ordinal);
+    }
+
+    internal static byte[] OverPixelLimitPng()
+    {
+        using var wide = new SKBitmap(5000, 4001);
+        wide.Erase(SKColors.White);
+        using var encoded = wide.Encode(SKEncodedImageFormat.Png, 100);
+        return encoded.ToArray();
     }
 
     private static void AssertNoteRetained(string home)

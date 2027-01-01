@@ -1,0 +1,60 @@
+/* ---------- The note field: one look for the textarea and the phone editor ---------- */
+/* As in intake.css today. The editor carries this class too, so both always match. */
+.note-input {
+  display: block;
+  width: 100%;
+  min-height: calc(var(--space-touch) * 3);
+  padding: var(--space-m);
+  border: 1px solid var(--color-edge);
+  border-radius: var(--radius-field);
+  background: var(--color-field);
+  color: var(--color-text);
+  font: inherit;
+  resize: vertical;
+}
+.note-input::placeholder { color: var(--color-text-soft); opacity: 1; }
+.note-input[hidden] { display: none; }
+
+/* New in #186: the phone editor. It grows with the note, then scrolls inside itself,
+   so "Dodaj do kalendarza" never ends up far below a long paste. */
+.note-editor {
+  max-height: calc(var(--space-touch) * 8);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  resize: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  caret-color: var(--color-accent);
+  cursor: text;
+}
+/* A cleared editor may still hold a <br>, so emptiness is an attribute and not :empty.
+   No height and no width of its own: the caret stands where the first letter will be. */
+.note-editor[data-empty]::before {
+  content: attr(aria-placeholder);
+  float: left;
+  height: 0;
+  color: var(--color-text-soft);
+  pointer-events: none;
+}
+
+@media (min-width: 60rem) {
+  /* Side by side on a large tablet: the note is as tall as the file box and grows with it. */
+  .ways .note-input { flex: 1; min-height: calc(var(--space-touch) * 6); }
+  .ways .note-editor { max-height: none; }
+}
+
+/* ---------- Only for the mockup; not for the app ---------- */
+/* Shows the app's own :focus-visible ring in a still picture. */
+.shown-focused { outline: 3px solid var(--color-accent); outline-offset: 3px; }
+.sheet { padding-top: var(--space-l); padding-bottom: var(--space-xl); }
+.sheet h1 { font-size: var(--font-size-display); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); }
+.sheet .intro { margin-top: var(--space-s); color: var(--color-text-soft); }
+.states { margin-top: var(--space-l); }
+.state { padding-bottom: var(--space-xl); break-inside: avoid; }
+.state > h2 { margin-bottom: var(--space-s); color: var(--color-text-soft); font-size: var(--font-size-small); font-weight: var(--font-weight-medium); }
+.state .name { margin-bottom: var(--space-s); font-weight: var(--font-weight-semibold); }
+@media (min-width: 60rem) {
+  .sheet { padding-top: var(--space-xl); }
+  .states { columns: 2; column-gap: var(--space-xl); }
+  .state .card { padding: var(--space-l); }
+}

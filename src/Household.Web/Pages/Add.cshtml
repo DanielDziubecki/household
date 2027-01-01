@@ -25,9 +25,10 @@
       <form method="post" enctype="multipart/form-data" asp-page="/Add" asp-fragment="intake-feedback" data-max-bytes="@Household.Web.Extraction.DocumentFormat.MaxBytes">
         <div class="ways">
           <div>
-            <label for="note">Wpisz notatkę</label>
+            <label id="note-label" for="note">Wpisz notatkę</label>
             <textarea class="note-input" id="note" name="note" rows="4" placeholder="Na przykład: w piątek o 17:00 dentysta Oli, zabrać skierowanie">
 @Model.NoteText</textarea>
+            <div class="note-input note-editor" id="note-editor" role="textbox" aria-multiline="true" hidden></div>
           </div>
           <p class="or">albo</p>
           <div>
