@@ -31,6 +31,19 @@
   color: var(--color-text-soft);
   pointer-events: none;
 }
+/* The status region is already present when the long-press hint is announced. */
+.note-hint p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  margin-top: var(--space-m);
+  padding: var(--space-s) var(--space-m);
+  border-radius: var(--radius-field);
+  background: var(--color-raised);
+  font-size: var(--font-size-small);
+  text-wrap: pretty;
+}
+.note-hint .icon { width: var(--space-l); height: var(--space-l); color: var(--color-accent); }
 .or { display: flex; align-items: center; gap: var(--space-m); margin: var(--space-m) 0; color: var(--color-text-soft); font-size: var(--font-size-small); }
 .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--color-line); }
 
@@ -49,10 +62,10 @@
 }
 /* The native input lies over icon, sentence and pill, so all three accept a drop and a click. */
 .file { position: relative; width: 100%; }
-.file input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.file input, .picture input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .file-face { display: flex; flex-direction: column; align-items: center; gap: var(--space-s); border-radius: var(--radius-field); }
 .file-face .icon { color: var(--color-accent); }
-.file input:focus-visible + .file-face { outline: 3px solid var(--color-accent); outline-offset: 3px; }
+.file input:focus-visible + .file-face, .picture input:focus-visible + .file-pick { outline: 3px solid var(--color-accent); outline-offset: 3px; }
 .file-pick, .paste-button, .pasted-remove {
   display: inline-flex;
   align-items: center;
@@ -70,9 +83,11 @@
   cursor: pointer;
 }
 .file-pick, .paste-button { width: 100%; max-width: calc(var(--space-date) * 2.25); }
-:is(.paste-button, .pasted-remove) .icon { width: var(--space-l); height: var(--space-l); }
-.file:hover .file-pick, .paste-button:hover, .pasted-remove:hover { background: var(--color-text); color: var(--color-night); }
-.paste-button[hidden], .pasted[hidden], .pasted [hidden] { display: none; }
+:is(.picture, .paste-button, .pasted-remove) .icon { width: var(--space-l); height: var(--space-l); }
+:is(.file, .picture):hover .file-pick, .paste-button:hover, .pasted-remove:hover { background: var(--color-text); color: var(--color-night); }
+.picture { position: relative; display: flex; justify-content: center; width: 100%; }
+.drop:has(> .picture:not([hidden])) :is(.file-pick, .paste-button) { max-width: calc(var(--space-date) * 2.75); }
+.picture[hidden], .paste-button[hidden], .pasted[hidden], .pasted [hidden] { display: none; }
 .file-foot { display: grid; gap: var(--space-s); color: var(--color-text-soft); font-size: var(--font-size-small); overflow-wrap: anywhere; text-wrap: pretty; }
 .chosen #file-name { color: var(--color-text); font-weight: var(--font-weight-semibold); }
 .drop > .action-problem { width: 100%; text-align: left; }
