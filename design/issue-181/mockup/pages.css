@@ -1,0 +1,103 @@
+/* ---------- Dodaj: two equal ways in ---------- */
+.ways label, .way-label { display: block; margin-bottom: var(--space-s); font-weight: var(--font-weight-semibold); }
+textarea.field { min-height: calc(var(--space-touch) * 3); padding: var(--space-m); resize: vertical; }
+.or { display: flex; align-items: center; gap: var(--space-m); margin: var(--space-m) 0; color: var(--color-text-soft); font-size: var(--font-size-small); }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--color-line); }
+
+/* The drop zone holds everything about the file: preview, picker, paste button, file name. */
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  padding: var(--space-l) var(--space-m);
+  border: 1px dashed var(--color-edge);
+  border-radius: var(--radius-field);
+  background: var(--color-field);
+  text-align: center;
+}
+/* The native input lies over icon, sentence and pill, so all three accept a drop and a click. */
+.file { position: relative; width: 100%; }
+.file input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.file-face { display: flex; flex-direction: column; align-items: center; gap: var(--space-s); border-radius: var(--radius-field); }
+.file-face .icon { width: var(--space-peek); height: var(--space-peek); color: var(--color-accent); }
+.file input:focus-visible + .file-face { outline: 3px solid var(--color-accent); outline-offset: 3px; }
+.file:hover .button { background: var(--color-text); color: var(--color-night); }
+.drop .button { width: 100%; max-width: calc(var(--space-date) * 2.25); }
+.file-foot { display: grid; gap: var(--space-s); color: var(--color-text-soft); font-size: var(--font-size-small); overflow-wrap: anywhere; text-wrap: pretty; }
+.drop > .strip { width: 100%; text-align: left; }
+
+/* A pasted image waits here. A solid yellow edge: something is staged, nothing has been sent. */
+.drop.staged { border: 2px solid var(--color-accent); padding-top: var(--space-m); }
+.staged .file-face .icon { display: none; }
+.pasted { width: 100%; margin-bottom: var(--space-s); text-align: left; }
+.pasted-view { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: var(--space-s); border-radius: var(--space-s); background: var(--color-raised); }
+.pasted-view img { display: block; max-width: 100%; max-height: calc(var(--space-xxl) * 3.5); border-radius: var(--space-xs); }
+.pasted-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-xs) var(--space-s); padding-top: var(--space-s); }
+.pasted-name { font-weight: var(--font-weight-semibold); }
+.pasted-hint { grid-column: 1 / -1; color: var(--color-text-soft); font-size: var(--font-size-small); text-wrap: pretty; }
+.drop .pasted-remove { width: auto; }
+
+.submit { margin-top: var(--space-l); }
+.submit[aria-busy="true"] { background: var(--color-raised); color: var(--color-text-soft); cursor: progress; }
+.result { margin-top: var(--space-l); }
+
+/* Waiting: reading a file, or looking for an answer */
+.ring { width: var(--space-l); height: var(--space-l); border: 2px solid var(--color-accent); border-right-color: transparent; border-radius: var(--radius-pill); animation: turn 800ms linear infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .ring { animation: none; } }
+
+/* ---------- Zapytaj: the question in a card, the answer on the sky ---------- */
+.ask-field { position: relative; }
+.ask-field .field { height: var(--space-bar); padding: 0 calc(var(--space-bar) + var(--space-s)) 0 var(--space-l); border-radius: var(--radius-pill); text-overflow: ellipsis; }
+.ask-send { position: absolute; top: var(--space-s); right: var(--space-s); display: grid; place-items: center; width: calc(var(--space-bar) - var(--space-m)); height: calc(var(--space-bar) - var(--space-m)); padding: 0; border: 0; border-radius: var(--radius-pill); background: var(--color-accent); color: var(--color-accent-ink); cursor: pointer; }
+.ask-send:hover { background: var(--color-text); }
+.ask-send[aria-busy="true"] { background: var(--color-raised); color: var(--color-text-soft); cursor: progress; }
+.ask-field [aria-invalid="true"] { border: 2px solid var(--color-alert); }
+.ask-wrong { margin-top: var(--space-s); padding: var(--space-s) var(--space-l); border-radius: var(--radius-field); background: var(--color-alert-surface); color: var(--color-alert); font-weight: var(--font-weight-medium); }
+.ask-hint { margin-top: var(--space-m); color: var(--color-text-soft); font-size: var(--font-size-small); text-wrap: pretty; }
+
+.answer { margin-top: var(--space-xl); overflow-wrap: anywhere; }
+/* In words, the answer is the largest text and the question is its caption. */
+.answer .asked { color: var(--color-text-soft); font-size: var(--font-size-body); font-weight: var(--font-weight-regular); line-height: var(--line-height-text); text-wrap: pretty; }
+.answer .said { margin-top: var(--space-s); font-size: var(--font-size-title); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); text-wrap: pretty; }
+.answer .why { margin-top: var(--space-m); color: var(--color-text-soft); text-wrap: pretty; }
+.sources { margin: var(--space-l) 0; border-bottom: 1px solid var(--color-line); }
+.sources a { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-m); padding: var(--space-m) 0; border-top: 1px solid var(--color-line); text-decoration: none; }
+.sources strong { display: block; font-weight: var(--font-weight-semibold); text-decoration: underline; text-decoration-color: var(--color-edge); text-decoration-thickness: 1px; }
+.sources .icon { color: var(--color-text-soft); }
+.sources a:hover strong, .sources a:hover .icon { color: var(--color-accent); }
+.keep .small { margin-top: var(--space-s); color: var(--color-text-soft); text-align: center; }
+.outcome { margin-top: var(--space-l); }
+.paused { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-s); margin-top: var(--space-xl); padding-top: var(--space-m); border-top: 1px solid var(--color-line); font-size: var(--font-size-small); }
+.paused strong { font-weight: var(--font-weight-semibold); }
+.paused p { color: var(--color-text-soft); text-wrap: pretty; }
+
+/* ---------- Only for the two state sheets; not for the app ---------- */
+.sheet { padding-top: var(--space-l); padding-bottom: var(--space-xl); }
+.sheet h1 { font-size: var(--font-size-display); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); }
+.sheet .intro { margin-top: var(--space-s); color: var(--color-text-soft); }
+.states { margin-top: var(--space-l); }
+.state { padding-bottom: var(--space-xl); break-inside: avoid; }
+.state > h2 { margin-bottom: var(--space-s); color: var(--color-text-soft); font-size: var(--font-size-small); font-weight: var(--font-weight-medium); }
+.state > .answer, .state > .outcome, .state > .paused { margin-top: 0; }
+.state .result { margin-top: var(--space-m); }
+
+@media (min-width: 60rem) {
+  .ways { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--space-l); }
+  .ways > div { display: flex; flex-direction: column; }
+  .ways textarea.field, .ways .drop { flex: 1; min-height: calc(var(--space-touch) * 6); }
+  .or { flex-direction: column; margin: 0; }
+  .or::before, .or::after { border-top: 0; border-left: 1px solid var(--color-line); }
+  .drop, .drop.staged { padding: var(--space-l); }
+
+  .answer .asked { font-size: var(--font-size-title); }
+  .answer .said { font-size: var(--font-size-display); font-weight: var(--font-weight-medium); }
+  .keep { display: flex; align-items: center; gap: var(--space-m); }
+  .keep .small { margin-top: 0; }
+
+  .sheet { padding-top: var(--space-xl); }
+  .states { columns: 2; column-gap: var(--space-xl); }
+  .state .card { padding: var(--space-l); }
+}
