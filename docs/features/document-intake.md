@@ -35,5 +35,5 @@ Item detail shows saved rows, extracted facts and uncertainty reasons and lets D
 - Only Daniel's approval adds a type; a suggestion is stored apart and never sent to the model.
   Typed and "Typ odrzucony" items stay out of the card.
 - PdfPig's lenient mode turns a missing page object into a blank page, so a page count or a loaded page alone does not prove a PDF is readable.
-- PDFs use OpenRouter's native engine.
+- Intake and paid Ask transcription send PDFs to OpenRouter's native engine; Ask reads usable PDF text locally first.
   Never relax either routing flag and never log source bytes, model payloads, or credentials.

@@ -185,6 +185,8 @@ public sealed class AskEvaluationTests
     [InlineData("inflection", "Latawce można obejrzeć w sali Sosna.", "wrong")]
     [InlineData("identifier", "Ta faktura została wystawiona za lampę biurkową.", "correct")]
     [InlineData("identifier", "Ta faktura dotyczy lampy ogrodowej.", "wrong")]
+    [InlineData("file", "Z gliny lepi się w sali Jodła.", "correct")]
+    [InlineData("file", "Z gliny lepi się w sali Sosna.", "wrong")]
     public void EachBundledCaseAcceptsARewordedFactAndRejectsACompetingOne(string id, string answer, string expectedScore)
     {
         var question = Assert.Single(AskEvaluation.Questions, question => question.Id == id);

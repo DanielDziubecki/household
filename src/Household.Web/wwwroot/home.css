@@ -373,6 +373,21 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .ask-saved a:hover { text-decoration-thickness: 3px; }
 .ask-saved a:focus-visible { border-radius: var(--space-xs); }
 
+.ask-body { display: flex; flex-direction: column; }
+.ask-paused {
+  order: 1;
+  display: flex;
+  gap: var(--space-s);
+  margin-top: var(--space-l);
+  padding-top: var(--space-m);
+  border-top: 1px solid var(--color-tint);
+  font-size: var(--font-size-small);
+}
+.ask-paused > div { min-width: 0; }
+.ask-paused strong { display: block; font-weight: var(--font-weight-semibold); }
+.ask-paused p { color: var(--color-ink-soft); text-wrap: pretty; }
+.ask-paused .icon { width: var(--space-l); height: var(--space-l); }
+
 /* Intake: one tinted box holds the note field and the file area. */
 .box {
   margin: var(--space-m) 0;
