@@ -1,4 +1,4 @@
-@page
+@page "/items"
 @model Household.Web.Pages.ItemsModel
 @using Household.Web.Calendar
 @using Household.Web.Pages
@@ -8,61 +8,64 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Zapisane – Household</title>
+<title>Dokumenty – Household</title>
 <link rel="stylesheet" href="~/tokens.css">
 <link rel="stylesheet" href="~/theme.css">
 <link rel="stylesheet" href="~/home.css">
 <link rel="stylesheet" href="~/items.css">
+<link rel="stylesheet" href="~/untyped.css">
 <link rel="stylesheet" href="~/feedback.css">
 <partial name="_PageScripts" />
 </head>
 <body data-household-page>
 <div class="page">
-  <partial name="_AppNavigation" model='new AppHeading("Zapisane", "Dokumenty, zdjęcia i notatki")' />
+  <partial name="_AppNavigation" model='new AppHeading("Dokumenty", "Dokumenty, zdjęcia i notatki")' />
   <main>
     <p class="vh" role="status" id="action-status"></p>
     @if (Model.HasSources || Model.HasFilters)
     {
-    <section class="card finder" aria-label="Szukaj i filtruj">
+    <section class="finder" aria-label="Szukaj i filtruj">
       <form id="saved-search" role="search" action="/items" method="get">
-        <div>
-          <label for="q">Szukaj <span>w tytułach, streszczeniach, osobach i notatkach</span></label>
-          <input type="search" id="q" name="q" value="@Model.SearchText" autocomplete="off">
+        <div class="search">
+          <label class="vh" for="q">Szukaj w tytułach, streszczeniach, osobach i notatkach</label>
+          <input type="search" id="q" name="q" value="@Model.SearchText" placeholder="Szukaj w tytułach, streszczeniach, osobach i notatkach" autocomplete="off">
+          <button class="search-go" type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><span class="vh">Szukaj</span></button>
         </div>
-        <div>
-          <label for="type">Typ</label>
-          <span class="pick"><select id="type" name="type">
-            <option value="" selected="@(Model.SelectedType.Length == 0)">Wszystkie typy</option>
-            @foreach (var typeName in Model.StoredTypes)
-            {
-                <option value="@typeName" selected="@(Model.SelectedType == typeName)">@typeName</option>
-            }
-            @if (Model.SelectedType.Length > 0 && Model.SelectedType != ItemsModel.NoType && !Model.StoredTypes.Contains(Model.SelectedType))
-            {
-                <option value="@Model.SelectedType" selected>@Model.SelectedType</option>
-            }
-            <option value="@ItemsModel.NoType" selected="@(Model.SelectedType == ItemsModel.NoType)">@ItemsModel.NoType</option>
-          </select></span>
+        <div class="type-filter">
+          <label class="vh" for="type">Typ</label>
+          <select id="type" name="type">
+          <option value="" selected="@(Model.SelectedType.Length == 0)">Wszystkie typy</option>
+          @foreach (var typeName in Model.StoredTypes)
+          {
+              <option value="@typeName" selected="@(Model.SelectedType == typeName)">@typeName</option>
+          }
+          @if (Model.SelectedType.Length > 0 && Model.SelectedType != ItemsModel.NoType && !Model.StoredTypes.Contains(Model.SelectedType))
+          {
+              <option value="@Model.SelectedType" selected>@Model.SelectedType</option>
+          }
+          <option value="@ItemsModel.NoType" selected="@(Model.SelectedType == ItemsModel.NoType)">@ItemsModel.NoType</option>
+          </select>
         </div>
-        <button class="button button-main" type="submit" data-busy="Szukam…"><span>Szukaj</span></button>
       </form>
-      <div id="found" class="found">
-        <p tabindex="-1">@(Model.HasFilters ? "Znaleziono" : "Wszystkie zapisane"): @Model.Rows.Count</p>
-        @if (Model.HasFilters && Model.Rows.Count > 0)
-        {
-            <a class="clear" href="/items" data-clear-saved><span>Wyczyść</span></a>
-        }
-      </div>
     </section>
     }
-    else
-    {
-        <div id="found" hidden></div>
-    }
+    <div class="documents">
+    <partial name="_TypeRegion" model="Model.Types" />
+    <div>
+    <div id="found" class="found" hidden="@(!Model.HasSources && !Model.HasFilters)">
+      @if (Model.HasSources || Model.HasFilters)
+      {
+          <p tabindex="-1">@(Model.HasFilters ? "Znaleziono" : "Wszystkie zapisane"): @Model.Rows.Count</p>
+      }
+      @if (Model.HasFilters && Model.Rows.Count > 0)
+      {
+          <a class="clear" href="/items" data-clear-saved><span>Wyczyść</span></a>
+      }
+    </div>
     <div id="results">
     @if (!Model.HasSources && !Model.HasFilters)
     {
-        <section class="card nothing" aria-labelledby="nothing-title">
+        <section class="nothing" aria-labelledby="nothing-title">
           <h2 id="nothing-title">Nic jeszcze nie zapisano</h2>
           <p>Tu pojawi się każdy dodany dokument, zdjęcie i notatka, także te, których nie uda się odczytać.</p>
           <a class="button button-main" href="/add">Dodaj notatkę lub dokument</a>
@@ -70,7 +73,7 @@
     }
     else if (Model.Rows.Count == 0)
     {
-        <section class="card saved nothing" aria-labelledby="nothing-title">
+        <section class="nothing" aria-labelledby="nothing-title">
           <h2 id="nothing-title">Nic nie pasuje</h2>
           <p>@(string.IsNullOrWhiteSpace(Model.SearchText) ? null : $"Szukany tekst: „{Model.SearchText.Trim()}”. ")Typ: @(Model.SelectedType.Length == 0 ? "Wszystkie typy" : Model.SelectedType).</p>
           <a class="clear" href="/items" data-clear-saved><span>Wyczyść i pokaż wszystkie</span></a>
@@ -78,7 +81,7 @@
     }
     else
     {
-    <div class="card saved">
+    <div class="saved">
       @foreach (var period in Model.Rows.GroupBy(row => row.Month))
       {
           var monthId = $"m-{HomeCalendar.IsoDate(period.Key)}";
@@ -107,6 +110,8 @@
       }
     </div>
     }
+    </div>
+    </div>
     </div>
   </main>
 </div>

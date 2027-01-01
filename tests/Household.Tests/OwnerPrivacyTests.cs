@@ -155,8 +155,8 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         var ownerItem = await SaveAsync(owner, "catalog owner workshop");
         var secondItem = await SaveAsync(second, "catalog other workshop");
 
-        var ownerHome = await owner.ReadAsync("/");
-        var secondHome = await second.ReadAsync("/");
+        var ownerHome = await owner.ReadAsync("/items");
+        var secondHome = await second.ReadAsync("/items");
         Assert.Contains("Zaakceptuj typ", ownerHome, StringComparison.Ordinal);
         Assert.Contains("Który typ pasuje?", secondHome, StringComparison.Ordinal);
         foreach (var unavailable in new[] { "Zaakceptuj typ", "Popraw", "Wpisz typ", "Propozycja nowego typu" })
@@ -165,22 +165,22 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         }
         foreach (var handler in new[] { "Accept", "Approve" })
         {
-            using var refused = await PostAsync(second, $"/?handler={handler}&id={secondItem}", "types",
+            using var refused = await PostAsync(second, $"/items?handler={handler}&id={secondItem}", "types",
                 new() { ["name"] = "Second invented type", ["description"] = "Second invented description." });
             Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
             Assert.Contains("Nie dodano typu. Wybierz jeden z listy.", WebUtility.HtmlDecode(await refused.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
         }
-        Assert.DoesNotContain("Second invented type", await owner.ReadAsync("/"), StringComparison.Ordinal);
-        using var accepted = await PostAsync(owner, $"/?handler=Accept&id={ownerItem}", fields: []);
+        Assert.DoesNotContain("Second invented type", await owner.ReadAsync("/items"), StringComparison.Ordinal);
+        using var accepted = await PostAsync(owner, $"/items?handler=Accept&id={ownerItem}", fields: []);
         Assert.Equal(HttpStatusCode.Redirect, accepted.StatusCode);
-        Assert.Contains("Owner workshop type", await second.ReadAsync("/"), StringComparison.Ordinal);
-        Assert.Contains("Dom i naprawy", await second.ReadAsync("/"), StringComparison.Ordinal);
-        using var picked = await PostAsync(second, $"/?handler=Pick&id={secondItem}", fields: new() { ["type"] = "Owner workshop type" });
+        Assert.Contains("Owner workshop type", await second.ReadAsync("/items"), StringComparison.Ordinal);
+        Assert.Contains("Dom i naprawy", await second.ReadAsync("/items"), StringComparison.Ordinal);
+        using var picked = await PostAsync(second, $"/items?handler=Pick&id={secondItem}", fields: new() { ["chosenType"] = "Owner workshop type" });
         Assert.Equal(HttpStatusCode.Redirect, picked.StatusCode);
         Assert.Contains("Owner workshop type", await second.ReadAsync($"/items/{secondItem}"), StringComparison.Ordinal);
 
         var next = await SaveAsync(owner, "catalog another workshop");
-        using var approved = await PostAsync(owner, $"/?handler=Approve&id={next}", fields: new()
+        using var approved = await PostAsync(owner, $"/items?handler=Approve&id={next}", fields: new()
         {
             ["name"] = "Ceramic workshop",
             ["description"] = "Materials and classes at a ceramic workshop.",
@@ -205,7 +205,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         var aster = await SaveEntriesAsync(owner, "Aster", "Zdrowie", bytes);
         var emptyHome = await second.ReadAsync("/?month=2026-12");
         Assert.DoesNotContain("Aster", emptyHome, StringComparison.Ordinal);
-        Assert.DoesNotContain("Wybierz typ", emptyHome, StringComparison.Ordinal);
+        Assert.DoesNotContain("class=\"count\"", emptyHome, StringComparison.Ordinal);
         Assert.Contains("Nie ma jeszcze żadnych wydarzeń.", emptyHome, StringComparison.Ordinal);
         Assert.Contains("Nie ma niezapłaconych płatności z terminem.", await second.ReadAsync("/payments"), StringComparison.Ordinal);
         // Aster's events are on 28 December.
@@ -266,10 +266,10 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
             {
                 foreach (var region in new[] { null, "types" })
                 {
-                    await AssertMissingEquivalentAsync(id => PostAsync(reader, $"/?handler={handler}&id={id}", region,
-                        new() { ["name"] = "Unexpected catalog type", ["description"] = "Unexpected shared catalog change.", ["type"] = "Zdrowie" }), other.Untyped, missing);
+                    await AssertMissingEquivalentAsync(id => PostAsync(reader, $"/items?handler={handler}&id={id}", region,
+                        new() { ["name"] = "Unexpected catalog type", ["description"] = "Unexpected shared catalog change.", ["chosenType"] = "Zdrowie" }), other.Untyped, missing);
                 }
-                covered.Add($"POST /Index {handler}");
+                covered.Add($"POST /Items {handler}");
             }
 
             var otherPayment = other.Payment;
@@ -309,7 +309,9 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         {
             var home = await reader.ReadAsync("/");
             Assert.DoesNotContain("Unexpected catalog type", home, StringComparison.Ordinal);
-            Assert.Contains($"{owned.Marker} untyped suggestion", home, StringComparison.Ordinal);
+            var documents = await reader.ReadAsync("/items");
+            Assert.DoesNotContain("Unexpected catalog type", documents, StringComparison.Ordinal);
+            Assert.Contains($"{owned.Marker} untyped suggestion", documents, StringComparison.Ordinal);
             Assert.Contains($"{owned.Marker} untyped event", home, StringComparison.Ordinal);
             var note = await reader.ReadAsync($"/notes/{owned.Untyped}");
             Assert.Contains($"{owned.Marker} untyped", note, StringComparison.Ordinal);
@@ -517,12 +519,12 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         var receipt = WebUtility.HtmlDecode(await owner.ReadAsync($"/add?submitted={successful}"));
         Assert.Contains("id=\"event-new\"", await owner.ReadAsync(HomeClient.EventLink(receipt)), StringComparison.Ordinal);
 
-        using var picked = await PostAsync(owner, $"/?handler=Pick&id={successful}", fields: new() { ["type"] = "Zdrowie" });
+        using var picked = await PostAsync(owner, $"/items?handler=Pick&id={successful}", fields: new() { ["chosenType"] = "Zdrowie" });
         var assigned = Assert.IsType<Uri>(picked.Headers.Location).OriginalString;
-        // Without scripts the browser lands on the confirmation, which is below the calendar.
+        // Without scripts the browser lands on the confirmation, in Dokumenty.
         Assert.EndsWith("#assigned", assigned, StringComparison.Ordinal);
         Assert.Contains("id=\"assigned\"", await owner.ReadAsync(assigned), StringComparison.Ordinal);
-        foreach (var region in new[] { null, "types", "month" })
+        foreach (var region in new[] { null, "types", "results" })
         {
             using var visible = await GetAsync(owner, assigned, region);
             Assert.Contains("Przypisano typ: Zdrowie", WebUtility.HtmlDecode(await visible.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
@@ -557,7 +559,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
 
     private static async Task AssertListsAsync(AuthTests.Browser browser, SavedEntries owned, SavedEntries other)
     {
-        foreach (var region in new[] { null, "month", "types" })
+        foreach (var region in new[] { null, "month" })
         {
             using var response = await GetAsync(browser, "/?month=2026-12&day=2026-12-28&shown=200", region);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -565,16 +567,22 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
             Assert.DoesNotContain(other.Marker, home, StringComparison.Ordinal);
             Assert.DoesNotContain(other.Untyped.ToString(), home, StringComparison.Ordinal);
             Assert.DoesNotContain("Pokaż więcej", home, StringComparison.Ordinal);
-            foreach (var section in new[] { "month-label", "untyped-label" })
-            {
-                var card = Regex.Match(home, $"<section[^>]*aria-labelledby=\"{section}\"[^>]*>.*?</section>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)).Value;
-                Assert.Contains($"{owned.Marker} untyped", card, StringComparison.Ordinal);
-                if (section == "untyped-label")
-                {
-                    Assert.Contains($"{owned.Marker} untyped suggestion", card, StringComparison.Ordinal);
-                    Assert.Contains("Wydarzenia: 1. Płatności: 1.", card, StringComparison.Ordinal);
-                }
-            }
+            Assert.Contains($"{owned.Marker} untyped", Card(home, "month-label"), StringComparison.Ordinal);
+            Assert.DoesNotContain("untyped-label", home, StringComparison.Ordinal);
+            Assert.Contains(", bez typu: 1<", home, StringComparison.Ordinal);
+        }
+        foreach (var region in new[] { null, "page", "types", "results" })
+        {
+            using var response = await GetAsync(browser, "/items", region);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var documents = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
+            Assert.DoesNotContain(other.Marker, documents, StringComparison.Ordinal);
+            Assert.DoesNotContain(other.Untyped.ToString(), documents, StringComparison.Ordinal);
+            var card = Card(documents, "untyped-label");
+            Assert.Contains($"{owned.Marker} untyped", card, StringComparison.Ordinal);
+            Assert.Contains("Wydarzenia: 1. Płatności: 1.", card, StringComparison.Ordinal);
+            Assert.Contains($"{owned.Marker} untyped suggestion", card, StringComparison.Ordinal);
+            Assert.Contains(", bez typu: 1<", documents, StringComparison.Ordinal);
         }
         foreach (var region in new[] { null, "page", "payments-list" })
         {
@@ -587,7 +595,7 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         var all = await browser.ReadAsync("/items");
         Assert.Contains("Wszystkie zapisane: 3", all, StringComparison.Ordinal);
         Assert.Contains($"<option value=\"{owned.Type}\"", all, StringComparison.Ordinal);
-        Assert.DoesNotContain($"<option value=\"{other.Type}\"", all, StringComparison.Ordinal);
+        Assert.DoesNotContain($"<option value=\"{other.Type}\"", ListFilter(all), StringComparison.Ordinal);
         Assert.DoesNotContain(other.Marker, all, StringComparison.Ordinal);
         foreach (var id in new[] { owned.Typed, owned.Untyped, owned.File })
         {
@@ -600,19 +608,26 @@ public sealed class OwnerPrivacyTests(PostgresFixture postgres) : IClassFixture<
         {
             var none = await browser.ReadAsync($"/items?{query}");
             Assert.Contains("Znaleziono: 0", none, StringComparison.Ordinal);
-            Assert.DoesNotContain("href=\"/items/", none, StringComparison.Ordinal);
+            Assert.DoesNotContain("<h3><a href=\"/items/", none, StringComparison.Ordinal);
             var foreignOption = $"<option value=\"{other.Type}\"";
             if (query.StartsWith("type=", StringComparison.Ordinal))
             {
-                Assert.Single(Regex.Matches(none, Regex.Escape(foreignOption), RegexOptions.None, TimeSpan.FromSeconds(1)));
+                Assert.Single(Regex.Matches(ListFilter(none), Regex.Escape(foreignOption), RegexOptions.None, TimeSpan.FromSeconds(1)));
                 Assert.Contains($"{foreignOption} selected>", none, StringComparison.Ordinal);
             }
             else
             {
-                Assert.DoesNotContain(foreignOption, none, StringComparison.Ordinal);
+                Assert.DoesNotContain(foreignOption, ListFilter(none), StringComparison.Ordinal);
             }
         }
     }
+
+    private static string Card(string page, string label) => Regex.Match(page,
+        $"<section[^>]*aria-labelledby=\"{label}\"[^>]*>.*?</section>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)).Value;
+
+    /// <summary>The type filter of the list; a waiting item has a picker with the whole catalog.</summary>
+    internal static string ListFilter(string page) => Regex.Match(page,
+        "<select id=\"type\".*?</select>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)).Value;
 
     /// <summary>Every page handler and route the app registers needs an executed privacy case or an explicit classification here.</summary>
     private static async Task AssertInventoryAsync(IntakeHost app, HashSet<string> covered)

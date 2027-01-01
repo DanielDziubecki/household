@@ -41,7 +41,9 @@ public sealed partial class GmailProofTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(["email", "openid", "profile"], query["scope"].ToString().Split(' ').Order(StringComparer.Ordinal));
         Assert.DoesNotContain("access_type", query.Keys);
         using var signedIn = await browser.SignInAsync();
-        Assert.DoesNotContain("gmail-proof", await browser.ReadAsync("/"), StringComparison.Ordinal);
+        var home = await browser.ReadAsync("/");
+        Assert.DoesNotContain("gmail-proof", home, StringComparison.Ordinal);
+        Assert.Contains("Wyloguj się", AccountMenu(home), StringComparison.Ordinal);
         using var connect = await browser.PostAsync(Connect);
         using var callback = await browser.GetAsync(Callback);
         Assert.Contains(connect.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
@@ -68,7 +70,11 @@ public sealed partial class GmailProofTests(PostgresFixture postgres) : IClassFi
         using var returned = await browser.GetAsync(CallbackPath(query["state"].ToString()));
         Assert.Equal("/#gmail-proof", returned.Headers.Location?.OriginalString);
         Assert.Equal(session, browser.Session);
-        Assert.Contains("Połączono", await browser.ReadAsync("/"), StringComparison.Ordinal);
+        var home = await browser.ReadAsync("/");
+        Assert.Contains("Połączono", AccountMenu(home), StringComparison.Ordinal);
+        Assert.True(IsAccountOpen(home));
+        Assert.DoesNotContain("gmail-proof", home[home.IndexOf("<main", StringComparison.Ordinal)..], StringComparison.Ordinal);
+        Assert.False(IsAccountOpen(await browser.ReadAsync("/")));
         Assert.Equal(1, proofGoogle.Exchanges);
     }
 
@@ -102,8 +108,14 @@ public sealed partial class GmailProofTests(PostgresFixture postgres) : IClassFi
         using var rejected = await browser.GetAsync(CallbackPath(reason == "forged state" ? "invalid" : state));
 
         Assert.Equal("/#gmail-proof", rejected.Headers.Location?.OriginalString);
+        foreach (var (path, region) in new[] { ("/", "month"), ("/items", "results"), ("/items", "pending"), ("/items", "types") })
+        {
+            using var unrelated = await OwnerPrivacyTests.GetAsync(browser, path, region);
+            Assert.DoesNotContain("Nie udało się połączyć", WebUtility.HtmlDecode(await unrelated.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)), StringComparison.Ordinal);
+        }
         var page = await browser.ReadAsync("/");
-        Assert.Contains("Nie udało się połączyć", page, StringComparison.Ordinal);
+        Assert.True(IsAccountOpen(page));
+        Assert.Contains("Nie udało się połączyć", AccountMenu(page), StringComparison.Ordinal);
         Assert.Contains("Połączono", page, StringComparison.Ordinal);
         Assert.Equal(0, google.Reads);
         Assert.Equal(0, google.Refreshes);
@@ -146,6 +158,29 @@ public sealed partial class GmailProofTests(PostgresFixture postgres) : IClassFi
 
         Assert.Equal(0, google.Refreshes);
         Assert.Contains("Połączono", await owner.ReadAsync("/"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(Read, "0 wiadomości w tym odczycie")]
+    [InlineData(Disconnect, "Skrzynka testowa nie jest połączona.")]
+    public async Task ReadAndDisconnectShowTheirOutcomeInTheAccountMenuNativelyAndInPlace(string action, string outcome)
+    {
+        foreach (var enhanced in new[] { false, true })
+        {
+            using var app = Host(postgres.NewDatabase(), ProofSettings(), services => UseFake(services, new FakeProofGoogle { MessageIds = [] }));
+            using var browser = await ConnectedAsync(app);
+            var region = enhanced ? "gmail-proof" : null;
+
+            using var changed = await OwnerPrivacyTests.PostAsync(browser, action, region);
+            Assert.Equal("/#gmail-proof", changed.Headers.Location?.OriginalString);
+            using var shown = await OwnerPrivacyTests.GetAsync(browser, "/", region);
+            var page = WebUtility.HtmlDecode(await shown.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+            Assert.True(IsAccountOpen(page));
+            var proof = Assert.Single(Regex.Matches(AccountMenu(page), "<section class=\"gmail-proof\" id=\"gmail-proof\".*?</section>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)));
+            Assert.Contains(outcome, proof.Value, StringComparison.Ordinal);
+            Assert.False(IsAccountOpen(await browser.ReadAsync("/")));
+        }
     }
 
     [Theory]
@@ -404,6 +439,16 @@ public sealed partial class GmailProofTests(PostgresFixture postgres) : IClassFi
         using var anonymous = await mailbox.GetAsync(CallbackPath("invented-state"));
         Assert.Equal("/sign-in", anonymous.Headers.Location?.OriginalString);
     }
+
+    /// <summary>From the account button to the end of the shared header's controls.</summary>
+    private static string AccountMenu(string page)
+    {
+        var start = page.IndexOf("<details class=\"pop account\"", StringComparison.Ordinal);
+        return page[start..page.IndexOf("</header>", start, StringComparison.Ordinal)];
+    }
+
+    private static bool IsAccountOpen(string page) =>
+        Regex.IsMatch(page, "<details class=\"pop account\"[^>]* open[ =>]", RegexOptions.None, TimeSpan.FromSeconds(1));
 
     internal static string CallbackPath(string state) => $"{Callback}?code=invented-proof-callback-code&state={Uri.EscapeDataString(state)}";
 

@@ -1,0 +1,17 @@
+/* Only for the sheets that show several states at once. Nothing here goes into the app. */
+.sheet { max-width: calc(var(--space-page) + var(--space-xl) * 2); margin: 0 auto; padding: var(--space-l) var(--space-m) var(--space-xl); }
+.sheet > h1 { font-size: var(--font-size-title); font-weight: var(--font-weight-semibold); }
+.caption { margin: var(--space-l) 0 var(--space-s); color: var(--color-text-soft); font-size: var(--font-size-small); font-weight: var(--font-weight-regular); }
+.tiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 var(--space-l); align-items: start; }
+.tiles .panel { position: static; width: auto; box-shadow: none; }
+.tiles .decide { margin-top: 0; }
+.bells { display: flex; flex-wrap: wrap; gap: var(--space-m) var(--space-xl); }
+.bells li { display: flex; align-items: center; gap: var(--space-m); }
+/* A phone of 375 x 800, or the top of a wide window */
+.window { width: 100%; max-width: calc(var(--space-l) * 15.625); height: calc(var(--space-bar) * 12.5); min-height: 0; margin: 0 auto; overflow: hidden; outline: 1px solid var(--color-line); }
+@media (min-width: 60rem) {
+  .sheet { padding: var(--space-xl); }
+  .sheet > h1 { font-size: var(--font-size-display); }
+  .window { max-width: none; height: calc(var(--space-bar) * 11); border-radius: var(--radius-card); }
+  .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

@@ -1,138 +1,78 @@
-/* Items without a type, above the calendar on Home. Loaded after calendar.css. */
-.untyped { margin-bottom: var(--space-l); }
+/* Dokumenty: the items that wait for a type, as rows that open in place. Loaded after items.css. */
+.decide { margin-top: var(--space-m); padding: var(--space-m) var(--space-m) var(--space-xs); }
+.decide > h2 { color: var(--color-text-soft); font-size: var(--font-size-small); font-weight: var(--font-weight-medium); }
+.pending + .pending, .rest { border-top: 1px solid var(--color-line); }
+.pending > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--space-m); padding: calc(var(--space-s) + var(--space-xs)) var(--space-xs) calc(var(--space-s) + var(--space-xs)) 0; }
+.pending > summary:focus-visible, .rest > summary:focus-visible { border-radius: var(--space-s); outline-offset: 0; }
+.pending > summary:hover h3 { color: var(--color-accent); }
+/* Closed: one line each, so the card's height is known. Open: the whole title. */
+.pending h3 { overflow: hidden; font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); text-overflow: ellipsis; white-space: nowrap; }
+.pending[open] h3 { overflow-wrap: anywhere; white-space: normal; }
+.pending .hint { overflow: hidden; color: var(--color-text-soft); font-size: var(--font-size-small); text-overflow: ellipsis; white-space: nowrap; }
+.pending .hint b { color: var(--color-text); font-weight: var(--font-weight-medium); }
+/* The open row says the same thing in full just below */
+.pending[open] .hint { display: none; }
+.pending .chevron { grid-column: 2; grid-row: 1 / span 2; color: var(--color-text-soft); }
+.pending[open] .chevron { align-self: start; margin-top: var(--space-s); }
+.pending-body { padding-bottom: var(--space-m); }
+.rest > summary { display: flex; align-items: center; justify-content: space-between; min-height: calc(var(--space-touch) + var(--space-xs)); padding-right: var(--space-xs); color: var(--color-text-soft); font-size: var(--font-size-small); font-weight: var(--font-weight-medium); }
+.rest > summary:hover { color: var(--color-text); }
 
-/* One item: what was saved, then the decision about its type */
-.untyped-item { display: grid; gap: var(--space-l); padding-top: var(--space-l); }
-.untyped-item + .untyped-item { margin-top: var(--space-l); border-top: 1px solid var(--color-line); }
-.untyped-item > * { min-width: 0; }
-
-.marks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-s); }
-.marks .new { margin: 0; }
-.type-none {
-  padding: var(--space-xs) var(--space-m);
-  border-radius: var(--radius-pill);
-  box-shadow: inset 0 0 0 1px var(--color-text-soft);
-  font-weight: var(--font-weight-semibold);
-}
-.untyped-item h3 {
-  margin: var(--space-m) 0 var(--space-s);
-  font-size: var(--font-size-title);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-tight);
-  overflow-wrap: anywhere;
-}
-.counts { color: var(--color-text-soft); }
-
-/* The suggestion: the type's name is the largest text in the section */
-.suggestion { padding: var(--space-l); border-radius: var(--radius-control); background: var(--color-raised); }
-.type-name {
-  margin: var(--space-xs) 0 var(--space-s);
-  font-size: var(--font-size-display);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-tight);
-  overflow-wrap: anywhere;
-}
+.proposal { margin-top: var(--space-s); padding: var(--space-m); border-radius: var(--radius-control); background: var(--color-raised); }
+.type-name { font-size: var(--font-size-display); font-weight: var(--font-weight-medium); line-height: var(--line-height-tight); overflow-wrap: anywhere; }
 .type-name.absent { color: var(--color-text-soft); font-size: var(--font-size-title); }
-.type-about { overflow-wrap: anywhere; }
-
-/* Why something can't be added: always visible text on yellow */
-.wrong {
-  margin-top: var(--space-m);
-  padding: var(--space-s) var(--space-m);
-  border-radius: calc(var(--radius-control) - var(--space-s));
-  background: var(--color-alert-surface);
-  overflow-wrap: anywhere;
-}
+.type-about { margin-top: var(--space-xs); }
+.choices { display: flex; flex-wrap: wrap; gap: var(--space-s); margin-top: var(--space-m); }
+.choices > * { flex: 1 1 auto; }
+.choices > form, .choices > [open], .choices > .wrong { flex-basis: 100%; }
+.choices .button:not(.button-main) { background: var(--color-surface); }
+.choices .button:not(.button-main):hover { background: var(--color-text); color: var(--color-night); }
+.fields { display: grid; gap: var(--space-m); margin-top: var(--space-m); }
+.fields label:not(.vh) { display: block; margin-bottom: var(--space-s); font-weight: var(--font-weight-semibold); }
+.proposal > .fields { margin-top: 0; }
+.wrong { margin-top: var(--space-s); color: var(--color-alert); font-size: var(--font-size-small); }
 .wrong strong { display: block; font-weight: var(--font-weight-semibold); }
+.type-about { overflow-wrap: anywhere; }
+.pending .counts { color: var(--color-text-soft); font-size: var(--font-size-small); }
+.pending .new { color: var(--color-accent); font-weight: var(--font-weight-semibold); }
+.proposal .label { color: var(--color-text-soft); font-size: var(--font-size-small); font-weight: var(--font-weight-regular); }
+.links { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-m); color: var(--color-text-soft); font-size: var(--font-size-small); }
+.links a { display: inline-flex; align-items: center; min-height: var(--space-touch); color: var(--color-text); font-weight: var(--font-weight-medium); }
+.links a:hover { color: var(--color-accent); }
+.choices summary { display: flex; align-items: center; justify-content: center; min-height: var(--space-touch); padding: 0 var(--space-m); font-size: var(--font-size-small); white-space: nowrap; }
+.choices .button-main, .fields .button-main { padding: 0 var(--space-m); }
+.pending summary, .rest > summary { list-style: none; cursor: pointer; }
+.pending summary::-webkit-details-marker, .rest > summary::-webkit-details-marker { display: none; }
 
-/* Three ways to decide. An opened one takes the whole row and replaces "Zaakceptuj typ". */
-.choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-s); margin-top: var(--space-l); }
-.choices .accept { width: 100%; }
-.choices:has(> details[open]) > .accept { display: none; }
-.choices details[open] { width: 100%; }
-.choices summary, .rest > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-s);
-  min-height: var(--space-touch);
-  font-weight: var(--font-weight-medium);
-  list-style: none;
-  cursor: pointer;
-}
-.choices summary { padding: 0 var(--space-m); border-radius: var(--radius-pill); background: var(--color-field); }
-.choices summary:hover { background: var(--color-text); color: var(--color-night); }
-.choices summary::-webkit-details-marker, .rest > summary::-webkit-details-marker { display: none; }
-.choices summary::after, .rest > summary::after {
-  content: "";
-  width: var(--space-s);
-  height: var(--space-s);
-  border: solid currentColor;
-  border-width: 0 2px 2px 0;
-  transform: translateY(-25%) rotate(45deg);
-}
-.choices [open] > summary::after, .rest[open] > summary::after { transform: translateY(25%) rotate(225deg); }
-
-/* Fields */
-.fields { padding: var(--space-m) 0 var(--space-s); }
-.fields label { display: block; margin-bottom: var(--space-xs); font-weight: var(--font-weight-medium); }
 .fields input, .fields textarea, .fields select {
   display: block;
   width: 100%;
   min-height: calc(var(--space-touch) + var(--space-s));
-  padding: var(--space-s) var(--space-m);
+  padding: 0 var(--space-m);
   border: 1px solid var(--color-edge);
-  border-radius: calc(var(--radius-control) - var(--space-s));
+  border-radius: var(--radius-field);
   background: var(--color-field);
   color: var(--color-text);
   font: inherit;
 }
-.fields textarea { resize: vertical; }
-.fields [aria-invalid="true"] { border: 2px solid var(--color-text); }
-.fields .wrong { margin-top: var(--space-s); }
-.fields .field + .field, .fields .button { margin-top: var(--space-m); }
+.fields textarea { padding: calc(var(--space-s) + var(--space-xs)) var(--space-m); resize: vertical; }
+.fields [aria-invalid="true"] { border: 2px solid var(--color-alert); }
+.select { position: relative; display: block; }
+.select select { -webkit-appearance: none; appearance: none; padding-right: var(--space-xl); text-overflow: ellipsis; }
+.chevron, .select::after { width: var(--space-s); height: var(--space-s); border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-25%) rotate(45deg); }
+.select::after { content: ""; position: absolute; top: 50%; right: calc(var(--space-m) + var(--space-xs)); transform: translateY(-75%) rotate(45deg); pointer-events: none; }
+details[open] > summary > .chevron { transform: translateY(25%) rotate(225deg); }
+.picker-note { margin-top: var(--space-m); color: var(--color-text-soft); font-size: var(--font-size-small); overflow-wrap: anywhere; }
+.picker > .wrong { margin: 0 0 var(--space-m); }
 
-/* More than two: the rest wait behind one line, so the calendar stays close */
-.rest { margin-top: var(--space-l); border-top: 1px solid var(--color-line); }
-.rest > summary { margin-top: var(--space-s); }
-
-@media (min-width: 60rem) {
-  .untyped { padding: var(--space-xl); }
-  .untyped-item { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: var(--space-xl); align-items: start; }
-  .choices .accept { width: auto; }
-  .choices .accept .button, .fields .button { width: auto; }
-}
-
-.picker .fields { padding: 0; }
-
-/* The question is the largest text in the panel, because the list is the only decision here */
-.fields .picker-label {
-  margin-bottom: var(--space-m);
-  font-size: var(--font-size-title);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-tight);
-}
-
-/* Why there is no type yet: quiet, under the decision */
-.picker-note {
-  margin-top: var(--space-m);
-  color: var(--color-text-soft);
-  font-size: var(--font-size-small);
-  overflow-wrap: anywhere;
-}
-.picker-note strong { color: var(--color-text); font-weight: var(--font-weight-semibold); }
-
-/* A refused attempt to add a type sits above the question */
-.picker > .wrong { margin: 0 0 var(--space-l); }
+/* What was decided, also for the last row */
+.assigned { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-m); margin-top: var(--space-m); padding: var(--space-m) var(--space-m) var(--space-s); border-radius: var(--radius-control); background: var(--color-raised); }
+.assigned > .icon { width: var(--space-l); height: var(--space-l); color: var(--color-accent); }
+.assigned h2 { font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
+.assigned p { font-size: var(--font-size-small); overflow-wrap: anywhere; }
+.assigned .assigned-new { color: var(--color-text-soft); }
 
 @media (min-width: 60rem) {
-  /* List and button share one line; the label and any problem keep the full width */
-  .picker .fields {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: var(--space-s);
-  }
-  .picker .field { display: contents; }
-  .picker .fields label, .picker .fields .wrong, .picker .fields .action-problem { grid-column: 1 / -1; }
-  .picker .fields select { grid-column: 1; grid-row: 2; }
-  .picker .fields .button { grid-column: 2; grid-row: 2; margin-top: 0; }
+  .decide { margin-top: 0; padding: var(--space-l) var(--space-l) var(--space-s); }
+  #types > .assigned:first-child { margin-top: 0; }
 }

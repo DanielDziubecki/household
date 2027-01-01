@@ -1,21 +1,28 @@
-/* The "Powiadomienia" card at the end of Home, and the bell in the header that leads to it.
-   Load it after home.css, payments.css and feedback.css. */
+/* The bell in the header and its panel. On every page, after the page's own styles. */
 
-/* The bell. On a phone it sits opposite the page title, so the rows of links keep their width. */
-
-/* The card: title, state in large type, one sentence, one button. */
-.notify {
-  display: grid;
-  gap: var(--space-l);
-  margin-top: var(--space-l);
-  scroll-margin-top: var(--space-l);
+/* The closed bell: the shape is the state, never text. Filled = on, crossed out = off or unavailable, a dot = a problem. */
+.bell .slash { display: none; }
+.bell:not([data-state="on"]):not([open]) > .round:not(:hover) { color: var(--color-text-soft); }
+.bell[data-state="on"] > .round .icon { fill: currentColor; }
+.bell:is([data-state="off"], [data-state="blocked"], [data-state="install"], [data-state="unsupported"], [data-state="not-configured"]) .slash { display: inline; }
+.bell:is([data-state="blocked"], [data-state="unknown"]) > .round::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: calc(var(--space-s) + var(--space-xs));
+  height: calc(var(--space-s) + var(--space-xs));
+  border-radius: var(--radius-pill);
+  background: var(--color-alert);
+  box-shadow: 0 0 0 2px var(--color-night);
 }
-.notify > * { min-width: 0; }
+
+/* The panel: state in large type, one sentence when there is something to explain, one button. */
 .notify-state {
   display: flex;
   align-items: center;
   gap: var(--space-m);
-  margin: var(--space-l) 0 var(--space-m);
+  margin-top: var(--space-s);
   font-size: var(--font-size-display);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-tight);
@@ -24,19 +31,25 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: calc(var(--space-touch) + var(--space-s));
-  height: calc(var(--space-touch) + var(--space-s));
+  width: var(--space-touch);
+  height: var(--space-touch);
   border-radius: var(--radius-pill);
   background: var(--color-raised);
+  color: var(--color-text-soft);
 }
-/* On: the only state with a filled mark. */
-.notify[data-state="on"] .notify-mark { background: var(--color-text); color: var(--color-night); }
-.notify-about { max-width: calc(var(--space-page) / 2); }
-.notify-scope { margin-top: var(--space-xs); color: var(--color-text-soft); font-size: var(--font-size-small); }
+.notify-mark .icon { width: var(--space-l); height: var(--space-l); }
+.bell[data-state="on"] .notify-mark { background: var(--color-accent); color: var(--color-accent-ink); }
+.bell:is([data-state="blocked"], [data-state="unknown"]) .notify-mark { background: var(--color-alert-surface); color: var(--color-alert); }
+.notify-about { margin-top: var(--space-m); }
+.notify-scope { margin-top: var(--space-s); color: var(--color-text-soft); font-size: var(--font-size-small); }
 
+.panel .button { display: flex; align-items: center; justify-content: center; gap: var(--space-s); margin-top: var(--space-l); }
+.panel .button .icon { width: var(--space-l); height: var(--space-l); }
 /* Turning off is quieter than turning on. */
+.panel .button-quiet { min-height: var(--space-touch); font-size: var(--font-size-small); }
 .button-quiet { position: relative; width: 100%; background: var(--color-raised); color: var(--color-text); }
-.button-quiet[aria-busy="true"] { background: var(--color-text); color: var(--color-night); cursor: progress; }
+.button-quiet:hover, .button-quiet[aria-busy="true"] { background: var(--color-text); color: var(--color-night); }
+.button-quiet[aria-busy="true"] { cursor: progress; }
 .button-quiet[aria-busy="true"]::before {
   content: "";
   position: absolute;
@@ -64,51 +77,34 @@
 }
 
 /* iPhone and iPad: how to get the app that can receive notifications. */
-.steps { display: grid; gap: var(--space-l); margin: 0; padding: var(--space-l); border-radius: var(--radius-control); background: var(--color-raised); }
-.steps li { display: flex; gap: var(--space-m); counter-increment: step; }
+.steps { display: grid; gap: var(--space-m); margin: var(--space-l) 0 0; padding: 0; list-style: none; }
+.steps li { display: grid; grid-template-columns: var(--space-peek) minmax(0, 1fr); gap: var(--space-m); align-items: start; counter-increment: step; }
 .steps li::before {
   content: counter(step);
-  flex: none;
-  min-width: var(--space-l);
-  font-size: var(--font-size-display);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-tight);
+  width: var(--space-peek);
+  border-radius: var(--radius-pill);
+  background: var(--color-raised);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--space-peek);
+  text-align: center;
 }
-.steps p { min-width: 0; padding-top: var(--space-s); }
+.steps p { padding-top: calc(var(--space-xs) / 2); }
 .steps strong { font-weight: var(--font-weight-semibold); }
 .steps .icon { width: var(--space-l); height: var(--space-l); vertical-align: text-bottom; }
 
-@media (min-width: 60rem) {
-  .notify { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: var(--space-xl); }
-  .notify > .steps, .notify > .action-problem { grid-column: 1 / -1; }
-  /* Same width for both labels, so the button stays put when the state changes. */
-  .notify .button { width: calc(var(--space-date) * 2.5); }
-  .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-
-/* The day-before reminder, only while notifications are on. */
-
-/* A hairline sets the dependent choice apart from the master switch above it. */
-.remind { grid-column: 1 / -1; padding-top: var(--space-l); border-top: 1px solid var(--color-line); }
-
-/* The switch and its gap are as wide as the bell and its gap, so the label starts right below the state. */
+/* The day-before reminder, only while notifications are on. The whole line is the switch's target. */
+.remind { margin-top: var(--space-m); border: solid var(--color-line); border-width: 1px 0; }
 .remind-row {
   position: relative;
   display: flex;
-  gap: var(--space-s);
-  min-height: var(--space-touch);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-m);
+  min-height: var(--space-bar);
 }
-.remind-row > div { min-width: 0; }
-.remind-row label {
-  display: block;
-  padding-top: var(--space-xs);
-  font-weight: var(--font-weight-semibold);
-  cursor: pointer;
-}
-/* The whole row is the target, not only the switch. */
+.remind-row label { font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); cursor: pointer; }
 .remind-row label::after { content: ""; position: absolute; inset: 0; }
-.remind-row p { max-width: calc(var(--space-page) / 2); color: var(--color-text-soft); font-size: var(--font-size-small); }
-.remind > .action-problem { margin-top: var(--space-m); }
+.remind > .action-problem { margin: 0 0 var(--space-m); }
 
 /* Off: an outlined track, the knob on the left. */
 .switch {
@@ -140,7 +136,7 @@
 }
 
 /* On: filled like the bell above, the knob on the right with a check mark. */
-.switch:checked { border-color: var(--color-text); background: var(--color-text); color: var(--color-night); }
+.switch:checked { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-accent-ink); }
 .switch:checked::before { translate: calc(var(--space-peek) - var(--space-xs)) 0; }
 .switch:checked::after {
   content: "";
@@ -149,13 +145,13 @@
   right: calc(var(--space-s) + var(--space-xs) - 1px);
   width: calc(var(--space-s) - 2px);
   height: calc(var(--space-s) + 2px);
-  border: solid var(--color-text);
+  border: solid var(--color-accent);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
 
 /* Saving: the switch has already moved. After 200 ms its knob becomes the ring used by the app's buttons. */
-.switch[aria-busy="true"], .switch[aria-busy="true"] + div label { cursor: progress; }
+.switch[aria-busy="true"], .remind-row:has(.switch[aria-busy="true"]) label { cursor: progress; }
 .switch[aria-busy="true"]::before { animation: switch-ring 1ms linear 200ms both, busy-turn 800ms linear 200ms infinite; }
 .switch[aria-busy="true"]::after { animation: busy-out 1ms linear 200ms both; }
 @keyframes switch-ring {

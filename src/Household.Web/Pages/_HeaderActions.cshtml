@@ -1,0 +1,36 @@
+@using Household.Web.Mail
+@using Household.Web.Pages
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@inject GmailProofSettings ProofSettings
+@inject GmailProofChecks ProofChecks
+@inject TimeProvider Clock
+@{
+    GmailProofCard? proof = null;
+    if (ProofSettings.Enabled is not null && GmailProof.Owner(Context) is { } owner)
+    {
+        // Another region's request must not use up the outcome.
+        var showsProof = !Context.Request.Headers.TryGetValue(IndexModel.RegionHeader, out var region) || region == "gmail-proof" || region == "page";
+        proof = new(await ProofChecks.FindAsync(owner, Context.RequestAborted), Clock.GetUtcNow(),
+            showsProof ? TempData[GmailProof.OutcomeKey] as string : null);
+    }
+    // Back from Google, or from a read or disconnect without scripts: the menu opens at the proof.
+    var returned = proof?.Outcome is not null;
+}
+@* Both panels share a name, so opening one closes the other. *@
+<div class="app-controls">
+  <partial name="_Notifications" />
+  <details class="pop account" name="header-panel" open="@returned" data-returned="@(returned ? "true" : null)">
+    <summary class="round"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg><span class="vh">Konto</span></summary>
+    <div class="panel">
+      <p class="panel-label">Konto</p>
+      <form class="sign-out" method="post" action="/sign-out">
+        @Html.AntiForgeryToken()
+        <button type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/></svg>Wyloguj się</button>
+      </form>
+      @if (proof is not null)
+      {
+          <partial name="_GmailProof" model="proof" />
+      }
+    </div>
+  </details>
+</div>

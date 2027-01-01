@@ -1,10 +1,14 @@
+@using Household.Web.Data
 @using Household.Web.Pages
+@using Microsoft.EntityFrameworkCore
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
 @model AppHeading
+@inject HouseholdDbContext Database
 @{
     var page = ViewContext.RouteData.Values["page"] as string;
     var calendar = page == "/Index";
     var documents = page is "/Items" or "/Item" or "/ItemEdit" or "/ItemDelete" or "/Note";
+    var waiting = await Database.AwaitingType().CountAsync(Context.RequestAborted);
 }
 <header class="app-header">
   <a class="app-brand" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="wall" d="M4 11 12 4l8 7v9H4z"/><path class="lit" d="M10 13h4v4h-4z"/></svg>Household</a>
@@ -12,22 +16,10 @@
     <a href="/" aria-current="@(calendar ? "page" : null)"><span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 5 6zM3.5 10.5h17M8 3.5V7M16 3.5V7"/></svg></span>Kalendarz</a>
     <a href="/payments" aria-current="@(page == "/Payments" ? "page" : null)"><span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2zM9 8.5h6M9 12.5h6"/></svg></span>Płatności</a>
     <a href="/add" aria-current="@(page == "/Add" ? "page" : null)"><span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 8.5v7M8.5 12h7"/></svg></span>Dodaj</a>
-    <a href="/items" aria-current="@(documents ? "page" : null)"><span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg></span>Dokumenty</a>
+    <a href="/items" aria-current="@(documents ? "page" : null)"><span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg></span>@("Dokumenty")@if (waiting > 0) {<span class="count"><span aria-hidden="true">@waiting</span><span class="vh">, bez typu: @waiting</span></span>}</a>
     <a href="/ask" aria-current="@(page == "/Ask" ? "page" : null)"><span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5h12A2.5 2.5 0 0 1 20.5 7v7a2.5 2.5 0 0 1-2.5 2.5h-6L7.5 20v-3.5H6A2.5 2.5 0 0 1 3.5 14V7A2.5 2.5 0 0 1 6 4.5zM8.5 10.5h.1M12 10.5h.1M15.5 10.5h.1"/></svg></span>Zapytaj</a>
   </nav>
-  <div class="app-controls">
-    <a class="round" href="@(calendar ? "" : "/")#notifications"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0"/></svg><span class="vh">Powiadomienia</span></a>
-    <details class="account">
-      <summary class="round"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg><span class="vh">Konto</span></summary>
-      <div class="account-panel">
-        <p>Konto</p>
-        <form class="sign-out" method="post" action="/sign-out">
-          @Html.AntiForgeryToken()
-          <button type="submit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/></svg>Wyloguj się</button>
-        </form>
-      </div>
-    </details>
-  </div>
+  <partial name="_HeaderActions" />
   @if (Model.Title is { } title)
   {
       <div class="app-heading">

@@ -176,52 +176,6 @@ function setUpIntake() {
     status.textContent = `${title}: ${what.textContent}. Możesz dalej korzystać ze strony. Wynik pojawi się tutaj.`;
   }
 
-  // Only the page that lists the items without a type shows the new one at once; any later visit reads it from the server.
-  async function addUntyped(sourceId) {
-    if (!document.getElementById('types')) return;
-    try {
-      const url = new URL(location.pathname, location.href);
-      url.searchParams.set('submitted', sourceId);
-      const next = await regions.loadUntyped(url);
-      if (!next) return;
-      const articles = [...next.querySelectorAll('.untyped-item')];
-      const added = articles.find(item => item.dataset.typeItem === sourceId);
-      if (!added) return;
-      const current = document.getElementById('untyped');
-      if (!current) {
-        next.replaceChildren(next.querySelector('h2'), added);
-        regions.preserveScroll(() => document.getElementById('types')?.prepend(next));
-        return;
-      }
-      regions.preserveScroll(() => {
-        const existing = [...current.querySelectorAll('.untyped-item')];
-        if (existing.some(item => item.dataset.typeItem === sourceId)) return;
-        current.querySelectorAll('.marks .new').forEach(mark => mark.remove());
-        // Insert just this source. An older response must not restore a type card removed by another action.
-        const following = new Set(articles.slice(articles.indexOf(added) + 1).map(item => item.dataset.typeItem));
-        const nextItem = existing.find(item => following.has(item.dataset.typeItem));
-        let rest = current.querySelector('.rest');
-        if (nextItem) nextItem.before(added);
-        else (rest || current).append(added);
-        // Keep the existing editor nodes and the open state of the remainder.
-        const visible = [...current.querySelectorAll(':scope > .untyped-item')];
-        const overflow = visible.slice(Number(current.dataset.visibleCount)).reverse();
-        for (const item of overflow) {
-          if (item.contains(document.activeElement) || (item !== added && item.querySelector('details[open]'))) continue;
-          if (!rest) {
-            const restMarkup = next.querySelector('.rest');
-            if (!restMarkup) break;
-            rest = restMarkup.cloneNode(false);
-            rest.append(restMarkup.querySelector('summary').cloneNode(true));
-            current.append(rest);
-          }
-          rest.querySelector('summary').after(item);
-        }
-        if (rest) rest.querySelector('summary').textContent = `${current.dataset.restLabel} ${rest.querySelectorAll('.untyped-item').length}`;
-      });
-    } catch { /* The saved result is still available from its item link. */ }
-  }
-
   form.addEventListener('submit', async event => {
     if (!regions) return;
     event.preventDefault();
@@ -262,7 +216,7 @@ function setUpIntake() {
       }
       await Promise.all([
         outcome.calendar === 'true' && regions.refreshCalendar(outcome.source),
-        outcome.untyped === 'true' && addUntyped(outcome.source),
+        outcome.untyped === 'true' && regions.refreshPending(outcome.source),
       ]);
     } catch {
       // The user has left this Dodaj, and its templates went with it.
@@ -278,19 +232,23 @@ function setUpIntake() {
 }
 
 let recheckBlocked = () => {};
+// What this browser's bell showed last, so a page swapped in place doesn't start from "checking".
+let knownState;
+let reminders = true;
 
 function setUpNotifications() {
   recheckBlocked = () => {};
   const card = document.getElementById('notifications');
   if (!card) return;
   const regions = window.householdRegions;
-  const text = card.firstElementChild;
-  const title = document.getElementById('notify-label');
+  const panel = card.querySelector('.panel');
+  const text = panel.firstElementChild;
+  const title = panel.querySelector('#notify-label');
+  const bellState = card.querySelector('#bell-state');
   const form = card.querySelector('form');
   const button = form.querySelector('button');
   const status = document.getElementById('action-status');
   let subscription = null;
-  let reminders = true;
   let pending = false;
 
   function show(state) {
@@ -301,11 +259,13 @@ function setUpNotifications() {
     const { button: label, busy, buttonClass } = template.dataset;
     const hadFocus = document.activeElement === button;
     card.dataset.state = state;
-    card.querySelector(':scope > .steps')?.remove();
+    knownState = state;
+    bellState.textContent = content.querySelector('.notify-state').textContent.trim().toLowerCase();
+    panel.querySelector(':scope > .steps')?.remove();
     if (steps) text.after(steps);
-    card.querySelector(':scope > .remind')?.remove();
+    panel.querySelector(':scope > .remind')?.remove();
     if (remind) {
-      form.after(remind);
+      text.after(remind);
       bindReminders(remind);
     }
     text.replaceChildren(title, ...content.children);
@@ -410,10 +370,10 @@ function setUpNotifications() {
     } catch (error) {
       show(stateOnFailure);
       if (action === enable && error?.status === 409) {
-        regions.showError(card, form, 'W tej przeglądarce powiadomienia ma już inna osoba',
+        regions.showError(panel, form.previousElementSibling, 'W tej przeglądarce powiadomienia ma już inna osoba',
           'Najpierw musi się tu zalogować i wyłączyć swoje. Potem włączysz własne.');
       } else {
-        regions.showError(card, form, problem, detail);
+        regions.showError(panel, form.previousElementSibling, problem, detail);
       }
     } finally {
       pending = false;
@@ -431,17 +391,33 @@ function setUpNotifications() {
     else void check();
   });
   recheckBlocked = () => { if (card.dataset.state === 'blocked' && Notification.permission !== 'denied') void check(); };
+  if (knownState) show(knownState);
   void check();
+}
+
+// The address of the card that used to be at the end of Home.
+function openLinkedPanel() {
+  if (location.hash === '#notifications') document.getElementById('notifications')?.setAttribute('open', '');
 }
 
 function setUpPage() {
   setUpIntake();
   setUpNotifications();
+  openLinkedPanel();
+  // Back from Google: the server has opened the account menu.
+  if (document.querySelector('.account[data-returned="true"]')) document.getElementById('gmail-proof-label')?.focus();
 }
 
 setUpPage();
 document.addEventListener('paste', handImageToIntake);
 // The member may come back from the browser or phone settings.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) recheckBlocked(); });
+window.addEventListener('hashchange', openLinkedPanel);
+document.addEventListener('keydown', event => {
+  const open = event.key === 'Escape' && document.querySelector('.pop[open]');
+  if (!open) return;
+  open.open = false;
+  open.querySelector('summary').focus();
+});
 // region-fetch.js replaced the page without loading a new document.
 document.addEventListener('household:page', setUpPage);

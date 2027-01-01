@@ -32,7 +32,7 @@ Open <http://127.0.0.1:8080> (not `localhost`: Google returns to the registered 
 If a sign-in setting is missing or empty, or the legacy owner is not a single address on the allowlist, the app does not start; `docker compose logs app` names the setting.
 The legacy owner gets access to existing records and can add types to the household catalog; do not change this binding to transfer ownership.
 Household asks Google only for basic identity, e-mail and profile, never for Gmail.
-A session lasts 30 days, is extended by use and survives a restart or update of the app; **Wyloguj się** on Home ends it.
+A session lasts 30 days, is extended by use and survives a restart or update of the app; **Wyloguj się** in the **Konto** menu ends it.
 To add or remove an account other than the legacy owner, edit `HOUSEHOLD_AUTH_ALLOWED_EMAILS` and run the start command again: a removed account is signed out on its next request.
 For an existing deployment, follow the [two-account cutover and rollback rules](docs/SIGN_IN_AND_RAILWAY.md#cut-over-an-existing-deployment-to-private-items) before allowing anyone else in.
 
@@ -76,9 +76,9 @@ Run the start command again after changing settings so Compose recreates the app
    Check **Zdrowie** and Friday at **17:00** Warsaw time, then submit the same text as a note and check that it gives the same type, day and time.
    Also try a keepsake photo without a document or other subject matter, and a photo about a matter outside the catalog (for example a fictional dog training schedule).
    Check **Zdjęcia i pamiątki** and **Bez typu**, respectively.
-   For the second, **Kalendarz** should show **Wybierz typ** with a suggested type: accept it, submit a similar item, and check that it gets the approved type.
+   For the second, **Dokumenty** should show a number in the navigation and the item under **Wybierz typ**: open its row, accept the suggested type, submit a similar item, and check that it gets the approved type.
    The automated test freezes the Warsaw date at 14 January 2026 and stubs the provider; this walk checks the configured provider's interpretation.
-4. Choose **Dokumenty** in the shared navigation to open the **Zapisane** list.
+4. Choose **Dokumenty** in the shared navigation to open the list of saved items.
    Search for a word in a title or note, choose a stored type or **Bez typu**, and check that both filters apply.
    Open a row and follow **Pokaż źródło**.
    Return and choose **Wyczyść**: the full list should include the unread file from the first step, marked **Nie udało się odczytać danych**.
@@ -213,7 +213,7 @@ Submit a multiline note containing `<b>skierowanie</b>` and check that its sourc
 Use both month arrows and check that the month changes while the event list stays the same.
 Select a day with a dot and check that the list starts on that day, then use **Dziś** to start it from today again.
 At 375 px and wide widths, check the dark appearance and the shared navigation: **Kalendarz**, **Płatności**, **Dodaj**, **Dokumenty**, **Zapytaj**.
-The bell opens **Powiadomienia** and **Konto** contains **Wyloguj się**.
+The bell opens the **Powiadomienia** panel and **Konto** contains **Wyloguj się**.
 
 Open **Płatności** (`/payments`); under **Do zapłaty**, each submitted file gives two rows in due-date order, each with its own date and amount.
 The overdue row reads **po terminie**, and both **Pokaż źródło** links open that file.
@@ -235,9 +235,9 @@ To check permanent deletion at 375 px, use a fresh invented file or note for eac
 Tab to **Usuń** on its detail page and press Enter.
 Check the original-file or note warning, then tab to **Anuluj** and press Enter to return to the same item.
 Open the confirmation again and activate **Usuń na zawsze** with the keyboard.
-Check that the item is gone from **Zapisane** and the old detail address shows **Nie znaleziono tej pozycji**, with no horizontal scrolling at any step.
+Check that the item is gone from **Dokumenty** and the old detail address shows **Nie znaleziono tej pozycji**, with no horizontal scrolling at any step.
 
-For the type decision, restart with `untyped` after `--browser-review`: submit a file, accept the suggestion, then submit again to see the duplicate reason, correct the name, or pick an existing type.
+For the type decision, restart with `untyped` after `--browser-review`: submit a file, open its row in **Dokumenty** and accept the suggestion, then submit again to see the duplicate reason, correct the name, or pick an existing type.
 With `untyped-second` the invented account is not the household owner: it can only pick a type from the list.
 
 Try a blank note, a note plus a file, and `protected.pdf` or `unsupported.heic`.

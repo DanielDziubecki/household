@@ -77,7 +77,7 @@ public sealed class IntakeFormatsTests : IAsyncLifetime
 
         var calendar = await client.GetStringAsync(new Uri("/?month=2027-02&day=2027-02-01", UriKind.Relative), ct);
         Assert.Contains("<h3>Wymyślony termin</h3>", WebUtility.HtmlDecode(calendar), StringComparison.Ordinal);
-        var link = Assert.Single(Regex.Matches(calendar, "href=\"(/notes/[^\"]+)\"", RegexOptions.None, TimeSpan.FromSeconds(1))
+        var link = Assert.Single(Regex.Matches(await HomeClient.DocumentsAsync(client, ct), "href=\"(/notes/[^\"]+)\"", RegexOptions.None, TimeSpan.FromSeconds(1))
             .Select(match => match.Groups[1].Value).Distinct());
         var source = await client.GetStringAsync(new Uri(link, UriKind.Relative), ct);
         var body = Regex.Match(source, "<p class=\"note-text\">([^<]*)</p>", RegexOptions.None, TimeSpan.FromSeconds(1));

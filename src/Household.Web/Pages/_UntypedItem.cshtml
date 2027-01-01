@@ -23,8 +23,8 @@
     async Task EditorAsync()
     {
         <details name="type-@key" open="@isEditOpen">
-          <summary>@(suggestion is null ? "Wpisz typ" : "Popraw")</summary>
-          <form class="fields" method="post" asp-page="/Index" asp-page-handler="Approve" asp-route-id="@item.SourceId" data-type-action="approve">
+          <summary class="button">@(suggestion is null ? "Wpisz typ" : "Popraw")</summary>
+          <form class="fields" method="post" asp-page="/Items" asp-page-handler="Approve" asp-route-id="@item.SourceId" asp-route-q="@Model.List.SearchText" asp-route-type="@Model.List.SelectedType" data-type-action="approve">
             @if (isEditRefused)
             {
                 <p class="vh" role="alert">Nie dodano typu. Popraw zaznaczone pola.</p>
@@ -53,11 +53,11 @@
     async Task PickerAsync()
     {
         <details name="type-@key" open="@isPickOpen">
-          <summary>Wybierz istniejący typ</summary>
-          <form class="fields" method="post" asp-page="/Index" asp-page-handler="Pick" asp-route-id="@item.SourceId" data-type-action="pick">
+          <summary class="button">Wybierz istniejący typ</summary>
+          <form class="fields" method="post" asp-page="/Items" asp-page-handler="Pick" asp-route-id="@item.SourceId" asp-route-q="@Model.List.SearchText" asp-route-type="@Model.List.SelectedType" data-type-action="pick">
             <div class="field">
               <label for="pick-@key">Istniejący typ</label>
-              <select id="pick-@key" name="type" aria-invalid="@(isPickRefused ? "true" : null)" aria-describedby="@choiceProblemId">
+              <span class="select"><select id="pick-@key" name="chosenType" aria-invalid="@(isPickRefused ? "true" : null)" aria-describedby="@choiceProblemId">
                 <option value="" selected="@(isPickRefused && string.IsNullOrEmpty(choice))">Wybierz z listy</option>
                 @if (isPickRefused && !string.IsNullOrEmpty(choice) && !catalog.Types.Any(type => type.Name == choice))
                 {
@@ -67,7 +67,7 @@
                 {
                     <option value="@type.Name" selected="@(type.Name == choice)">@type.Name</option>
                 }
-              </select>
+              </select></span>
               @if (refused?.ChoiceProblem is { } choiceProblem)
               {
                   <p class="wrong" id="@($"pick-{key}-wrong")" role="alert">@choiceProblem</p>
@@ -78,33 +78,42 @@
         </details>
     }
 }
-<article class="untyped-item" aria-labelledby="item-@key" data-type-item="@item.SourceId" data-type-title="@item.Title">
-  <div>
-    <p class="marks"><span class="type-none">Bez typu</span>@if (item.SourceId == Model.List.NewId) { <text> </text><span class="new">Nowe</span> }</p>
+<details class="pending" name="pending" open="@(refused is not null)" data-type-item="@item.SourceId" data-type-title="@item.Title">
+  <summary>
     <h3 id="item-@key">@item.Title</h3>
-    <p class="counts">Wydarzenia: @item.EventCount. Płatności: @item.PaymentCount.</p>
-    <p class="source"><a href="/items/@item.SourceId">Szczegóły<span class="vh">: @item.Title</span></a> <a href="@item.SourceLink">Pokaż źródło<span class="vh">: @item.Title</span></a> Dodano @HomeCalendar.IntakeLabel(item.IntakeAt)</p>
-  </div>
+    @if (suggestion is null)
+    {
+        <span class="hint">Brak propozycji</span>
+    }
+    else
+    {
+        <span class="hint">Propozycja: <b>@suggestion.Name</b></span>
+    }
+    <span class="chevron" aria-hidden="true"></span>
+  </summary>
+  <div class="pending-body">
+  <p class="counts">@if (item.SourceId == Model.List.NewId) { <span class="new">Nowe</span><text> </text> }Wydarzenia: @item.EventCount. Płatności: @item.PaymentCount.</p>
+  <p class="links"><a href="/items/@item.SourceId">Szczegóły<span class="vh">: @item.Title</span></a> <a href="@item.SourceLink">Pokaż źródło<span class="vh">: @item.Title</span></a> Dodano @HomeCalendar.IntakeLabel(item.IntakeAt)</p>
   @if (!Model.List.CanApprove)
   {
       var noteId = suggestion is not null && problem is null ? $"note-{key}" : null;
       var errorId = isPickRefused ? $"pick-{key}-wrong" : null;
       var describedBy = noteId is null ? errorId : errorId is null ? noteId : $"{noteId} {errorId}";
-      <div class="suggestion picker">
+      <div class="proposal picker">
         @if (refused?.AcceptProblem is { } ownerProblem)
         {
             <p class="wrong" role="alert">@ownerProblem</p>
         }
-        <form class="fields" method="post" asp-page="/Index" asp-page-handler="Pick" asp-route-id="@item.SourceId" data-type-action="pick">
+        <form class="fields" method="post" asp-page="/Items" asp-page-handler="Pick" asp-route-id="@item.SourceId" asp-route-q="@Model.List.SearchText" asp-route-type="@Model.List.SelectedType" data-type-action="pick">
           <div class="field">
             <label class="picker-label" for="pick-@key">Który typ pasuje?</label>
-            <select id="pick-@key" name="type" aria-invalid="@(isPickRefused ? "true" : null)" aria-describedby="@describedBy">
+            <span class="select"><select id="pick-@key" name="chosenType" aria-invalid="@(isPickRefused ? "true" : null)" aria-describedby="@describedBy">
               <option value="">Wybierz z listy</option>
               @foreach (var type in catalog.Types)
               {
                   <option value="@type.Name" selected="@(type.Name == choice)">@type.Name</option>
               }
-            </select>
+            </select></span>
             @if (refused?.ChoiceProblem is { } pickProblem)
             {
                 <p class="wrong" id="@errorId" role="alert">@pickProblem</p>
@@ -120,7 +129,7 @@
   }
   else
   {
-  <div class="suggestion">
+  <div class="proposal">
     <p class="label">Propozycja nowego typu</p>
     @if (suggestion is null)
     {
@@ -139,9 +148,13 @@
     <div class="choices">
       @if (suggestion is not null && problem is null)
       {
-          <form class="accept" method="post" asp-page="/Index" asp-page-handler="Accept" asp-route-id="@item.SourceId" data-type-action="accept">
+          <form class="accept" method="post" asp-page="/Items" asp-page-handler="Accept" asp-route-id="@item.SourceId" asp-route-q="@Model.List.SearchText" asp-route-type="@Model.List.SelectedType" data-type-action="accept">
             <button class="button button-main" type="submit" data-busy="Zapisuję…"><span>Zaakceptuj typ<span class="vh">: @suggestion.Name</span></span></button>
           </form>
+      }
+      @if (problem is null && refused?.AcceptProblem is { } acceptProblem)
+      {
+          <p class="wrong" role="alert">@acceptProblem</p>
       }
       @if (isDuplicate)
       {
@@ -153,11 +166,8 @@
           await EditorAsync();
           await PickerAsync();
       }
-      @if (problem is null && refused?.AcceptProblem is { } acceptProblem)
-      {
-          <p class="wrong" role="alert">@acceptProblem</p>
-      }
     </div>
   </div>
   }
-</article>
+  </div>
+</details>

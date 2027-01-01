@@ -64,6 +64,7 @@ a { color: inherit; text-underline-offset: 0.2em; }
   background: var(--color-surface);
 }
 .app-nav a {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -78,8 +79,27 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .app-nav .icon { width: calc(var(--space-m) + var(--space-xs)); height: calc(var(--space-m) + var(--space-xs)); }
 .app-nav [aria-current="page"] { color: var(--color-text); font-weight: var(--font-weight-semibold); }
 .app-nav [aria-current="page"] .mark { background: var(--color-accent); color: var(--color-accent-ink); }
+/* How many visible items wait for a type. No element at zero. */
+.count {
+  position: absolute;
+  top: var(--space-xs);
+  left: calc(50% + var(--space-s));
+  min-width: calc(var(--space-m) + var(--space-xs));
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-surface);
+  color: var(--color-accent-ink);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+/* On the yellow "you are here" pill the count turns dark, so it never melts into it. */
+[aria-current="page"] > .count { background: var(--color-night); box-shadow: none; color: var(--color-accent); }
 .app-controls { display: flex; gap: var(--space-s); margin-left: auto; }
 .round {
+  position: relative;
   display: grid;
   place-items: center;
   width: var(--space-touch);
@@ -90,22 +110,27 @@ a { color: inherit; text-underline-offset: 0.2em; }
   cursor: pointer;
 }
 .round::-webkit-details-marker { display: none; }
-.round:hover, .account[open] > .round { background: var(--color-text); color: var(--color-night); }
+.round:hover, .pop[open] > .round { background: var(--color-text); color: var(--color-night); }
 .round .icon, .sign-out .icon { width: var(--space-l); height: var(--space-l); }
-.account { position: relative; }
-.account-panel {
+/* One floating panel for the bell and the account. It ends above the phone's bar and scrolls by itself. */
+.panel {
   position: absolute;
   z-index: 10;
-  top: calc(100% + var(--space-s));
+  top: 100%;
   right: 0;
-  width: calc(var(--space-date) * 2.25);
-  padding: var(--space-m);
+  left: 0;
+  max-height: calc(100dvh - var(--space-bar) - var(--navigation-inset, 0px) - var(--space-l));
+  padding: var(--space-l);
+  overflow-y: auto;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
   background: var(--color-surface);
   box-shadow: var(--shadow-lift);
 }
-.account-panel p { padding: 0 var(--space-s) var(--space-s); color: var(--color-text-soft); font-size: var(--font-size-small); }
+.panel-label { color: var(--color-text-soft); font-size: var(--font-size-small); font-weight: var(--font-weight-medium); line-height: var(--line-height-text); }
+.panel .action-problem { margin-top: var(--space-m); }
+.panel .action-problem > .icon, .panel .action-problem strong { color: var(--color-alert); }
+.sign-out { margin-top: var(--space-s); }
 .sign-out button {
   display: flex;
   align-items: center;
@@ -180,7 +205,6 @@ a { color: inherit; text-underline-offset: 0.2em; }
 
 .home { display: flex; flex-direction: column; }
 .events, .side { display: contents; }
-#month ~ #types { margin-top: var(--space-l); }
 /* A cited source on the note page. */
 .ask-source {
   display: grid;
@@ -303,12 +327,15 @@ a { color: inherit; text-underline-offset: 0.2em; }
     border: 0;
     border-radius: var(--radius-pill);
   }
-  .app-nav a { min-height: var(--space-touch); padding: 0 var(--space-l); border-radius: var(--radius-pill); font-size: var(--font-size-small); }
+  .app-nav a { flex-direction: row; gap: var(--space-s); min-height: var(--space-touch); padding: 0 var(--space-l); border-radius: var(--radius-pill); font-size: var(--font-size-small); }
   .app-nav a:focus-visible { border-radius: var(--radius-pill); outline-offset: 0; }
   .app-nav a:hover { background: var(--color-raised); color: var(--color-text); }
   .app-nav .mark { display: none; }
   .app-nav [aria-current="page"], .app-nav [aria-current="page"]:hover { background: var(--color-accent); color: var(--color-accent-ink); }
+  .count { position: static; }
   .app-controls { margin-left: 0; }
+  .pop { position: relative; }
+  .panel { top: calc(100% + var(--space-s)); left: auto; width: calc(var(--space-date) * 3.75); max-height: calc(100dvh - var(--space-bar) - var(--space-xxl)); }
   .app-heading { display: flex; flex: 0 0 100%; order: 1; align-items: baseline; justify-content: space-between; gap: var(--space-l); padding: var(--space-xl) 0 var(--space-l); }
   .app-heading h1 { font-size: var(--font-size-hero); }
   .app-heading p { font-size: var(--font-size-title); }

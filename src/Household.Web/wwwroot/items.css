@@ -1,158 +1,101 @@
-/* All saved items: the search card and the list under it. New in #10. Loaded after home.css. */
-
-.back { gap: var(--space-s); }
-.back .icon { width: var(--space-l); height: var(--space-l); }
-
-/* Search card: lies on top of the list */
-.finder { z-index: 1; }
-.finder form { display: grid; gap: var(--space-m); }
-.finder form > div { min-width: 0; }
-.finder label { display: block; margin-bottom: var(--space-s); font-weight: var(--font-weight-semibold); }
-.finder label span { color: var(--color-text-soft); font-weight: var(--font-weight-regular); }
+/* Dokumenty: one line of search with a small type filter, then the saved items. Loaded after home.css. */
+.finder form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-s); }
 .finder input, .finder select {
+  -webkit-appearance: none;
+  appearance: none;
   display: block;
   width: 100%;
   height: calc(var(--space-touch) + var(--space-s));
-  padding: 0 var(--space-m);
   border: 1px solid var(--color-edge);
-  border-radius: calc(var(--radius-control) - var(--space-s));
+  border-radius: var(--radius-pill);
   background: var(--color-field);
   color: var(--color-text);
   font: inherit;
+  text-overflow: ellipsis;
 }
-.finder input { -webkit-appearance: none; appearance: none; font-size: var(--font-size-title); }
-.finder select { -webkit-appearance: none; appearance: none; padding-right: var(--space-xl); text-overflow: ellipsis; cursor: pointer; }
-.pick { position: relative; display: block; }
-.pick::after {
+.search { position: relative; }
+.finder input { padding: 0 calc(var(--space-touch) + var(--space-m)) 0 var(--space-l); }
+.finder input::placeholder { color: var(--color-text-soft); opacity: 1; }
+.search-go { position: absolute; top: var(--space-xs); right: var(--space-xs); display: grid; place-items: center; width: var(--space-touch); height: var(--space-touch); padding: 0; border: 0; border-radius: var(--radius-pill); background: var(--color-raised); color: var(--color-text); cursor: pointer; }
+.search-go .icon { width: var(--space-l); height: var(--space-l); }
+.search-go:hover { background: var(--color-text); color: var(--color-night); }
+.search-go[aria-busy="true"] { background: var(--color-field); color: var(--color-text); cursor: progress; }
+.search-go[aria-busy="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: var(--space-l);
+  height: var(--space-l);
+  margin: auto;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-pill);
+  animation: busy-in 1ms linear 200ms both, busy-turn 800ms linear 200ms infinite;
+}
+@media (prefers-reduced-motion: reduce) { .search-go[aria-busy="true"]::before { animation: busy-in 1ms linear 200ms both; } }
+.type-filter { position: relative; justify-self: start; max-width: 100%; }
+.finder select { width: auto; max-width: 100%; height: var(--space-touch); padding: 0 var(--space-xl) 0 var(--space-m); font-size: var(--font-size-small); font-weight: var(--font-weight-medium); cursor: pointer; }
+.type-filter::after {
   content: "";
   position: absolute;
   top: 50%;
-  right: var(--space-m);
+  right: calc(var(--space-m) + var(--space-xs));
   width: var(--space-s);
   height: var(--space-s);
-  border: solid var(--color-text);
+  border: solid currentColor;
   border-width: 0 2px 2px 0;
   transform: translateY(-75%) rotate(45deg);
   pointer-events: none;
 }
-.found {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-s) var(--space-m);
-  min-height: var(--space-touch);
-  margin-top: var(--space-m);
-}
-.clear {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--space-touch);
-  padding: 0 var(--space-m);
-  border-radius: var(--radius-pill);
-  background: var(--color-raised);
-  font-weight: var(--font-weight-medium);
-  text-decoration: none;
-}
-.clear:hover { background: var(--color-text); color: var(--color-night); }
 
-/* The list: the sheet that peeks out from under the search card */
-.saved {
-  margin-top: calc(var(--space-peek) * -1);
-  padding-top: calc(var(--space-peek) + var(--space-l));
-  border-radius: 0 0 var(--radius-card) var(--radius-card);
-  background: var(--color-surface);
-}
-.period + .period { margin-top: var(--space-l); padding-top: var(--space-l); border-top: 1px solid var(--color-line); }
+.found { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-m); min-height: var(--space-touch); margin-top: var(--space-s); color: var(--color-text-soft); font-size: var(--font-size-small); }
+.found[hidden] { display: none; }
+.clear { display: inline-flex; align-items: center; min-height: var(--space-touch); border-radius: var(--radius-pill); font-weight: var(--font-weight-medium); }
+.clear:hover { color: var(--color-accent); }
+
+.period + .period { margin-top: var(--space-m); padding-top: var(--space-l); border-top: 1px solid var(--color-line); }
 .period h2 { font-size: var(--font-size-title); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); }
 .period h2::first-letter { text-transform: uppercase; }
 .period h2 span { color: var(--color-text-soft); font-weight: var(--font-weight-regular); }
-
-/* One saved item: kind, title, when; then its type; then a problem, if any */
-.entry {
-  position: relative;
-  display: grid;
-  grid-template-columns: var(--space-l) minmax(0, 1fr);
-  gap: var(--space-s) var(--space-m);
-  padding: var(--space-m) 0;
-}
+.entry { position: relative; display: grid; grid-template-columns: var(--space-l) minmax(0, 1fr); gap: var(--space-s) var(--space-m); padding: var(--space-m) 0; }
 .entry + .entry { border-top: 1px solid var(--color-line); }
-.entry:last-child { padding-bottom: 0; }
 .entry > .icon { width: var(--space-l); height: var(--space-l); color: var(--color-text-soft); }
 .entry > :not(.icon) { grid-column: 2; }
-.entry h3 {
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-text);
-  overflow-wrap: anywhere;
-  /* At most three lines; the full title stays in the HTML. Never add "position": it would clip the ::after below. */
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-}
-.entry h3 a { text-decoration-thickness: 1px; }
-.entry h3 a::after { content: ""; position: absolute; inset: 0; } /* the whole row opens the item */
-/* The clamp would cut the link's own focus ring, so the ring goes around the row that opens. */
+.entry h3 { /* No "position": it would clip the ::after below. */ display: -webkit-box; overflow: hidden; font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+.entry h3 a { text-decoration-color: var(--color-edge); text-decoration-thickness: 1px; }
+.entry h3 a::after { content: ""; position: absolute; inset: 0; }
 .entry h3 a:focus-visible { outline: none; }
-.entry h3 a:focus-visible::after { border-radius: var(--space-s); outline: 3px solid var(--color-text); outline-offset: 0; }
-.entry:hover h3 a { text-decoration-thickness: 3px; }
+.entry h3 a:focus-visible::after { border-radius: var(--space-s); outline: 3px solid var(--color-accent); }
+.entry:hover h3 a { color: var(--color-accent); }
 .entry .untitled { color: var(--color-text-soft); font-weight: var(--font-weight-regular); }
 .entry .meta { color: var(--color-text-soft); font-size: var(--font-size-small); }
-.kind {
-  justify-self: start;
-  max-width: 100%;
-  padding: var(--space-xs) calc(var(--space-s) + var(--space-xs));
-  border-radius: var(--radius-control);
-  background: var(--color-raised);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-medium);
-  overflow-wrap: anywhere;
-}
-.kind-none { background: none; box-shadow: inset 0 0 0 1px var(--color-text-soft); }
-.state {
-  display: flex;
-  justify-self: start;
-  gap: var(--space-s);
-  max-width: 100%;
-  padding: var(--space-xs) calc(var(--space-s) + var(--space-xs)) var(--space-xs) var(--space-s);
-  border-radius: calc(var(--radius-control) - var(--space-s));
-  background: var(--color-alert-surface);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-semibold);
-}
-.state-reading { background: var(--color-raised); }
-.state .icon { flex: none; width: calc(var(--space-m) + var(--space-xs)); height: calc(var(--space-m) + var(--space-xs)); }
+.kind, .state { justify-self: start; align-self: start; padding: var(--space-xs) calc(var(--space-s) + var(--space-xs)); border-radius: var(--radius-pill); background: var(--color-raised); font-size: var(--font-size-small); font-weight: var(--font-weight-medium); }
+.kind-none { background: none; box-shadow: inset 0 0 0 1px var(--color-edge); }
+.state { display: flex; align-items: center; gap: var(--space-s); background: var(--color-alert-surface); color: var(--color-alert); font-weight: var(--font-weight-semibold); }
+.state .icon { width: calc(var(--space-m) + var(--space-xs)); height: calc(var(--space-m) + var(--space-xs)); }
+.state-reading { background: var(--color-raised); color: var(--color-text); }
 
-/* Nothing matches, or nothing saved yet */
-.nothing h2 {
-  margin-bottom: var(--space-s);
-  font-size: var(--font-size-display);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-tight);
-}
+/* Nothing matches, or nothing saved yet: directly on the sky */
+.nothing { padding-top: var(--space-l); }
+.nothing h2 { margin-bottom: var(--space-s); font-size: var(--font-size-display); font-weight: var(--font-weight-medium); line-height: var(--line-height-tight); }
 .nothing p { overflow-wrap: anywhere; }
 .nothing a { margin-top: var(--space-l); }
 .nothing .button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 
 @media (min-width: 60rem) {
-  .finder, .saved, .nothing { padding: var(--space-xl); }
-  .saved { padding-top: calc(var(--space-peek) + var(--space-xl)); }
-  .finder form {
-    grid-template-columns: minmax(0, 1fr) calc(var(--space-date) * 3) auto;
-    align-items: end;
-  }
-  .finder .button, .nothing .button { width: auto; }
-  .finder .button { padding: 0 var(--space-xl); }
+  .finder form { grid-template-columns: minmax(0, 1fr) calc(var(--space-date) * 3); gap: var(--space-m); }
+  .type-filter { justify-self: stretch; }
+  .finder select { width: 100%; height: calc(var(--space-touch) + var(--space-s)); padding-left: var(--space-l); font-size: var(--font-size-body); font-weight: var(--font-weight-regular); }
 
-  /* The month stands beside its items */
-  .period { display: grid; grid-template-columns: calc(var(--space-date) * 2) minmax(0, 1fr); gap: var(--space-xl); }
-  .period + .period { margin-top: var(--space-xl); padding-top: var(--space-xl); }
-  .period h2 { font-size: var(--font-size-display); }
-  .period h2 span { display: block; font-size: var(--font-size-title); }
-  .entry { grid-template-columns: var(--space-l) minmax(0, 1fr) calc(var(--space-date) * 2); }
-  .entry:first-child { padding-top: var(--space-s); }
-  .entry > .kind { grid-column: 3; grid-row: 1; align-self: start; }
-  .entry > .state { grid-column: 2 / 4; }
+  /* The same rhythm as Kalendarz: the card you act on at the left, the list at the right */
+  .documents { display: grid; grid-template-columns: calc(var(--space-date) * 4.25) minmax(0, 1fr); gap: var(--space-xxl); align-items: start; margin-top: var(--space-l); }
+  .found { margin-top: 0; margin-bottom: var(--space-s); }
+  .entry { grid-template-columns: var(--space-l) minmax(0, 1fr) auto; }
+  .entry > .kind { grid-column: 3; grid-row: 1; }
+  .nothing .button { width: auto; }
+
+  /* Nothing to decide and nothing just decided: the list takes the page, with months at the side */
+  .documents:not(:has(.decide, .assigned, #types > .wrong)) { display: block; }
+  .documents:not(:has(.decide, .assigned, #types > .wrong)) .period { display: grid; grid-template-columns: calc(var(--space-date) * 2) minmax(0, 1fr); gap: var(--space-xl); }
+  .documents:not(:has(.decide, .assigned, #types > .wrong)) .period h2 { padding-top: var(--space-m); }
 }

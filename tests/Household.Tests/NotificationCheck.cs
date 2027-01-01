@@ -10,7 +10,7 @@ using Xunit;
 namespace Household.Tests;
 
 /// <summary>
-/// The part of <see cref="HomeBrowserCheck"/> for the install metadata, the notification card and the worker.
+/// The part of <see cref="HomeBrowserCheck"/> for the install metadata, the bell with its panel and the worker.
 /// The permission and the Push API are stand-ins, so no push provider is contacted; the server is the real one.
 /// </summary>
 internal static class NotificationCheck
@@ -76,7 +76,14 @@ internal static class NotificationCheck
                     await store.SaveChangesAsync();
                 }
             }
-            await PageNavigationCheck.InNewContextAsync(browser, page => CheckEnableAndDisableAsync(page, home, item, host));
+            foreach (var (width, height) in new[] { (375, 800), (1280, 900) })
+            {
+                await PageNavigationCheck.InNewContextAsync(browser, async page =>
+                {
+                    await page.SetViewportSizeAsync(width, height);
+                    await CheckEnableAndDisableAsync(page, home, item, host);
+                });
+            }
             await PageNavigationCheck.InNewContextAsync(browser, page => CheckFailuresAsync(page, home, host));
             await PageNavigationCheck.InNewContextAsync(browser, page => CheckRemindersAsync(page, home, host));
             await PageNavigationCheck.InNewContextAsync(browser, page => CheckOtherAccountAsync(page, home, host));
@@ -102,9 +109,12 @@ internal static class NotificationCheck
         await page.AddInitScriptAsync(FakePush);
         await page.GotoAsync(new Uri(home, $"/items/{item}").AbsoluteUri);
         await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
-        await page.GetByRole(AriaRole.Link, new() { Name = "Powiadomienia" }).ClickAsync();
-        await Assertions.Expect(page).ToHaveURLAsync(new Uri(home, "/#notifications").AbsoluteUri);
-        await Assertions.Expect(page.Locator("#notifications")).ToBeInViewportAsync();
+        var panel = page.Locator("#notifications .panel");
+        var bell = page.Locator("#notifications > summary");
+        await Assertions.Expect(bell).ToHaveAccessibleNameAsync("Powiadomienia: wyłączone");
+        await Assertions.Expect(panel).ToBeHiddenAsync();
+        await bell.PressAsync("Enter");
+        await Assertions.Expect(panel).ToBeVisibleAsync();
         await ExpectStateAsync(page, "off", "Wyłączone");
         await Assertions.Expect(page.Locator("#notifications .notify-about")).ToHaveTextAsync(
             "Włącz, a damy znać o nowościach we wspólnym kalendarzu i przypomnimy dzień wcześniej o wydarzeniach i płatnościach. W powiadomieniu zobaczysz nazwę i datę, nigdy kwotę.");
@@ -113,14 +123,11 @@ internal static class NotificationCheck
         await Assertions.Expect(page.Locator("link[rel=manifest]")).ToHaveAttributeAsync("href", "/manifest.webmanifest");
         await Assertions.Expect(page.Locator("link[rel=apple-touch-icon]")).ToHaveAttributeAsync("href", "/household-192.png");
 
-        await page.GetByRole(AriaRole.Link, new() { Name = "Powiadomienia" }).ClickAsync();
-        await Assertions.Expect(page.Locator(":target")).ToHaveIdAsync("notifications");
         Assert.Equal(0, await page.EvaluateAsync<int>(PermissionAsked));
 
         await Button(page, "Włącz powiadomienia").PressAsync("Enter");
         await ExpectStateAsync(page, "on", "Włączone");
-        await Assertions.Expect(page.Locator("#notifications .notify-about")).ToHaveTextAsync(
-            "Damy znać, gdy we wspólnym kalendarzu pojawi się coś nowego. W powiadomieniu zobaczysz nazwę i datę, nigdy kwotę.");
+        await Assertions.Expect(panel.Locator(".notify-about, .notify-scope")).ToHaveCountAsync(0);
         await Assertions.Expect(page.Locator("#action-status")).ToHaveTextAsync("Powiadomienia włączone");
         await Assertions.Expect(Button(page, "Wyłącz powiadomienia")).ToBeFocusedAsync();
         Assert.Equal(1, await page.EvaluateAsync<int>(PermissionAsked));
@@ -128,9 +135,14 @@ internal static class NotificationCheck
         await AssertNoOverflowAsync(page);
 
         await PageNavigationCheck.SharedLink(page, "Dokumenty").ClickAsync();
-        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveTextAsync("Zapisane");
+        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveTextAsync("Dokumenty");
+        await ExpectStateAsync(page, "on", "Włączone");
+        await Assertions.Expect(panel).ToBeHiddenAsync();
+        await Assertions.Expect(bell).ToHaveAccessibleNameAsync("Powiadomienia: włączone");
+        Assert.True(await bell.EvaluateAsync<bool>("bell => [...bell.children].every(part => part.matches('svg, .vh'))"));
         await page.GoBackAsync();
         await ExpectStateAsync(page, "on", "Włączone");
+        await bell.PressAsync("Enter");
         Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
 
         // The restored card can already say "on" while it checks the subscription again.
@@ -154,7 +166,7 @@ internal static class NotificationCheck
         Func<IRoute, Task> fail = route => route.FulfillAsync(new() { Status = 500 });
         var problem = page.Locator("#notifications .action-problem[role=alert]");
         await page.AddInitScriptAsync(FakePush);
-        await page.GotoAsync(home.AbsoluteUri);
+        await page.GotoAsync(new Uri(home, "/#notifications").AbsoluteUri);
         await page.RouteAsync(pattern, fail);
 
         await Button(page, "Włącz powiadomienia").ClickAsync();
@@ -194,14 +206,14 @@ internal static class NotificationCheck
         var reminder = page.GetByRole(AriaRole.Switch, new() { Name = "Przypomnij dzień wcześniej" });
         var problem = page.Locator("#notifications .remind .action-problem[role=alert]");
         await page.AddInitScriptAsync(FakePush);
-        await page.GotoAsync(home.AbsoluteUri);
+        await page.GotoAsync(new Uri(home, "/#notifications").AbsoluteUri);
         await ExpectStateAsync(page, "off", "Wyłączone");
         await Assertions.Expect(reminder).ToHaveCountAsync(0);
 
         await Button(page, "Włącz powiadomienia").ClickAsync();
         await Assertions.Expect(reminder).ToBeCheckedAsync();
-        // The whole row is the target: the label covers the text below it, so Playwright must not wait for the text itself.
-        await page.GetByText("Jedno powiadomienie o 18:00").ClickAsync(new() { Force = true });
+        // The whole row is the target: the label covers the switch, so Playwright must not wait for the switch itself.
+        await page.Locator(".remind-row").ClickAsync(new() { Force = true });
         await Assertions.Expect(page.Locator("#action-status")).ToHaveTextAsync("Przypomnienia wyłączone");
         await Assertions.Expect(reminder).Not.ToBeCheckedAsync();
         Assert.False(Assert.Single(await RegistrationsAsync(host)).RemindersEnabled);
@@ -259,7 +271,7 @@ internal static class NotificationCheck
                 localStorage.setItem('fake-permission', 'granted');
                 localStorage.setItem('fake-subscription', '{{endpoint}}');
                 """);
-            await page.GotoAsync(home.AbsoluteUri);
+            await page.GotoAsync(new Uri(home, "/#notifications").AbsoluteUri);
             await ExpectStateAsync(page, "off", "Wyłączone");
             await Button(page, "Włącz powiadomienia").ClickAsync();
             var problem = page.Locator("#notifications .action-problem[role=alert]");
@@ -278,7 +290,7 @@ internal static class NotificationCheck
     private static async Task CheckRefusalAsync(IPage page, Uri home)
     {
         await page.AddInitScriptAsync(FakePush);
-        await page.GotoAsync(home.AbsoluteUri);
+        await page.GotoAsync(new Uri(home, "/#notifications").AbsoluteUri);
         await page.EvaluateAsync("localStorage.setItem('fake-answer', 'denied')");
         await Button(page, "Włącz powiadomienia").PressAsync("Enter");
         await ExpectStateAsync(page, "blocked", "Zablokowane");
@@ -299,7 +311,7 @@ internal static class NotificationCheck
     private static async Task CheckExplanationAsync(IPage page, Uri home, string state, string heading, string change)
     {
         await page.AddInitScriptAsync(FakePush + change);
-        await page.GotoAsync(home.AbsoluteUri);
+        await page.GotoAsync(new Uri(home, "/#notifications").AbsoluteUri);
         await ExpectStateAsync(page, state, heading);
         await Assertions.Expect(page.Locator("#notifications button")).ToBeHiddenAsync();
         await Assertions.Expect(page.Locator("#notifications .steps li")).ToHaveCountAsync(state == "install" ? 3 : 0);
@@ -317,7 +329,7 @@ internal static class NotificationCheck
             await database.SaveChangesAsync();
         }
         await page.AddInitScriptAsync(FakePush);
-        await page.GotoAsync(home.AbsoluteUri);
+        await page.GotoAsync(new Uri(home, "/#notifications").AbsoluteUri);
         await page.EvaluateAsync("""
             endpoint => {
                 localStorage.setItem('fake-worker', 'registered');

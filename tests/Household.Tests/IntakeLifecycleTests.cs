@@ -122,7 +122,7 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
         var home = await ReadAsync(otherTab, "/");
         Assert.DoesNotContain("Próbny festyn", home, StringComparison.Ordinal);
         Assert.DoesNotContain("Próbna wpłata", await ReadAsync(otherTab, "/payments"), StringComparison.Ordinal);
-        Assert.DoesNotContain("Wybierz typ", home, StringComparison.Ordinal);
+        Assert.DoesNotContain("class=\"count\"", home, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -710,7 +710,7 @@ public sealed class IntakeLifecycleTests : IAsyncLifetime
     }
 
     private static string SavedItemLink(string page) => Assert.Single(Regex.Matches(page, "href=\"(/items/[0-9a-f-]{36})\"",
-        RegexOptions.None, TimeSpan.FromSeconds(1))).Groups[1].Value;
+        RegexOptions.None, TimeSpan.FromSeconds(1)).Select(match => match.Groups[1].Value).Distinct());
 
     private static async Task<string> ReadAsync(HttpClient client, string path) =>
         WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(path, UriKind.Relative), Ct));

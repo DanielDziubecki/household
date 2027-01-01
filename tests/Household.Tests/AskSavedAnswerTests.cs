@@ -291,14 +291,15 @@ public sealed class AskSavedAnswerTests(PostgresFixture postgres) : IClassFixtur
         using var owner = new AuthTests.Browser(app);
         await SignInOwnerAsync(google, owner);
         var saved = await SaveCampAnswerAsync(app, owner);
-        Assert.DoesNotContain("Wybierz typ", await owner.ReadAsync("/"), StringComparison.Ordinal);
+        Assert.DoesNotContain("untyped-label", await owner.ReadAsync("/items"), StringComparison.Ordinal);
 
         var ordinary = await OwnerPrivacyTests.SaveAsync(owner, "Kod do domofonu się zmienił.");
 
-        var home = await owner.ReadAsync("/");
-        Assert.Contains("Wybierz typ", home, StringComparison.Ordinal);
-        Assert.Contains($"/notes/{ordinary}", home, StringComparison.Ordinal);
-        Assert.DoesNotContain(saved.ToString(), home, StringComparison.Ordinal);
+        var documents = await owner.ReadAsync("/items");
+        var waiting = documents[documents.IndexOf("id=\"untyped\"", StringComparison.Ordinal)..documents.IndexOf("id=\"found\"", StringComparison.Ordinal)];
+        Assert.Contains($"/notes/{ordinary}", waiting, StringComparison.Ordinal);
+        Assert.DoesNotContain(saved.ToString(), waiting, StringComparison.Ordinal);
+        Assert.Contains(", bez typu: 1<", documents, StringComparison.Ordinal);
         var row = await RowAsync(owner, ordinary);
         Assert.Contains("kind kind-none", row, StringComparison.Ordinal);
         Assert.Contains("Bez typu", row, StringComparison.Ordinal);

@@ -1,8 +1,10 @@
 @inject IConfiguration Configuration
 @* home.js reads the state of this browser and shows the template with that name. Only the public push key belongs here. *@
-<section class="card notify" id="notifications" data-state="checking" data-public-key="@Configuration["Push:PublicKey"]" aria-labelledby="notify-label">
+<details class="pop bell" name="header-panel" id="notifications" data-state="checking" data-public-key="@Configuration["Push:PublicKey"]">
+  <summary class="round"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0"/><path class="slash" d="M4 3l16 18"/></svg><span class="vh">Powiadomienia: <span id="bell-state">sprawdzam…</span></span></summary>
+  <div class="panel notify">
   <div>
-    <h2 class="card-title" id="notify-label">Powiadomienia</h2>
+    <h2 class="panel-label" id="notify-label">Powiadomienia</h2>
     <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0"/></svg></span>Sprawdzam…</p>
     <p class="notify-about">Sprawdzam, czy ta przeglądarka ma włączone powiadomienia.</p>
   </div>
@@ -11,21 +13,16 @@
     <button class="button" type="submit"><span></span></button>
   </form>
   <template data-notify="off" data-button="Włącz powiadomienia" data-busy="Włączam…" data-button-class="button-main">
-    <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0"/></svg></span>Wyłączone</p>
+    <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0M4 3l16 18"/></svg></span>Wyłączone</p>
     <p class="notify-about">Włącz, a damy znać o nowościach we wspólnym kalendarzu i przypomnimy dzień wcześniej o wydarzeniach i płatnościach. W powiadomieniu zobaczysz nazwę i datę, nigdy kwotę.</p>
     <p class="notify-scope">Dotyczy tylko tej przeglądarki.</p>
   </template>
   <template data-notify="on" data-button="Wyłącz powiadomienia" data-busy="Wyłączam…" data-button-class="button-quiet">
     <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0"/></svg></span>Włączone</p>
-    <p class="notify-about">Damy znać, gdy we wspólnym kalendarzu pojawi się coś nowego. W powiadomieniu zobaczysz nazwę i datę, nigdy kwotę.</p>
-    <p class="notify-scope">Te ustawienia dotyczą tylko tej przeglądarki. Na innych urządzeniach zmieniasz je osobno.</p>
     <div class="remind">
       <div class="remind-row">
-        <input class="switch" type="checkbox" role="switch" id="remind" aria-describedby="remind-about" autocomplete="off">
-        <div>
-          <label for="remind">Przypomnij dzień wcześniej</label>
-          <p id="remind-about">Jedno powiadomienie o 18:00 o jutrzejszych wydarzeniach i niezapłaconych płatnościach.</p>
-        </div>
+        <label for="remind">Przypomnij dzień wcześniej</label>
+        <input class="switch" type="checkbox" role="switch" id="remind" autocomplete="off">
       </div>
     </div>
   </template>
@@ -54,4 +51,5 @@
     <p class="notify-state"><span class="notify-mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0M4 3l16 18"/></svg></span>Jeszcze niedostępne</p>
     <p class="notify-about">Powiadomienia w Household nie są jeszcze skonfigurowane. Reszta aplikacji działa jak zwykle.</p>
   </template>
-</section>
+  </div>
+</details>

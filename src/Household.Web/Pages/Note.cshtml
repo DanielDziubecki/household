@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="~/tokens.css">
 <link rel="stylesheet" href="~/theme.css">
 <link rel="stylesheet" href="~/home.css">
+<link rel="stylesheet" href="~/feedback.css">
 <partial name="_PageScripts" />
 </head>
 <body data-household-page>
@@ -21,6 +22,7 @@
 <div class="page reading">
   <div class="context-links"><a class="back" asp-page="/Index">Wróć do kalendarza</a></div>
   <main>
+    <p class="vh" role="status" id="action-status"></p>
     @if (Model.Status is { } status)
     {
         <section class="@(status.IsReadingLink ? "notice" : "notice problem")" aria-labelledby="notice-title">

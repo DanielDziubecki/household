@@ -83,7 +83,7 @@ public sealed class ItemListTests : IAsyncLifetime
         var failed = await SaveAsync(app, Intake, SourceStatus.InvalidOutput);
 
         var typed = WebUtility.HtmlDecode(await ReadAsync(client, Query("", "Świat zwierząt")));
-        var options = Regex.Matches(typed, "<option[^>]*>([^<]*)</option>", RegexOptions.None, TimeSpan.FromSeconds(1));
+        var options = Regex.Matches(ListFilter(typed), "<option[^>]*>([^<]*)</option>", RegexOptions.None, TimeSpan.FromSeconds(1));
         Assert.Equal(["Wszystkie typy", "Świat zwierząt", "Zdrowie", "Bez typu"], options.Select(option => option.Groups[1].Value));
         Assert.Equal(approved, Assert.Single(ListedIds(typed)));
 
@@ -106,7 +106,7 @@ public sealed class ItemListTests : IAsyncLifetime
 
         var page = WebUtility.HtmlDecode(await ReadAsync(client, Query("rower", "Zdrowie")));
 
-        var selected = Assert.Single(Regex.Matches(page, "<option[^>]*selected[^>]*>([^<]*)</option>", RegexOptions.None, TimeSpan.FromSeconds(1)));
+        var selected = Assert.Single(Regex.Matches(ListFilter(page), "<option[^>]*selected[^>]*>([^<]*)</option>", RegexOptions.None, TimeSpan.FromSeconds(1)));
         Assert.Equal("Zdrowie", selected.Groups[1].Value);
         Assert.Matches("<input[^>]* name=\"q\" value=\"rower\"", page);
         Assert.Contains("Nic nie pasuje", page, StringComparison.Ordinal);
@@ -200,7 +200,7 @@ public sealed class ItemListTests : IAsyncLifetime
             (pending, "Odczyt nie został dokończony"),
         }.Concat(failed.Select(id => (id, "Nie udało się odczytać danych"))))
         {
-            var row = Regex.Match(page, $"href=\"/items/{id:D}\"[\\s\\S]*?(?=</li>)", RegexOptions.None, TimeSpan.FromSeconds(1));
+            var row = Regex.Match(page, $"<h3><a href=\"/items/{id:D}\"[\\s\\S]*?(?=</li>)", RegexOptions.None, TimeSpan.FromSeconds(1));
             Assert.Contains(expected, row.Value, StringComparison.Ordinal);
             var detail = WebUtility.HtmlDecode(await ReadAsync(client, $"/items/{id:D}"));
             Assert.Contains(expected, detail, StringComparison.Ordinal);
@@ -340,6 +340,9 @@ public sealed class ItemListTests : IAsyncLifetime
     private static Task<string> ReadAsync(HttpClient client, string path) =>
         client.GetStringAsync(new Uri(path, UriKind.Relative), TestContext.Current.CancellationToken);
 
-    private static Guid[] ListedIds(string html) => Regex.Matches(html, "href=\"/items/([0-9a-f-]{36})\"", RegexOptions.None, TimeSpan.FromSeconds(1))
+    /// <summary>The type filter of the list; a waiting item has a picker of its own.</summary>
+    private static string ListFilter(string html) => Regex.Match(html, "<select id=\"type\".*?</select>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)).Value;
+
+    private static Guid[] ListedIds(string html) => Regex.Matches(html, "<h3><a href=\"/items/([0-9a-f-]{36})\"", RegexOptions.None, TimeSpan.FromSeconds(1))
         .Select(match => Guid.Parse(match.Groups[1].Value)).ToArray();
 }
