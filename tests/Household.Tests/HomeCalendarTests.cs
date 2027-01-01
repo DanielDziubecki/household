@@ -384,7 +384,7 @@ public sealed class HomeCalendarTests : IAsyncLifetime
         var opened = await OpenHomeAsync(client, NoticeLink(added), ct);
         AssertMonth(opened, "październik", 2026);
         Assert.Contains("Wlasny najwczesniejszy", LinkedEvent(opened, "month-label"), StringComparison.Ordinal);
-        Assert.DoesNotContain("Nowe", EventRow(added, "month-label", "Obcy przeglad"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Nowe", EventRow(opened, "month-label", "Obcy przeglad"), StringComparison.Ordinal);
     }
 
     [Fact]
