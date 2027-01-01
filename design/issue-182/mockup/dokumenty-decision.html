@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dokumenty, otwarta decyzja – Household</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="header.css">
+<link rel="stylesheet" href="documents.css">
+</head>
+<body class="screen">
+<div class="page">
+  <header class="top">
+    <a class="brand" href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="wall" d="M4 11 12 4l8 7v9H4z"/><path class="lit" d="M10 13h4v4h-4z"/></svg>Household</a>
+    <nav class="nav" aria-label="Główna nawigacja">
+      <a href="#"><span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 5 6zM3.5 10.5h17M8 3.5V7M16 3.5V7"/></svg></span>Kalendarz</a>
+      <a href="#"><span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2zM9 8.5h6M9 12.5h6"/></svg></span>Płatności</a>
+      <a href="#"><span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 8.5v7M8.5 12h7"/></svg></span>Dodaj</a>
+      <a href="dokumenty.html" aria-current="page"><span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg></span>Dokumenty<span class="count"><span class="vh">, bez typu: </span>2</span></a>
+      <a href="#"><span class="mark"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5h12A2.5 2.5 0 0 1 20.5 7v7a2.5 2.5 0 0 1-2.5 2.5h-6L7.5 20v-3.5H6A2.5 2.5 0 0 1 3.5 14V7A2.5 2.5 0 0 1 6 4.5zM8.5 10.5h.1M12 10.5h.1M15.5 10.5h.1"/></svg></span>Zapytaj</a>
+    </nav>
+    <div class="controls">
+      <a class="round bell-off" href="bell-states.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0M4 3l16 18"/></svg><span class="vh">Powiadomienia: wyłączone</span></a>
+      <a class="round" href="account-states.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg><span class="vh">Konto</span></a>
+    </div>
+    <div class="page-head">
+      <h1 class="name">Dokumenty</h1>
+      <p class="sub">Dokumenty, zdjęcia i notatki</p>
+    </div>
+  </header>
+  <main>
+    <form class="finder" role="search">
+      <div class="search">
+        <label class="vh" for="q">Szukaj w tytułach, streszczeniach, osobach i notatkach</label>
+        <input class="field" type="search" id="q" value="klasa 4b" autocomplete="off">
+        <button class="search-go" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><span class="vh">Szukaj</span></button>
+      </div>
+      <div class="select type-filter">
+        <label class="vh" for="type">Typ</label>
+        <select class="field" id="type"><option>Wszystkie typy</option><option selected>Szkoła i przedszkole</option><option>Zdrowie</option></select>
+      </div>
+    </form>
+
+    <div class="documents">
+      <div id="types">
+        <section class="card decide" aria-labelledby="untyped-label">
+          <h2 id="untyped-label">Wybierz typ</h2>
+          <details class="pending" name="pending" open>
+            <summary><h3>Karnet na basen, regulamin i godziny wejść</h3><p class="hint">Propozycja: <b>Sport i hobby</b></p><span class="chevron" aria-hidden="true"></span></summary>
+            <div class="pending-body">
+              <p class="soft small">Wydarzenia: 0. Płatności: 1.</p>
+              <p class="links"><a href="#untyped-label">Szczegóły</a> <a href="#untyped-label">Pokaż źródło</a> Dodano 10 maja, 19:12</p>
+              <div class="proposal">
+                <p class="soft small">Propozycja nowego typu</p>
+                <p class="type-name">Sport i hobby</p>
+                <p class="type-about">Karnety, zapisy na zajęcia i zawody.</p>
+                <div class="choices">
+                  <form><button class="button button-main" type="button">Zaakceptuj typ</button></form>
+                  <details name="choice"><summary class="button">Popraw</summary></details>
+                  <details name="choice"><summary class="button">Wybierz istniejący typ</summary></details>
+                </div>
+              </div>
+            </div>
+          </details>
+          <details class="pending" name="pending">
+            <summary><h3>Zdjęcie tablicy ogłoszeń przy windzie</h3><p class="hint">Brak propozycji</p><span class="chevron" aria-hidden="true"></span></summary>
+          </details>
+        </section>
+      </div>
+
+      <div>
+        <div class="found"><p>Znaleziono: 3</p><a href="dokumenty.html">Wyczyść</a></div>
+        <section class="period" aria-labelledby="m-05">
+          <h2 id="m-05">maj <span>2027</span></h2>
+          <ul>
+            <li class="entry">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>
+              <div><h3><a href="#m-05">Wycieczka klasy 4b do Torunia, zgoda rodziców, harmonogram wpłat i lista rzeczy do spakowania</a></h3><p class="soft small">Plik, dodano 7 maja, 20:41</p></div>
+              <p class="kind">Szkoła i przedszkole</p>
+            </li>
+            <li class="entry">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM12.5 7.5l4 4"/></svg>
+              <div><h3><a href="#m-05">Zebranie rodziców klasy 4b i wybór terminu wycieczki</a></h3><p class="soft small">Notatka, dodano 2 maja, 12:20</p></div>
+              <p class="kind">Szkoła i przedszkole</p>
+            </li>
+          </ul>
+        </section>
+        <section class="period" aria-labelledby="m-03">
+          <h2 id="m-03">marzec <span>2027</span></h2>
+          <ul>
+            <li class="entry">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg>
+              <div><h3><a href="#m-03">Plan lekcji klasy 4b na drugi semestr</a></h3><p class="soft small">Plik, dodano 1 marca, 7:52</p></div>
+              <p class="kind">Szkoła i przedszkole</p>
+            </li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>
