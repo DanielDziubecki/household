@@ -1,13 +1,13 @@
 # Rehearse a restore from the daily backup
 
-This proves that a copy made by the daily schedule restores into a new, private PostgreSQL 17 database, before any real data moves.
+This proves that a copy made by the daily schedule restores into a new, private PostgreSQL 17 database, before any real data goes into the app.
 The new database is a disposable pgvector-capable container on your computer with no network, so neither the app nor anyone else can connect to it.
 From Railway the checklist only downloads three objects from the backup bucket; it never connects to the live database.
 Never restore over the running `postgres` service, replace its volume, or change the app's settings to prove that a backup works.
 
 **Go on only after `OK:`.**
 If a step doesn't end with `OK:`, or you can't confirm something it asks for, stop: [record](#5-record-the-result-and-clean-up) `blocked` or `fail` with the step's number.
-The [real data move](RAILWAY_DATA_MOVE.md#move-the-real-data) then stays closed.
+Then don't add real data to the app yet.
 
 ## 1. Check that the rehearsal can start
 
