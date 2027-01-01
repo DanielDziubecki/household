@@ -1,0 +1,47 @@
+/* ---------- New in #187: the phone picture picker ---------- */
+/* Same trick as .file: the native input lies over the pill, so a tap opens the system chooser.
+   Not class "file": a waiting pasted image hides icons inside .file. */
+.picture { position: relative; display: flex; justify-content: center; width: 100%; }
+.picture input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.picture input:focus-visible + .button { outline: 3px solid var(--color-accent); outline-offset: 3px; }
+.picture:hover .button { background: var(--color-text); color: var(--color-night); }
+.picture[hidden] { display: none; }
+/* With the picture picker shown, all three pills get one wider width, so its label fits on one line. */
+.drop:has(> .picture:not([hidden])) .button:not(.pasted-remove) { max-width: calc(var(--space-date) * 2.75); }
+
+/* ---------- New in #187: the long-press hint, right under the note field ---------- */
+/* The live region is always on the page and has no size while empty. */
+.note-hint p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  margin-top: var(--space-m);
+  padding: var(--space-s) var(--space-m);
+  border-radius: var(--radius-field);
+  background: var(--color-raised);
+  font-size: var(--font-size-small);
+  text-wrap: pretty;
+}
+.note-hint .icon { color: var(--color-accent); }
+
+/* ---------- Only for the mockup; not for the app ---------- */
+/* Shows the app's own :focus-visible ring in a still picture. */
+.shown-focused { outline: 3px solid var(--color-accent); outline-offset: 3px; }
+/* The app decides by the phone rule from #186 (coarse pointer), not by width. */
+@media (min-width: 60rem) {
+  .shows-desktop .drop > .picture { display: none; }
+  .shows-desktop .drop:has(> .picture:not([hidden])) .button:not(.pasted-remove) { max-width: calc(var(--space-date) * 2.25); }
+}
+.sheet { padding-top: var(--space-l); padding-bottom: var(--space-xl); }
+.sheet h1 { font-size: var(--font-size-display); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); }
+.sheet .intro { margin-top: var(--space-s); color: var(--color-text-soft); }
+.states { margin-top: var(--space-l); }
+.state { padding-bottom: var(--space-xl); break-inside: avoid; }
+.state > h2 { margin-bottom: var(--space-s); color: var(--color-text-soft); font-size: var(--font-size-small); font-weight: var(--font-weight-medium); }
+.state .name { margin-bottom: var(--space-s); font-weight: var(--font-weight-semibold); }
+.state .note-hint + .name { margin-top: var(--space-l); }
+@media (min-width: 60rem) {
+  .sheet { padding-top: var(--space-xl); }
+  .states { columns: 2; column-gap: var(--space-xl); }
+  .state .card { padding: var(--space-l); }
+}
