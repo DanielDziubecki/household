@@ -354,8 +354,6 @@ function setUpIntake() {
 }
 
 let recheckBlocked = () => {};
-// What this browser's bell showed last, so a page swapped in place doesn't start from "checking".
-let knownState;
 let reminders = true;
 
 function setUpNotifications() {
@@ -381,7 +379,6 @@ function setUpNotifications() {
     const { button: label, busy, buttonClass } = template.dataset;
     const hadFocus = document.activeElement === button;
     card.dataset.state = state;
-    knownState = state;
     bellState.textContent = content.querySelector('.notify-state').textContent.trim().toLowerCase();
     panel.querySelector(':scope > .steps')?.remove();
     if (steps) text.after(steps);
@@ -513,7 +510,7 @@ function setUpNotifications() {
     else void check();
   });
   recheckBlocked = () => { if (card.dataset.state === 'blocked' && Notification.permission !== 'denied') void check(); };
-  if (knownState) show(knownState);
+  // Keep the new panel in its checking state until its controls can accept input.
   void check();
 }
 
