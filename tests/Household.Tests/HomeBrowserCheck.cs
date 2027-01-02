@@ -36,7 +36,7 @@ internal static class HomeBrowserCheck
         await CheckClipboardButtonAndKeyboardAsync(browser, database.ConnectionString, clock);
         await CheckPastedImageRecoveryAsync(browser, clock);
         await CheckPhoneIntakeAsync(browser, database.NewDatabase(), clock, playwright.Devices["iPhone 13"]);
-        await CheckPhonePictureChooserAsync(browser, database.NewDatabase(), clock, playwright.Devices["iPhone 13"]);
+        await CheckPhoneAttachmentReplacementAsync(browser, database.NewDatabase(), clock, playwright.Devices["iPhone 13"]);
         await CheckPhonePasteButtonAsync(browser, database.NewDatabase(), clock, playwright.Devices["iPhone 13"]);
         await CheckDelayedIntakeAndNoticeAsync(browser, page, clock);
         await using (var host = BrowserReviewHost.Create(database.ConnectionString, SourceStatus.Succeeded, clock))
@@ -743,7 +743,6 @@ internal static class HomeBrowserCheck
         var fileName = page.Locator("#file-name");
         await Assertions.Expect(paste).ToBeVisibleAsync();
         await Assertions.Expect(page.Locator("textarea[name=note]")).ToBeVisibleAsync();
-        await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Wybierz zdjęcie lub zrzut" })).ToHaveCountAsync(0);
         await note.FillAsync("Wymyślony szkic");
         await page.Keyboard.PressAsync("Tab");
         await Assertions.Expect(picker).ToBeFocusedAsync();
@@ -900,7 +899,7 @@ internal static class HomeBrowserCheck
         }
     }
 
-    private static async Task CheckPhonePictureChooserAsync(IBrowser browser, string connectionString, TimeProvider clock, BrowserNewContextOptions iphone)
+    private static async Task CheckPhoneAttachmentReplacementAsync(IBrowser browser, string connectionString, TimeProvider clock, BrowserNewContextOptions iphone)
     {
         var posts = new IntakePosts();
         await using var host = BrowserReviewHost.Create(connectionString, SourceStatus.Succeeded, clock, observer: posts);
@@ -908,61 +907,57 @@ internal static class HomeBrowserCheck
         var add = new Uri(Assert.IsType<Uri>(client.BaseAddress), HomeClient.AddPath).AbsoluteUri;
         await using var context = await browser.NewContextAsync(iphone);
         var page = await context.NewPageAsync();
+        // Intercept the chooser before tapping it, as in the desktop keyboard check.
         page.FileChooser += (_, _) => { };
-        var requests = 0;
-        page.Request += (_, request) =>
-        {
-            if (request.Method == "POST")
-            {
-                Interlocked.Increment(ref requests);
-            }
-        };
-        var picture = page.GetByRole(AriaRole.Button, new() { Name = "Wybierz zdjęcie lub zrzut", Exact = true });
-        var general = page.GetByRole(AriaRole.Button, new() { Name = "Wybierz plik", Exact = true });
+        var attachments = page.Locator("#intake .drop");
+        var picker = attachments.GetByRole(AriaRole.Button, new() { Name = "Wybierz plik", Exact = true });
+        var paste = attachments.GetByRole(AriaRole.Button, new() { Name = "Wklej zrzut ekranu", Exact = true });
         var editor = page.GetByRole(AriaRole.Textbox, new() { Name = "Wpisz notatkę", Exact = true });
-        var preview = page.GetByRole(AriaRole.Img, new() { Name = "Podgląd wklejonego obrazu" });
-        var fileName = page.Locator("#file-name");
+        var preview = attachments.GetByRole(AriaRole.Img, new() { Name = "Podgląd wklejonego obrazu" });
+        var fileName = attachments.Locator("#file-name");
         var submit = page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" });
-        const string image = "event-screenshot.png";
+        var feedback = page.Locator("#intake-feedback");
         const string pdf = "event-document.pdf";
+        const string image = "event-screenshot.png";
         var pasted = await File.ReadAllBytesAsync(HomeClient.FixturePath("event-screenshot.jpg"));
 
-        foreach (var (choices, saved) in new[] { (new[] { pdf, image }, image), (new[] { image, pdf }, pdf), (new[] { image }, image) })
-        {
-            await page.GotoAsync(add);
-            var before = Volatile.Read(ref requests);
-            if (choices.Length == 1)
-            {
-                await editor.TapAsync();
-                Assert.False(await PasteAsync(editor, pasted, mime: "image/jpeg"));
-                await Assertions.Expect(preview).ToBeVisibleAsync();
-            }
-            foreach (var choice in choices)
-            {
-                var isPicture = choice == image;
-                var chooser = await page.RunAndWaitForFileChooserAsync(() => (isPicture ? picture : general).TapAsync(new() { Timeout = 3_000 }));
-                Assert.False(chooser.IsMultiple);
-                var accept = Assert.IsType<string>(await chooser.Element.GetAttributeAsync("accept"));
-                if (isPicture)
-                {
-                    Assert.Equal("image/png,image/jpeg,image/webp", accept);
-                    Assert.Null(await chooser.Element.GetAttributeAsync("name"));
-                }
-                else
-                {
-                    Assert.Contains("application/pdf", accept.Split(','));
-                }
-                await chooser.SetFilesAsync(HomeClient.FixturePath(choice));
-                await Assertions.Expect(fileName).ToHaveTextAsync(choice);
-                await Assertions.Expect(preview).ToBeHiddenAsync();
-                await AssertNoOverflowAsync(page);
-                Assert.Equal(before, Volatile.Read(ref requests));
-            }
-            await submit.TapAsync();
-            await Assertions.Expect(page.Locator("#intake-feedback")).ToContainTextAsync("Zapisano: Wymyślone zebranie w szkole");
-            Assert.Equal(await File.ReadAllBytesAsync(HomeClient.FixturePath(saved)), Assert.Single(posts.Files.ElementAt(before)));
-            Assert.Equal(before + 1, Volatile.Read(ref requests));
-        }
+        await page.GotoAsync(add);
+        await Assertions.Expect(picker).ToBeVisibleAsync();
+        await Assertions.Expect(paste).ToBeVisibleAsync();
+        await Assertions.Expect(attachments.GetByRole(AriaRole.Button)).ToHaveCountAsync(2);
+
+        var chooser = await page.RunAndWaitForFileChooserAsync(() => picker.TapAsync());
+        Assert.False(chooser.IsMultiple);
+        var accept = Assert.IsType<string>(await chooser.Element.GetAttributeAsync("accept"));
+        string[] formats = [".pdf", ".png", ".jpg", ".jpeg", ".webp", "application/pdf", "image/png", "image/jpeg", "image/webp"];
+        Assert.Equal(formats.Order(StringComparer.Ordinal), accept.Split(',').Order(StringComparer.Ordinal));
+        await chooser.SetFilesAsync(HomeClient.FixturePath(pdf));
+        await Assertions.Expect(fileName).ToHaveTextAsync(pdf);
+        await paste.TapAsync();
+        await Assertions.Expect(editor).ToBeFocusedAsync();
+        await PasteAsync(editor, pasted, mime: "image/jpeg");
+        await Assertions.Expect(preview).ToBeVisibleAsync();
+        await Assertions.Expect(fileName).ToHaveTextAsync("Nowy plik lub obraz zastąpi wklejony.");
+        await AssertNoOverflowAsync(page);
+        Assert.Empty(posts.Files);
+        await submit.TapAsync();
+        await Assertions.Expect(feedback).ToContainTextAsync("Zapisano: Wymyślone zebranie w szkole");
+        Assert.Equal(pasted, Assert.Single(Assert.Single(posts.Files)));
+
+        await page.GotoAsync(add);
+        await editor.TapAsync();
+        await PasteAsync(editor, pasted, mime: "image/jpeg");
+        await Assertions.Expect(preview).ToBeVisibleAsync();
+        chooser = await page.RunAndWaitForFileChooserAsync(() => picker.TapAsync());
+        await chooser.SetFilesAsync(HomeClient.FixturePath(image));
+        await Assertions.Expect(preview).ToBeHiddenAsync();
+        await Assertions.Expect(fileName).ToHaveTextAsync(image);
+        await AssertNoOverflowAsync(page);
+        Assert.Single(posts.Files);
+        await submit.TapAsync();
+        await Assertions.Expect(feedback).ToContainTextAsync("Zapisano: Wymyślone zebranie w szkole");
+        Assert.Equal(2, posts.Files.Count);
+        Assert.Equal(await File.ReadAllBytesAsync(HomeClient.FixturePath(image)), Assert.Single(posts.Files.Last()));
     }
 
     private static async Task CheckPhonePasteButtonAsync(IBrowser browser, string connectionString, TimeProvider clock, BrowserNewContextOptions iphone)
@@ -2409,7 +2404,6 @@ internal static class HomeBrowserCheck
             await Assertions.Expect(textarea).ToBeVisibleAsync();
             await Assertions.Expect(textarea).ToBeEnabledAsync();
             await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Wybierz plik", Exact = true })).ToBeVisibleAsync();
-            await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Wybierz zdjęcie lub zrzut" })).ToHaveCountAsync(0);
             await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Wklej zrzut ekranu" })).ToHaveCountAsync(0);
             await page.Locator("#file").SetInputFilesAsync(HomeClient.FixturePath("image.png"));
             await page.GetByRole(AriaRole.Button, new() { Name = "Dodaj do kalendarza" }).ClickAsync();
