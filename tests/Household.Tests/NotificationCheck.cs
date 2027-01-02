@@ -106,8 +106,11 @@ internal static class NotificationCheck
 
     private static async Task CheckEnableAndDisableAsync(IPage page, Uri home, Guid item, IntakeHost host)
     {
+        var itemUrl = new Uri(home, $"/items/{item}").AbsoluteUri;
         await page.AddInitScriptAsync(FakePush);
-        await page.GotoAsync(new Uri(home, $"/items/{item}").AbsoluteUri);
+        await page.GotoAsync(itemUrl);
+        var itemHeading = page.Locator("#item-title");
+        var originalTitle = await itemHeading.InnerTextAsync();
         await page.EvaluateAsync(PageNavigationCheck.MarkDocument);
         var panel = page.Locator("#notifications .panel");
         var bell = page.Locator("#notifications > summary");
@@ -141,15 +144,23 @@ internal static class NotificationCheck
         await Assertions.Expect(bell).ToHaveAccessibleNameAsync("Powiadomienia: włączone");
         Assert.True(await bell.EvaluateAsync<bool>("bell => [...bell.children].every(part => part.matches('svg, .vh'))"));
         await page.GoBackAsync();
+        // Back updates the URL before the item replaces Dokumenty, whose bell can also say "on".
+        await Assertions.Expect(page).ToHaveURLAsync(itemUrl);
+        await Assertions.Expect(itemHeading).ToHaveTextAsync(originalTitle);
+        await Assertions.Expect(itemHeading).ToBeVisibleAsync();
         await ExpectStateAsync(page, "on", "Włączone");
         await bell.PressAsync("Enter");
         Assert.True(await page.EvaluateAsync<bool>(PageNavigationCheck.IsSameDocument));
 
-        // The restored card can already say "on" while it checks the subscription again.
-        await Assertions.Expect(Button(page, "Wyłącz powiadomienia")).ToBeEnabledAsync();
-        await Button(page, "Wyłącz powiadomienia").PressAsync("Enter");
+        await Assertions.Expect(panel).ToBeVisibleAsync();
+        var disable = Button(page, "Wyłącz powiadomienia");
+        await Assertions.Expect(disable).ToBeVisibleAsync();
+        await Assertions.Expect(disable).ToBeEnabledAsync();
+        await Assertions.Expect(disable).Not.ToHaveAttributeAsync("aria-busy", "true");
+        await disable.PressAsync("Enter");
         await ExpectStateAsync(page, "off", "Wyłączone");
-        await Assertions.Expect(page.Locator("#action-status")).ToHaveTextAsync("Powiadomienia wyłączone");
+        await Assertions.Expect(itemHeading).ToHaveTextAsync(originalTitle);
+        await Assertions.Expect(page.Locator("#action-status[role=status]")).ToHaveTextAsync("Powiadomienia wyłączone");
         await Assertions.Expect(Button(page, "Włącz powiadomienia")).ToBeFocusedAsync();
         Assert.False(await page.EvaluateAsync<bool>(BrowserSubscribed));
         Assert.Empty(await RegistrationsAsync(host));
