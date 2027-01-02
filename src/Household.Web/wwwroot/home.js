@@ -60,7 +60,6 @@ function setUpIntake() {
   const hint = tray.querySelector('.pasted-hint');
   const pasteButton = form.querySelector('.paste-button');
   const regions = window.householdRegions;
-  const pictureInput = editor && regions ? document.getElementById('picture') : null;
   const noteHint = editor ? form.querySelector('.note-hint') : null;
   let notePasteReceived = false;
   let pastedImage;
@@ -73,12 +72,11 @@ function setUpIntake() {
   const template = id => document.getElementById(id).content.firstElementChild.cloneNode(true);
   const showFeedback = (...nodes) => regions.preserveScroll(() => feedback.replaceChildren(...nodes));
 
-  // The one pending file: a pasted image, or whatever the active picker holds.
-  const pickedFile = () => input.files[0] ?? pictureInput?.files[0];
-  const pendingFile = () => pastedImage ?? pickedFile();
+  // The one pending file: a pasted image, or the file selected in the picker.
+  const pendingFile = () => pastedImage ?? input.files[0];
 
   function showFileName() {
-    const picked = !pastedImage && pickedFile();
+    const picked = !pastedImage && input.files[0];
     fileName.textContent = pastedImage ? 'Nowy plik lub obraz zastąpi wklejony.' : picked?.name ?? 'Nie wybrano pliku';
     fileName.parentElement.classList.toggle('chosen', !!picked);
   }
@@ -115,13 +113,8 @@ function setUpIntake() {
     showFileName();
   }
 
-  function clearPickers() {
-    input.value = '';
-    if (pictureInput) pictureInput.value = '';
-  }
-
   function stageImage(file) {
-    clearPickers();
+    input.value = '';
     setPastedImage(file);
     status.textContent = 'Wklejono obraz. Możesz go wysłać albo usunąć.';
   }
@@ -186,17 +179,10 @@ function setUpIntake() {
       }
     });
   }
-  input.addEventListener('change', () => chooseFile(pictureInput));
-  if (pictureInput) {
-    pictureInput.parentElement.hidden = false;
-    pictureInput.addEventListener('change', () => chooseFile(input));
-  }
-
-  function chooseFile(otherPicker) {
-    if (otherPicker) otherPicker.value = '';
+  input.addEventListener('change', () => {
     resetClipboard();
     setPastedImage();
-  }
+  });
   tray.querySelector('.pasted-remove').addEventListener('click', () => {
     resetClipboard();
     clearFile();
@@ -279,7 +265,7 @@ function setUpIntake() {
   };
 
   function clearFile() {
-    clearPickers();
+    input.value = '';
     setPastedImage();
   }
 
