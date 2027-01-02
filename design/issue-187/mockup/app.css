@@ -1,0 +1,185 @@
+/* The approved look of #180, #181 and #186, unchanged: only what Dodaj uses.
+   What is new in #187 is in picture.css. */
+*, *::before, *::after { box-sizing: border-box; }
+h1, h2, h3, p { margin: 0; padding: 0; }
+html { color-scheme: dark; background: var(--color-night); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-text);
+}
+.screen {
+  position: relative;
+  min-height: 100vh;
+  padding: 0 var(--space-m) calc(var(--space-bar) + var(--space-l));
+  background: linear-gradient(to bottom, var(--color-night) 0, var(--color-night) 35%, var(--color-dusk) 100%);
+}
+.page { max-width: var(--space-page); margin: 0 auto; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 3px; }
+.icon {
+  flex: none;
+  width: var(--space-l);
+  height: var(--space-l);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- Shared shell ---------- */
+.top { display: flex; align-items: center; gap: var(--space-s); min-height: calc(var(--space-bar) + var(--space-s)); }
+.brand { display: none; color: inherit; }
+.page-head { order: -1; flex: 1; min-width: 0; }
+.page-head .name { font-size: var(--font-size-title); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); }
+.page-head .sub { color: var(--color-text-soft); font-size: var(--font-size-small); }
+
+/* Phone: in the app the bar is "position: fixed". Here it is pinned to the page end for full-page screenshots. */
+.nav {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: var(--space-bar);
+  border-top: 1px solid var(--color-line);
+  background: var(--color-surface);
+}
+.nav a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-soft);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
+}
+.nav a:focus-visible { border-radius: var(--radius-field); outline-offset: -3px; }
+.nav .mark { display: grid; place-items: center; width: var(--space-xxl); height: calc(var(--space-l) + var(--space-xs)); border-radius: var(--radius-pill); }
+.nav .icon { width: calc(var(--space-m) + var(--space-xs)); height: calc(var(--space-m) + var(--space-xs)); }
+.nav [aria-current="page"] { color: var(--color-text); font-weight: var(--font-weight-semibold); }
+.nav [aria-current="page"] .mark { background: var(--color-accent); color: var(--color-accent-ink); }
+.controls { display: flex; gap: var(--space-s); }
+.round { display: grid; place-items: center; width: var(--space-touch); height: var(--space-touch); border-radius: var(--radius-pill); background: var(--color-raised); color: var(--color-text); }
+.round:hover { background: var(--color-text); color: var(--color-night); }
+
+/* ---------- Shared pieces ---------- */
+.card { padding: var(--space-l); border-radius: var(--radius-card); background: var(--color-surface); box-shadow: var(--shadow-soft); }
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  width: 100%;
+  min-height: var(--space-touch);
+  padding: 0 var(--space-m);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-raised);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+.button-main { min-height: calc(var(--space-touch) + var(--space-s)); padding: 0 var(--space-l); background: var(--color-accent); color: var(--color-accent-ink); font-size: var(--font-size-body); }
+.button:hover { background: var(--color-text); color: var(--color-night); }
+.submit { margin-top: var(--space-l); }
+
+/* ---------- Dodaj: two equal ways in ---------- */
+.ways label, .way-label { display: block; margin-bottom: var(--space-s); font-weight: var(--font-weight-semibold); }
+.or { display: flex; align-items: center; gap: var(--space-m); margin: var(--space-m) 0; color: var(--color-text-soft); font-size: var(--font-size-small); }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--color-line); }
+
+.note-input {
+  display: block;
+  width: 100%;
+  min-height: calc(var(--space-touch) * 3);
+  padding: var(--space-m);
+  border: 1px solid var(--color-edge);
+  border-radius: var(--radius-field);
+  background: var(--color-field);
+  color: var(--color-text);
+  font: inherit;
+  resize: vertical;
+}
+.note-input::placeholder { color: var(--color-text-soft); opacity: 1; }
+.note-input[hidden] { display: none; }
+.note-editor {
+  max-height: calc(var(--space-touch) * 8);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  resize: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  caret-color: var(--color-accent);
+  cursor: text;
+}
+.note-editor[data-empty]::before { content: attr(aria-placeholder); float: left; height: 0; color: var(--color-text-soft); pointer-events: none; }
+
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s);
+  padding: var(--space-l) var(--space-m);
+  border: 1px dashed var(--color-edge);
+  border-radius: var(--radius-field);
+  background: var(--color-field);
+  text-align: center;
+}
+.file { position: relative; width: 100%; }
+.file input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.file-face { display: flex; flex-direction: column; align-items: center; gap: var(--space-s); border-radius: var(--radius-field); }
+.file-face .icon { color: var(--color-accent); }
+.file input:focus-visible + .file-face { outline: 3px solid var(--color-accent); outline-offset: 3px; }
+.drop .button { width: 100%; max-width: calc(var(--space-date) * 2.25); }
+.file-foot { display: grid; gap: var(--space-s); color: var(--color-text-soft); font-size: var(--font-size-small); overflow-wrap: anywhere; text-wrap: pretty; }
+.chosen > :first-child { color: var(--color-text); font-weight: var(--font-weight-semibold); }
+
+/* A pasted image waits here. A solid yellow edge: something is staged, nothing has been sent. */
+.drop.staged { border: 2px solid var(--color-accent); padding-top: var(--space-m); }
+.staged .file-face .icon { display: none; }
+.pasted { width: 100%; margin-bottom: var(--space-s); text-align: left; }
+.pasted-view { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: var(--space-s); border-radius: var(--space-s); background: var(--color-raised); }
+.pasted-view img { display: block; max-width: 100%; max-height: calc(var(--space-xxl) * 3.5); border-radius: var(--space-xs); }
+.pasted-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-xs) var(--space-s); padding-top: var(--space-s); }
+.pasted-name { font-weight: var(--font-weight-semibold); }
+.pasted-hint { grid-column: 1 / -1; color: var(--color-text-soft); font-size: var(--font-size-small); text-wrap: pretty; }
+.drop .pasted-remove { width: auto; }
+
+@media (min-width: 60rem) {
+  .screen { padding: 0 var(--space-xl) var(--space-xxl); }
+  .top { flex-wrap: wrap; gap: 0 var(--space-l); padding-top: var(--space-l); }
+  .brand { display: flex; align-items: center; gap: var(--space-s); min-height: var(--space-touch); font-weight: var(--font-weight-semibold); text-decoration: none; }
+  .brand svg { width: var(--space-peek); height: var(--space-peek); }
+  .brand .wall { fill: none; stroke: var(--color-text); stroke-width: 1.75; stroke-linejoin: round; }
+  .brand .lit { fill: var(--color-accent); }
+  .nav { position: static; display: flex; gap: var(--space-xs); height: auto; margin: 0 auto; padding: var(--space-xs); border: 0; border-radius: var(--radius-pill); }
+  .nav a { min-height: var(--space-touch); padding: 0 var(--space-l); border-radius: var(--radius-pill); font-size: var(--font-size-small); }
+  .nav a:focus-visible { border-radius: var(--radius-pill); outline-offset: 0; }
+  .nav a:hover { background: var(--color-raised); color: var(--color-text); }
+  .nav .mark { display: none; }
+  .nav [aria-current="page"], .nav [aria-current="page"]:hover { background: var(--color-accent); color: var(--color-accent-ink); }
+  .page-head { display: flex; flex: 0 0 100%; order: 1; align-items: baseline; justify-content: space-between; gap: var(--space-l); padding: var(--space-xl) 0 var(--space-l); }
+  .page-head .name { font-size: var(--font-size-hero); }
+  .page-head .sub { font-size: var(--font-size-title); }
+  .card { padding: var(--space-xl); }
+  .button { width: auto; }
+  .button-main { padding: 0 var(--space-xl); }
+  .ways { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--space-l); }
+  .ways > div { display: flex; flex-direction: column; }
+  .ways .note-input, .ways .drop { flex: 1; min-height: calc(var(--space-touch) * 6); }
+  .ways .note-editor { max-height: none; }
+  .or { flex-direction: column; margin: 0; }
+  .or::before, .or::after { border-top: 0; border-left: 1px solid var(--color-line); }
+  .drop, .drop.staged { padding: var(--space-l); }
+}

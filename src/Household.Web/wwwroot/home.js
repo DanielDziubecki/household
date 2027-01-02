@@ -60,6 +60,9 @@ function setUpIntake() {
   const hint = tray.querySelector('.pasted-hint');
   const pasteButton = form.querySelector('.paste-button');
   const regions = window.householdRegions;
+  const pictureInput = editor && regions ? document.getElementById('picture') : null;
+  const noteHint = editor ? form.querySelector('.note-hint') : null;
+  let notePasteReceived = false;
   let pastedImage;
   let previewUrl;
   let pending = false;
@@ -70,11 +73,12 @@ function setUpIntake() {
   const template = id => document.getElementById(id).content.firstElementChild.cloneNode(true);
   const showFeedback = (...nodes) => regions.preserveScroll(() => feedback.replaceChildren(...nodes));
 
-  // The one pending file: a pasted image, or whatever the picker holds.
-  const pendingFile = () => pastedImage ?? input.files[0];
+  // The one pending file: a pasted image, or whatever the active picker holds.
+  const pickedFile = () => input.files[0] ?? pictureInput?.files[0];
+  const pendingFile = () => pastedImage ?? pickedFile();
 
   function showFileName() {
-    const picked = !pastedImage && input.files[0];
+    const picked = !pastedImage && pickedFile();
     fileName.textContent = pastedImage ? 'Nowy plik lub obraz zastąpi wklejony.' : picked?.name ?? 'Nie wybrano pliku';
     fileName.parentElement.classList.toggle('chosen', !!picked);
   }
@@ -111,8 +115,13 @@ function setUpIntake() {
     showFileName();
   }
 
-  function stageImage(file) {
+  function clearPickers() {
     input.value = '';
+    if (pictureInput) pictureInput.value = '';
+  }
+
+  function stageImage(file) {
+    clearPickers();
     setPastedImage(file);
     status.textContent = 'Wklejono obraz. Możesz go wysłać albo usunąć.';
   }
@@ -164,6 +173,7 @@ function setUpIntake() {
     editor.addEventListener('dragover', event => event.preventDefault());
     editor.addEventListener('drop', event => event.preventDefault());
     editor.addEventListener('paste', event => {
+      notePasteReceived = true;
       event.preventDefault();
       resetClipboard();
       const image = pastedImageIn(event.clipboardData);
@@ -176,10 +186,17 @@ function setUpIntake() {
       }
     });
   }
-  input.addEventListener('change', () => {
+  input.addEventListener('change', () => chooseFile(pictureInput));
+  if (pictureInput) {
+    pictureInput.parentElement.hidden = false;
+    pictureInput.addEventListener('change', () => chooseFile(input));
+  }
+
+  function chooseFile(otherPicker) {
+    if (otherPicker) otherPicker.value = '';
     resetClipboard();
     setPastedImage();
-  });
+  }
   tray.querySelector('.pasted-remove').addEventListener('click', () => {
     resetClipboard();
     clearFile();
@@ -188,6 +205,7 @@ function setUpIntake() {
   });
 
   function resetClipboard() {
+    noteHint?.replaceChildren();
     form.querySelector('.drop > .action-problem')?.remove();
     return ++clipboardRevision;
   }
@@ -208,7 +226,23 @@ function setUpIntake() {
   }
 
   if (regions) document.addEventListener('paste', onPaste);
-  if (regions && typeof navigator.clipboard?.read === 'function') {
+  if (editor && regions) {
+    pasteButton.hidden = false;
+    pasteButton.addEventListener('click', () => {
+      resetClipboard();
+      editor.focus();
+      notePasteReceived = false;
+      try {
+        document.execCommand('paste');
+      } catch {
+        // If the browser blocks this command, the user can still paste from the note field.
+      }
+      if (!notePasteReceived) {
+        noteHint.append(template('note-paste-hint'));
+        noteHint.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  } else if (regions && typeof navigator.clipboard?.read === 'function') {
     pasteButton.hidden = false;
     pasteButton.addEventListener('click', async () => {
       const attempt = resetClipboard();
@@ -245,7 +279,7 @@ function setUpIntake() {
   };
 
   function clearFile() {
-    input.value = '';
+    clearPickers();
     setPastedImage();
   }
 
